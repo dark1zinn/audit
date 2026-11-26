@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { cleanupOrphanedFiles } from "@audit/application/files/cleanup"
 import { purgeFile, uploadFile } from "@audit/application/files/commands"
 import { openFile } from "@audit/application/files/queries"
-import { createProject } from "@audit/application/projects/commands"
+import { createProject, deleteProject, restoreProject } from "@audit/application/projects/commands"
 import { softDeleteEntity } from "@audit/application/entities"
 import { system } from "@audit/testkit/fixtures"
 import type { EntityId, ProjectId } from "@audit/domain/ids"
@@ -144,5 +144,33 @@ describe("file purge and orphan cleanup", () => {
       }),
     )
     expect(blob).toBeNull()
+  })
+
+  test("a restored project gets back the files cleanup marked while it was deleted", async () => {
+    const parent = await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "FILESR", name: "Comeback", visibility: "workspace" }))
+    const comebackId = parent.id as ProjectId
+    const ref = await runAs(
+      database,
+      owner.actor,
+    )(uploadFile.execute({ parentId: comebackId as EntityId, name: "kept.pdf", bytes: PDF_BYTES }))
+    await runAs(
+      database,
+      owner.actor,
+    )(deleteProject.execute({ projectId: comebackId, confirm: "FILESR" }))
+    await runAs(database, system)(cleanupOrphanedFiles)
+
+    await runAs(database, owner.actor)(restoreProject.execute({ projectId: comebackId }))
+    const opened = await runAs(database, owner.actor)(openFile(ref.id, "original"))
+    expect(opened.name).toBe("kept.pdf")
+
+    // A mark that outlived the restore is re-checked: the file is no longer orphaned, so it stays.
+    await database.superuser`
+      update files set unreferenced_at = now() - interval '8 days' where id = ${ref.id}`
+    await runAs(database, system)(cleanupOrphanedFiles)
+    const [row] = await database.superuser`select id from files where id = ${ref.id}`
+    expect(row?.id).toBe(ref.id)
   })
 })

@@ -22,6 +22,7 @@ import {
   boardColumns,
   boards,
   entities,
+  files,
   labels,
   projects,
   tasks,
@@ -29,11 +30,12 @@ import {
   teams,
   userProfiles,
 } from "@audit/db/schema"
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, isNull, not, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
 import { uniqueViolation } from "./errors.ts"
+import { fileOrphaned } from "./files.ts"
 
 const matchesPrincipal = (principal: PrincipalMatch) =>
   principal.principalType === "role"
@@ -319,11 +321,23 @@ export const ProjectStoreLive = Layer.effect(
           .where(and(eq(entities.projectId, projectId), sql`${entities.deletedAt} is null`))
           .pipe(Effect.asVoid, Effect.orDie),
       restoreProjectEntities: (projectId, deletedAt) =>
-        db
-          .update(entities)
-          .set({ deletedAt: null, updatedAt: new Date(), version: sql`${entities.version} + 1` })
-          .where(and(eq(entities.projectId, projectId), eq(entities.deletedAt, deletedAt)))
-          .pipe(Effect.asVoid, Effect.orDie),
+        Effect.gen(function* () {
+          yield* db
+            .update(entities)
+            .set({ deletedAt: null, updatedAt: new Date(), version: sql`${entities.version} + 1` })
+            .where(and(eq(entities.projectId, projectId), eq(entities.deletedAt, deletedAt)))
+          // Files the orphan job marked while the project was deleted become downloadable again.
+          yield* db
+            .update(files)
+            .set({ unreferencedAt: null })
+            .where(
+              and(
+                isNotNull(files.unreferencedAt),
+                sql`${files.id} in (select id from entities where project_id = ${projectId})`,
+                not(fileOrphaned),
+              ),
+            )
+        }).pipe(Effect.orDie),
       insertProjectTeam: (team) =>
         db
           .insert(teams)

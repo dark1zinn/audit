@@ -9,7 +9,7 @@ import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 
 /** True when the file's entity, or any entity above it along `parent_id`, is soft-deleted. */
-const orphaned = sql`exists (
+export const fileOrphaned = sql`exists (
   with recursive up(id, parent_id, deleted_at) as (
     select e.id, e.parent_id, e.deleted_at from entities e where e.id = ${files.id}
     union all
@@ -82,7 +82,7 @@ export const FileStoreLive = Layer.effect(
         db
           .update(files)
           .set({ unreferencedAt: at })
-          .where(and(isNull(files.unreferencedAt), orphaned))
+          .where(and(isNull(files.unreferencedAt), fileOrphaned))
           .returning({ id: files.id })
           .pipe(
             Effect.map((marked) => marked.length),
@@ -92,7 +92,9 @@ export const FileStoreLive = Layer.effect(
         db
           .select({ id: files.id })
           .from(files)
-          .where(and(isNotNull(files.unreferencedAt), lt(files.unreferencedAt, cutoff)))
+          .where(
+            and(isNotNull(files.unreferencedAt), lt(files.unreferencedAt, cutoff), fileOrphaned),
+          )
           .pipe(
             Effect.map((rows) => rows.map((row) => row.id as FileId)),
             Effect.orDie,

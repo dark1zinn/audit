@@ -226,7 +226,10 @@ export interface ProjectStoreShape {
   ) => Effect.Effect<void>
   /** Soft-deletes every live entity of the project, stamping `at` and bumping versions. */
   readonly softDeleteProjectEntities: (projectId: ProjectId, at: Date) => Effect.Effect<void>
-  /** Restores the project's entities soft-deleted at exactly `deletedAt`, bumping versions. */
+  /**
+   * Restores the project's entities soft-deleted at exactly `deletedAt`, bumping versions, and
+   * clears the orphan mark of the project's files that are no longer orphaned.
+   */
   readonly restoreProjectEntities: (projectId: ProjectId, deletedAt: Date) => Effect.Effect<void>
   /** The project's own team. */
   /** Fails with `UniqueViolation` when another team already uses the slug. */

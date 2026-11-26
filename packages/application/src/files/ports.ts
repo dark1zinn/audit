@@ -61,7 +61,10 @@ export interface FileStoreShape {
    * `parent_id`, is deleted. Returns how many were marked.
    */
   readonly markOrphaned: (at: Date) => Effect.Effect<number>
-  /** Files marked unreferenced strictly before `cutoff`. */
+  /**
+   * Files marked unreferenced strictly before `cutoff` that are still orphaned: a file whose
+   * entity and ancestors were restored since it was marked is left out.
+   */
   readonly listUnreferencedBefore: (cutoff: Date) => Effect.Effect<ReadonlyArray<FileId>>
 }
 
