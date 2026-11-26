@@ -17,6 +17,7 @@ import { TrailStoreLive } from "./trail.ts"
 import { TransactionsLive } from "./transactions.ts"
 import { ChannelStoreLive, MessageStoreLive } from "./chat/store.ts"
 import { ChatReadsLive } from "./chat/reads.ts"
+import { CalendarReadsLive, CalendarStoreLive } from "./calendar.ts"
 
 export const PersistenceLive = Layer.mergeAll(
   TransactionsLive,
@@ -41,4 +42,6 @@ export const PersistenceLive = Layer.mergeAll(
   IdentityStoreLive,
   IdentityReadsLive,
   RealtimeReadsLive,
+  CalendarStoreLive,
+  CalendarReadsLive,
 )

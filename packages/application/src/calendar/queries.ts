@@ -1,29 +1,17 @@
 /**
- * Calendar reads. Visibility is enforced with `visibleTo` on the caller's id so the same code
- * serves the authenticated API and the token-authenticated iCal feed.
+ * Calendar reads. Visibility is checked against the caller's user id so the same code serves the
+ * authenticated API and the token-authenticated iCal feed.
  */
-import {
-  calendars,
-  entities,
-  eventAttendees,
-  eventReminders,
-  events,
-  references,
-  userProfiles,
-} from "@audit/db/schema"
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
 import * as S from "@audit/domain/calendar/schema"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { createHash } from "node:crypto"
 import { Effect, Schema } from "effect"
-import { visibleTo } from "@audit/infrastructure/persistence/access"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { renderIcs, type IcsEvent } from "./ics.ts"
+import { CalendarReads, type EventRow } from "./ports.ts"
 import { occurrenceStarts, type SeriesTiming } from "./recurrence.ts"
-import { calendarRow, eventRow, type EventRow } from "./rows.ts"
 
 type Occurrence = S.EventOccurrence
 
@@ -37,89 +25,25 @@ const parseDate = (value: string, field: string) => {
 /** Live calendars the user can see, with their entity version. */
 export const calendarsVisibleTo = (userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ cal: calendars, version: entities.version })
-      .from(calendars)
-      .innerJoin(entities, eq(entities.id, calendars.id))
-      .where(and(isNull(entities.deletedAt), visibleTo(userId, sql`${calendars.id}`)))
-    return rows.map((r) => ({ ...calendarRow(r.cal), version: r.version }))
+    const reads = yield* CalendarReads
+    return yield* reads.listVisibleCalendars(userId)
   })
 
 /** Expanded occurrences of every visible event overlapping [from, to), sorted by start. */
 export const occurrencesIn = (userId: UserId, from: Date, to: Date) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const rows = (yield* db
-      .select({
-        ev: events,
-        title: entities.title,
-        version: entities.version,
-        createdBy: entities.createdBy,
-      })
-      .from(events)
-      .innerJoin(entities, eq(entities.id, events.id))
-      .where(and(isNull(entities.deletedAt), visibleTo(userId, sql`${events.id}`)))).map((r) => ({
-      ...r,
-      ev: eventRow(r.ev),
-      createdBy: r.createdBy as UserId | null,
-    }))
+    const reads = yield* CalendarReads
+    const rows = yield* reads.listVisibleEvents(userId)
     const seriesRows = rows.filter((r) => r.ev.recurrenceParentId === null)
     const overrideRows = rows.filter((r) => r.ev.recurrenceParentId !== null)
     const seriesIds = seriesRows.map((r) => r.ev.id)
-    const attendeeRows =
-      seriesIds.length === 0
-        ? []
-        : yield* db
-            .select({
-              eventId: eventAttendees.eventId,
-              principalType: eventAttendees.principalType,
-              principalId: eventAttendees.principalId,
-              response: eventAttendees.response,
-            })
-            .from(eventAttendees)
-            .where(inArray(eventAttendees.eventId, seriesIds))
-    const reminderRows =
-      seriesIds.length === 0
-        ? []
-        : yield* db
-            .select({
-              eventId: eventReminders.eventId,
-              minutesBefore: eventReminders.minutesBefore,
-            })
-            .from(eventReminders)
-            .where(inArray(eventReminders.eventId, seriesIds))
+    const attendeeRows = yield* reads.listAttendeesOf(seriesIds)
+    const reminderRows = yield* reads.listRemindersOf(seriesIds)
 
-    const linkRefs =
-      seriesIds.length === 0
-        ? []
-        : yield* db
-            .select({ sourceId: references.sourceId, targetId: references.targetId })
-            .from(references)
-            .where(
-              and(inArray(references.sourceId, seriesIds), eq(references.kind, "scheduled_for")),
-            )
+    const linkRefs = yield* reads.listScheduledLinks(seriesIds)
     const linkTargetIds = [...new Set(linkRefs.map((r) => r.targetId))]
-    const linkTargetRows =
-      linkTargetIds.length === 0
-        ? []
-        : yield* db
-            .select({
-              id: entities.id,
-              type: entities.type,
-              title: entities.title,
-              deletedAt: entities.deletedAt,
-            })
-            .from(entities)
-            .where(inArray(entities.id, linkTargetIds))
-    const readableRows =
-      linkTargetIds.length === 0
-        ? []
-        : yield* db
-            .select({ id: entities.id })
-            .from(entities)
-            .where(and(inArray(entities.id, linkTargetIds), visibleTo(userId, sql`${entities.id}`)))
-    const readable = new Set(readableRows.map((r) => r.id))
+    const linkTargetRows = yield* reads.listLinkTargets(linkTargetIds)
+    const readable = new Set(yield* reads.listVisibleIds(userId, linkTargetIds))
     const linkKinds: Record<string, S.EventLinkKind | undefined> = {
       task: "task",
       doc: "doc",
@@ -285,15 +209,8 @@ export const icsUid = (eventId: string) => `${eventId}@audit`
  */
 const feedEvents = (userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const rows = (yield* db
-      .select({ ev: events, title: entities.title })
-      .from(events)
-      .innerJoin(entities, eq(entities.id, events.id))
-      .where(and(isNull(entities.deletedAt), visibleTo(userId, sql`${events.id}`)))).map((r) => ({
-      ev: eventRow(r.ev),
-      title: r.title,
-    }))
+    const reads = yield* CalendarReads
+    const rows = yield* reads.listVisibleEvents(userId)
     const series = new Map(
       rows.filter((r) => r.ev.recurrenceParentId === null).map((r) => [r.ev.id, r] as const),
     )
@@ -343,14 +260,11 @@ export const icalFeed = Command.make("ical.feed", {
   authorize: () => Effect.void,
   run: ({ token }) =>
     Effect.gen(function* () {
-      const db = yield* Db
-      const [profile] = yield* db
-        .select({ userId: userProfiles.userId })
-        .from(userProfiles)
-        .where(eq(userProfiles.icalTokenHash, tokenHash(token)))
-        .limit(1)
-      if (!profile) return yield* Effect.fail(new NotFound({ entity: "ical_feed", id: "token" }))
-      const components = yield* feedEvents(profile.userId as UserId)
+      const reads = yield* CalendarReads
+      const userId = yield* reads.findUserByIcalTokenHash(tokenHash(token))
+      if (userId === undefined)
+        return yield* Effect.fail(new NotFound({ entity: "ical_feed", id: "token" }))
+      const components = yield* feedEvents(userId)
       return renderIcs(components, new Date())
     }),
 })

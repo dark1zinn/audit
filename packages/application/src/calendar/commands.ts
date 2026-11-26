@@ -4,23 +4,10 @@
  * (`recurrenceParentId` + `originalStart`) and excluded starts (`exdates`). Attendees and
  * reminders belong to the series.
  */
-import {
-  accessEntries,
-  calendars,
-  entities,
-  eventAttendees,
-  eventReminders,
-  events,
-  messages,
-  references,
-  userProfiles,
-} from "@audit/db/schema"
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import type { CalendarId, EntityId, EventId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
 import type { ResourceAction } from "@audit/domain/permissions"
 import * as S from "@audit/domain/calendar/schema"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, gte, inArray, isNull } from "drizzle-orm"
 import { createHash, randomBytes } from "node:crypto"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
@@ -37,12 +24,12 @@ import {
 } from "../entities.ts"
 import { notify } from "../notifications/notify.ts"
 import { emit, record } from "../trail.ts"
-import { syncReferences } from "../references.ts"
+import { ReferenceStore, syncReferences } from "../references.ts"
 import { eventSearchText } from "../search/text.ts"
 import { isValidRule, countBefore, withCount, withUntil } from "./recurrence.ts"
 import { scheduleReminders } from "./reminders.ts"
 import { parseIcs } from "./ics.ts"
-import { calendarRow, eventRow, type EventRow } from "./rows.ts"
+import { CalendarStore, type EventRow } from "./ports.ts"
 import { newId } from "../shared/ids.ts"
 
 export type { EventRow }
@@ -94,141 +81,46 @@ const checkTiming = (input: {
     }
   })
 
-const titleOf = (id: EntityId) =>
+const titleOf = (id: EventId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ title: entities.title })
-      .from(entities)
-      .where(eq(entities.id, id))
-      .limit(1)
+    const store = yield* CalendarStore
+    const row = yield* store.findEventEntity(id)
     return row?.title ?? ""
   })
 
-const projectIdOf = (id: EntityId) =>
+const projectIdOf = (id: EventId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ projectId: entities.projectId })
-      .from(entities)
-      .where(eq(entities.id, id))
-      .limit(1)
-    return (row?.projectId ?? null) as ProjectId | null
+    const store = yield* CalendarStore
+    const row = yield* store.findEventEntity(id)
+    return row?.projectId ?? null
   })
 
 /** Loads a live (not soft-deleted) event row. */
 export const loadEventRow = (eventId: EventId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ event: events })
-      .from(events)
-      .innerJoin(entities, eq(entities.id, events.id))
-      .where(and(eq(events.id, eventId), isNull(entities.deletedAt)))
-      .limit(1)
+    const store = yield* CalendarStore
+    const row = yield* store.findLiveEvent(eventId)
     if (!row) return yield* Effect.fail(new NotFound({ entity: "event", id: eventId }))
-    return eventRow(row.event)
-  })
-
-/** Live overrides of a series, optionally only those starting at or after `from`. */
-const liveOverrides = (seriesId: EventId, from?: Date) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ event: events })
-      .from(events)
-      .innerJoin(entities, eq(entities.id, events.id))
-      .where(
-        and(
-          eq(events.recurrenceParentId, seriesId),
-          isNull(entities.deletedAt),
-          from ? gte(events.originalStart, from) : undefined,
-        ),
-      )
-    return rows.map((r) => eventRow(r.event))
+    return row
   })
 
 const findOverride = (seriesId: EventId, occurrence: Date) =>
   Effect.gen(function* () {
-    const overrides = yield* liveOverrides(seriesId, occurrence)
+    const store = yield* CalendarStore
+    const overrides = yield* store.listLiveOverrides(seriesId, occurrence)
     return overrides.find((o) => o.originalStart?.getTime() === occurrence.getTime()) ?? null
   })
 
-const attendeesOf = (seriesId: EventId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({
-        principalType: eventAttendees.principalType,
-        principalId: eventAttendees.principalId,
-      })
-      .from(eventAttendees)
-      .where(eq(eventAttendees.eventId, seriesId))
-    return rows as ReadonlyArray<S.AttendeeInput>
-  })
-
-const remindersOf = (seriesId: EventId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ minutesBefore: eventReminders.minutesBefore })
-      .from(eventReminders)
-      .where(eq(eventReminders.eventId, seriesId))
-    return rows.map((r) => r.minutesBefore)
-  })
-
-const childIds = (seriesId: EventId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ id: events.id })
-      .from(events)
-      .where(eq(events.recurrenceParentId, seriesId))
-    return rows.map((r) => r.id as EventId)
-  })
-
-/** Invitees can see the event rows (series and overrides) themselves, not only their calendar. */
-const grantAttendees = (rowIds: EventId[], attendees: ReadonlyArray<S.AttendeeInput>) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    if (rowIds.length === 0) return
-    yield* db.delete(accessEntries).where(inArray(accessEntries.resourceId, rowIds))
-    if (attendees.length === 0) return
-    yield* db.insert(accessEntries).values(
-      rowIds.flatMap((resourceId) =>
-        attendees.map((a) => ({
-          resourceId,
-          principalType: a.principalType,
-          principalId: a.principalId,
-          role: "viewer" as const,
-        })),
-      ),
-    )
-  })
-
+/** Replaces a series' attendees. Invitees can see the event rows (series and overrides)
+ * themselves, not only their calendar. */
 const replaceAttendees = (seriesId: EventId, attendees: ReadonlyArray<S.AttendeeInput>) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db.delete(eventAttendees).where(eq(eventAttendees.eventId, seriesId))
-    if (attendees.length > 0)
-      yield* db.insert(eventAttendees).values(
-        attendees.map((a) => ({
-          eventId: seriesId,
-          principalType: a.principalType,
-          principalId: a.principalId,
-        })),
-      )
-    yield* grantAttendees([seriesId, ...(yield* childIds(seriesId))], attendees)
-  })
-
-const replaceReminders = (seriesId: EventId, minutes: ReadonlyArray<number>) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    yield* db.delete(eventReminders).where(eq(eventReminders.eventId, seriesId))
-    if (minutes.length > 0)
-      yield* db
-        .insert(eventReminders)
-        .values(minutes.map((minutesBefore) => ({ eventId: seriesId, minutesBefore })))
+    const store = yield* CalendarStore
+    yield* store.replaceAttendees(seriesId, attendees)
+    yield* store.replaceAttendeeGrants(
+      [seriesId, ...(yield* store.listChildIds(seriesId))],
+      attendees,
+    )
   })
 
 /** Inserts an event row (series, single event or override) and its entity. */
@@ -249,7 +141,7 @@ const insertEvent = (input: {
   originalStart?: Date
 }) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* CalendarStore
     const description =
       input.description === null || input.description === undefined
         ? input.description
@@ -262,7 +154,7 @@ const insertEvent = (input: {
       parentId: input.calendarId,
       projectId: input.projectId,
     })
-    yield* db.insert(events).values({
+    yield* store.insertEvent({
       id: input.id,
       calendarId: input.calendarId,
       startsAt: input.startsAt,
@@ -270,11 +162,11 @@ const insertEvent = (input: {
       allDay: input.allDay,
       timezone: input.timezone,
       rrule: input.rrule,
-      exdates: [...(input.exdates ?? [])],
+      exdates: input.exdates ?? [],
       recurrenceParentId: input.recurrenceParentId ?? null,
       originalStart: input.originalStart ?? null,
       location: input.location,
-      description: description as never,
+      description,
     })
   })
 
@@ -284,12 +176,8 @@ const insertEvent = (input: {
  */
 const touchEvent = (id: EventId, changes: EntityChanges = {}) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ description: events.description, location: events.location })
-      .from(events)
-      .where(eq(events.id, id))
-      .pipe(Effect.orDie)
+    const store = yield* CalendarStore
+    const row = yield* store.findEventText(id)
     return yield* touchEntity(id, {
       ...changes,
       searchText: eventSearchText(row?.description, row?.location ?? ""),
@@ -332,41 +220,30 @@ const emitCalendar = (
 
 const calendarSummary = (id: CalendarId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ cal: calendars, version: entities.version })
-      .from(calendars)
-      .innerJoin(entities, eq(entities.id, calendars.id))
-      .where(eq(calendars.id, id))
-      .limit(1)
+    const store = yield* CalendarStore
+    const row = yield* store.findCalendar(id)
     if (!row) return yield* Effect.fail(new NotFound({ entity: "calendar", id }))
-    return { ...calendarRow(row.cal), version: row.version }
+    return row
   })
 
 const calendarOf = (id: CalendarId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ projectId: calendars.projectId })
-      .from(calendars)
-      .innerJoin(entities, eq(entities.id, calendars.id))
-      .where(and(eq(calendars.id, id), isNull(entities.deletedAt)))
-      .limit(1)
+    const store = yield* CalendarStore
+    const row = yield* store.findLiveCalendar(id)
     if (!row) return yield* Effect.fail(new NotFound({ entity: "calendar", id }))
-    return { projectId: row.projectId as ProjectId | null }
+    return row
   })
 
 /** Team calendars grant editors on the team; personal ones grant the owner manager. */
 const grantCalendar = (id: CalendarId, teamId: TeamId | null, userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db.insert(accessEntries).values(
+    const store = yield* CalendarStore
+    yield* store.insertAccessGrant(
       teamId === null
         ? {
             resourceId: id,
             principalType: "user",
             principalId: userId,
-            principalRole: null,
             role: "manager",
             grantedBy: userId,
           }
@@ -374,7 +251,6 @@ const grantCalendar = (id: CalendarId, teamId: TeamId | null, userId: UserId) =>
             resourceId: id,
             principalType: "team",
             principalId: teamId,
-            principalRole: null,
             role: "editor",
             grantedBy: userId,
           },
@@ -384,10 +260,10 @@ const grantCalendar = (id: CalendarId, teamId: TeamId | null, userId: UserId) =>
 /** Inserts the project's default calendar; called from project creation. */
 export const insertProjectCalendar = (projectId: ProjectId, name: string, userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* CalendarStore
     const id = yield* newId<CalendarId>()
     yield* createEntity({ id, type: "calendar", title: name, parentId: projectId, projectId })
-    yield* db.insert(calendars).values({
+    yield* store.insertCalendar({
       id,
       ownerUserId: null,
       teamId: null,
@@ -418,7 +294,7 @@ export const createCalendar = Command.make("calendar.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* CalendarStore
       const userId = yield* currentUser("calendar.create")
       const teamId = input.teamId ?? null
       const projectId = input.projectId ?? null
@@ -430,7 +306,7 @@ export const createCalendar = Command.make("calendar.create", {
         parentId: projectId,
         projectId,
       })
-      yield* db.insert(calendars).values({
+      yield* store.insertCalendar({
         id,
         ownerUserId: teamId === null && projectId === null ? userId : null,
         teamId,
@@ -459,19 +335,13 @@ export const updateCalendar = Command.make("calendar.update", {
   authorize: (input) => requireOn("calendar.settings", input.calendarId as EntityId),
   run: ({ calendarId: rawId, patch }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* CalendarStore
       const userId = yield* currentUser("calendar.update")
       const calendarId = rawId as CalendarId
       const row = yield* lockEntity(calendarId, "calendar")
       yield* checkVersion(row, patch.version)
       const cal = yield* calendarOf(calendarId)
-      yield* db
-        .update(calendars)
-        .set({
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.color !== undefined ? { color: patch.color } : {}),
-        })
-        .where(eq(calendars.id, calendarId))
+      yield* store.updateCalendar(calendarId, patch)
       yield* touchEntity(calendarId, patch.name !== undefined ? { title: patch.name } : {})
       yield* record({
         action: "calendar.updated",
@@ -512,6 +382,7 @@ export const createEvent = Command.make("event.create", {
   authorize: (input) => requireOn("event.create", input.calendarId as EntityId),
   run: (event) =>
     Effect.gen(function* () {
+      const store = yield* CalendarStore
       const userId = yield* currentUser("event.create")
       const calendarId = event.calendarId as CalendarId
       const cal = yield* calendarOf(calendarId)
@@ -531,7 +402,7 @@ export const createEvent = Command.make("event.create", {
         description: event.description,
       })
       yield* replaceAttendees(id, event.attendees)
-      yield* replaceReminders(id, event.reminders)
+      yield* store.replaceReminders(id, event.reminders)
       yield* notifyAttendees(id, "event_invited", userId, event.title)
       yield* scheduleReminders(id)
       yield* record({
@@ -572,8 +443,9 @@ const notifyAttendees = (
   title: string,
 ) =>
   Effect.gen(function* () {
+    const store = yield* CalendarStore
     const projectId = yield* projectIdOf(seriesId)
-    const attendees = yield* attendeesOf(seriesId)
+    const attendees = yield* store.listAttendees(seriesId)
     for (const attendee of attendees) {
       if (attendee.principalType !== "user" || attendee.principalId === actorId) continue
       yield* notify({
@@ -612,27 +484,23 @@ const checkCalendarUnchanged = (row: EventRow, calendarId: string | undefined) =
 
 const updateSingle = (row: EventRow, patch: S.UpdateEventInput, actorId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* CalendarStore
     yield* checkCalendarUnchanged(row, patch.calendarId)
     const { startsAt, endsAt } = resolveTimes(row, patch)
     const timezone = patch.timezone ?? row.timezone
     yield* checkTiming({ startsAt, endsAt, rrule: row.rrule, timezone })
-    yield* db
-      .update(events)
-      .set({
-        startsAt,
-        endsAt,
-        timezone,
-        allDay: patch.allDay ?? row.allDay,
-        location: patch.location ?? row.location,
-        description:
-          patch.description !== undefined ? (patch.description as never) : row.description,
-      })
-      .where(eq(events.id, row.id))
+    yield* store.updateEvent(row.id, {
+      startsAt,
+      endsAt,
+      timezone,
+      allDay: patch.allDay ?? row.allDay,
+      location: patch.location ?? row.location,
+      description: patch.description !== undefined ? patch.description : row.description,
+    })
     if (patch.title !== undefined) yield* touchEvent(row.id, { title: patch.title })
     else yield* touchEvent(row.id)
     if (patch.attendees !== undefined) yield* replaceAttendees(row.id, patch.attendees)
-    if (patch.reminders !== undefined) yield* replaceReminders(row.id, patch.reminders)
+    if (patch.reminders !== undefined) yield* store.replaceReminders(row.id, patch.reminders)
     yield* scheduleReminders(row.id)
     yield* notifyAttendees(
       row.id,
@@ -657,7 +525,7 @@ const updateThis = (
   actorId: UserId,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* CalendarStore
     yield* checkCalendarUnchanged(series, patch.calendarId)
     const existing = yield* findOverride(series.id, occurrence)
     const base = existing ?? {
@@ -671,10 +539,14 @@ const updateThis = (
     const location = patch.location ?? series.location
     const description = patch.description !== undefined ? patch.description : series.description
     if (existing) {
-      yield* db
-        .update(events)
-        .set({ startsAt, endsAt, timezone, allDay, location, description: description as never })
-        .where(eq(events.id, existing.id))
+      yield* store.updateEvent(existing.id, {
+        startsAt,
+        endsAt,
+        timezone,
+        allDay,
+        location,
+        description,
+      })
       yield* touchEvent(existing.id, patch.title !== undefined ? { title: patch.title } : {})
       yield* emitEvent(
         "updated",
@@ -718,7 +590,7 @@ const updateFollowing = (
   actorId: UserId,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* CalendarStore
     yield* checkCalendarUnchanged(series, patch.calendarId)
     const startsAt = patch.startsAt ?? occurrence
     const endsAt = patch.endsAt ?? new Date(startsAt.getTime() + duration(series))
@@ -742,14 +614,14 @@ const updateFollowing = (
       description: patch.description !== undefined ? patch.description : series.description,
       exdates: series.exdates.filter((d) => d.getTime() >= occurrence.getTime()),
     })
-    const attendees = patch.attendees ?? (yield* attendeesOf(series.id))
+    const attendees = patch.attendees ?? (yield* store.listAttendees(series.id))
     yield* replaceAttendees(id, attendees)
-    yield* replaceReminders(id, patch.reminders ?? (yield* remindersOf(series.id)))
-    yield* db
-      .update(events)
-      .set({ recurrenceParentId: id })
-      .where(and(eq(events.recurrenceParentId, series.id), gte(events.originalStart, occurrence)))
-    yield* grantAttendees(yield* childIds(id), attendees)
+    yield* store.replaceReminders(
+      id,
+      patch.reminders ?? (yield* store.listReminderMinutes(series.id)),
+    )
+    yield* store.reparentOverrides(series.id, id, occurrence)
+    yield* store.replaceAttendeeGrants(yield* store.listChildIds(id), attendees)
     if (before === 0) {
       yield* softDeleteEntity(series.id)
     } else {
@@ -757,13 +629,10 @@ const updateFollowing = (
         series.rrule !== null && /(^|;)COUNT=/.test(series.rrule)
           ? withCount(series.rrule, before)
           : withUntil(series.rrule ?? "", new Date(occurrence.getTime() - 1))
-      yield* db
-        .update(events)
-        .set({
-          rrule: cut,
-          exdates: series.exdates.filter((d) => d.getTime() < occurrence.getTime()),
-        })
-        .where(eq(events.id, series.id))
+      yield* store.updateEvent(series.id, {
+        rrule: cut,
+        exdates: series.exdates.filter((d) => d.getTime() < occurrence.getTime()),
+      })
       yield* touchEvent(series.id)
       yield* scheduleReminders(series.id)
     }
@@ -779,7 +648,7 @@ const updateAll = (
   actorId: UserId,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* CalendarStore
     yield* checkCalendarUnchanged(series, patch.calendarId)
     const startDelta = patch.startsAt ? patch.startsAt.getTime() - occurrence.getTime() : 0
     const endDelta = patch.endsAt
@@ -790,31 +659,26 @@ const updateAll = (
     const rrule = patch.rrule !== undefined ? patch.rrule : series.rrule
     const timezone = patch.timezone ?? series.timezone
     yield* checkTiming({ startsAt, endsAt, rrule, timezone })
-    yield* db
-      .update(events)
-      .set({
-        startsAt,
-        endsAt,
-        rrule,
-        timezone,
-        allDay: patch.allDay ?? series.allDay,
-        location: patch.location ?? series.location,
-        description:
-          patch.description !== undefined ? (patch.description as never) : series.description,
-        exdates: series.exdates.map((d) => new Date(d.getTime() + startDelta)),
-      })
-      .where(eq(events.id, series.id))
-    for (const override of yield* liveOverrides(series.id)) {
+    yield* store.updateEvent(series.id, {
+      startsAt,
+      endsAt,
+      rrule,
+      timezone,
+      allDay: patch.allDay ?? series.allDay,
+      location: patch.location ?? series.location,
+      description: patch.description !== undefined ? patch.description : series.description,
+      exdates: series.exdates.map((d) => new Date(d.getTime() + startDelta)),
+    })
+    for (const override of yield* store.listLiveOverrides(series.id)) {
       if (override.originalStart === null) continue
-      yield* db
-        .update(events)
-        .set({ originalStart: new Date(override.originalStart.getTime() + startDelta) })
-        .where(eq(events.id, override.id))
+      yield* store.updateEvent(override.id, {
+        originalStart: new Date(override.originalStart.getTime() + startDelta),
+      })
     }
     if (patch.title !== undefined) yield* touchEvent(series.id, { title: patch.title })
     else yield* touchEvent(series.id)
     if (patch.attendees !== undefined) yield* replaceAttendees(series.id, patch.attendees)
-    if (patch.reminders !== undefined) yield* replaceReminders(series.id, patch.reminders)
+    if (patch.reminders !== undefined) yield* store.replaceReminders(series.id, patch.reminders)
     yield* scheduleReminders(series.id)
     yield* notifyAttendees(
       series.id,
@@ -871,24 +735,18 @@ const linkTargets = {
  * all fail with the same NotFound, so nothing about invisible items leaks. */
 const readableLinkTarget = (kind: S.EventLinkKind, targetId: EntityId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* CalendarStore
     const authz = yield* Authz
     const target = linkTargets[kind]
     const missing = new NotFound({ entity: "entity", id: targetId })
-    const [row] = yield* db
-      .select({ type: entities.type, deletedAt: entities.deletedAt })
-      .from(entities)
-      .where(eq(entities.id, targetId))
+    const row = yield* store.findLinkTarget(targetId)
     if (row === undefined || row.deletedAt !== null || row.type !== target.type)
       return yield* Effect.fail(missing)
     yield* authz
       .requireOn(target.read, targetId)
       .pipe(Effect.catchTag("NotFound", () => Effect.fail(missing)))
     if (kind === "thread") {
-      const [message] = yield* db
-        .select({ threadRootId: messages.threadRootId })
-        .from(messages)
-        .where(eq(messages.id, targetId))
+      const message = yield* store.findMessageThreadRoot(targetId)
       if (message?.threadRootId != null)
         return yield* Effect.fail(
           new ValidationError({
@@ -903,12 +761,9 @@ const readableLinkTarget = (kind: S.EventLinkKind, targetId: EntityId) =>
 /** Targets currently linked to an event series through `scheduled_for` references. */
 const scheduledTargets = (seriesId: EventId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ targetId: references.targetId })
-      .from(references)
-      .where(and(eq(references.sourceId, seriesId), eq(references.kind, "scheduled_for")))
-    return rows.map((row) => row.targetId as EntityId)
+    const references = yield* ReferenceStore
+    const rows = yield* references.listTargets(seriesId as EntityId, "scheduled_for")
+    return rows.map((row) => row.targetId)
   })
 
 export const linkEvent = Command.make("event.link", {
@@ -975,7 +830,7 @@ export const deleteEvent = Command.make("event.delete", {
   authorize: (input) => requireOn("event.delete", input.eventId as EntityId),
   run: ({ eventId: rawId, patch }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* CalendarStore
       const actorId = yield* currentUser("event.delete")
       const eventId = rawId as EventId
       const entityRow = yield* lockEntity(eventId, "event")
@@ -990,14 +845,11 @@ export const deleteEvent = Command.make("event.delete", {
       } else if (patch.scope === "this") {
         const existing = yield* findOverride(series.id, occurrence)
         if (existing) yield* softDeleteEntity(existing.id)
-        yield* db
-          .update(events)
-          .set({ exdates: [...series.exdates, occurrence] })
-          .where(eq(events.id, series.id))
+        yield* store.updateEvent(series.id, { exdates: [...series.exdates, occurrence] })
         yield* touchEvent(series.id)
         yield* scheduleReminders(series.id)
       } else if (patch.scope === "following") {
-        for (const override of yield* liveOverrides(series.id, occurrence))
+        for (const override of yield* store.listLiveOverrides(series.id, occurrence))
           yield* softDeleteEntity(override.id)
         const before = countBefore(timingOf(series), occurrence)
         if (before === 0) {
@@ -1006,18 +858,16 @@ export const deleteEvent = Command.make("event.delete", {
           const cut = /(^|;)COUNT=/.test(series.rrule)
             ? withCount(series.rrule, before)
             : withUntil(series.rrule, new Date(occurrence.getTime() - 1))
-          yield* db
-            .update(events)
-            .set({
-              rrule: cut,
-              exdates: series.exdates.filter((d) => d.getTime() < occurrence.getTime()),
-            })
-            .where(eq(events.id, series.id))
+          yield* store.updateEvent(series.id, {
+            rrule: cut,
+            exdates: series.exdates.filter((d) => d.getTime() < occurrence.getTime()),
+          })
           yield* touchEvent(series.id)
           yield* scheduleReminders(series.id)
         }
       } else {
-        for (const override of yield* liveOverrides(series.id)) yield* softDeleteEntity(override.id)
+        for (const override of yield* store.listLiveOverrides(series.id))
+          yield* softDeleteEntity(override.id)
         yield* softDeleteEntity(series.id)
       }
       yield* record({
@@ -1038,35 +888,16 @@ export const rsvp = Command.make("event.rsvp", {
   authorize: () => Effect.void,
   run: ({ eventId: rawId, response }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* CalendarStore
       const userId = yield* currentUser("event.rsvp")
       const row = yield* loadEventRow(rawId as EventId)
       const seriesId = (row.recurrenceParentId ?? row.id) as EventId
-      const [attendee] = yield* db
-        .select({ principalId: eventAttendees.principalId })
-        .from(eventAttendees)
-        .where(
-          and(
-            eq(eventAttendees.eventId, seriesId),
-            eq(eventAttendees.principalType, "user"),
-            eq(eventAttendees.principalId, userId),
-          ),
-        )
-        .limit(1)
+      const attendee = yield* store.findUserAttendee(seriesId, userId)
       if (!attendee)
         return yield* Effect.fail(
           new Forbidden({ action: "event.rsvp", message: "only invited attendees can respond" }),
         )
-      yield* db
-        .update(eventAttendees)
-        .set({ response })
-        .where(
-          and(
-            eq(eventAttendees.eventId, seriesId),
-            eq(eventAttendees.principalType, "user"),
-            eq(eventAttendees.principalId, userId),
-          ),
-        )
+      yield* store.updateAttendeeResponse(seriesId, userId, response)
       yield* emitEvent(
         "rsvp_changed",
         row.calendarId as CalendarId,
@@ -1152,17 +983,12 @@ export const regenerateIcalFeed = Command.make("ical.regenerate", {
   authorize: () => Effect.void,
   run: () =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* CalendarStore
       const userId = yield* currentUser("ical.regenerate")
       const token = randomBytes(32).toString("base64url")
       const hash = createHash("sha256").update(token).digest("hex")
-      const updated = yield* db
-        .update(userProfiles)
-        .set({ icalTokenHash: hash })
-        .where(eq(userProfiles.userId, userId))
-        .returning({ userId: userProfiles.userId })
-      if (updated.length === 0)
-        return yield* Effect.fail(new NotFound({ entity: "user", id: userId }))
+      const updated = yield* store.updateIcalTokenHash(userId, hash)
+      if (!updated) return yield* Effect.fail(new NotFound({ entity: "user", id: userId }))
       return { url: `/ical/${token}.ics` }
     }),
 })
