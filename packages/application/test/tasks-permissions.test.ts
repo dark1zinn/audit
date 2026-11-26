@@ -3,6 +3,7 @@ import { loadBoard } from "@audit/application/projects/board-read"
 import { createProject, grantProjectAccess } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import {
+  bulkDeleteTasks,
   createComment,
   createTask,
   deleteTask,
@@ -308,5 +309,81 @@ describe("setting a task's parent", () => {
       people.editor.actor,
     )(updateTask.execute({ taskId: child.id as TaskId, parentId: null }))
     expect(moved.parentId as string | null).toBe(boardId)
+  })
+})
+
+describe("deleting a task with subtasks", () => {
+  test("an editor cannot delete their own task when a subtask needs the manager role", async () => {
+    const others = await create(owner, "Owner's task moved under the editor's")
+    const own = await create(people.editor, "Editor's parent")
+    await runAs(
+      database,
+      people.editor.actor,
+    )(updateTask.execute({ taskId: others.id as TaskId, parentId: own.id as TaskId }))
+
+    const single = await exitAs(
+      database,
+      people.editor.actor,
+    )(deleteTask.execute({ taskId: own.id as TaskId }))
+    expect(failureTag(single)).toBe("Forbidden")
+    const bulk = await exitAs(
+      database,
+      people.editor.actor,
+    )(bulkDeleteTasks.execute({ taskIds: [own.id as TaskId] }))
+    expect(failureTag(bulk)).toBe("Forbidden")
+    const still = await runAs(database, owner.actor)(taskDetail(others.id as TaskId))
+    expect(still.parentId).toBe(own.id)
+
+    await runAs(database, people.manager.actor)(deleteTask.execute({ taskId: own.id as TaskId }))
+    const gone = await exitAs(database, owner.actor)(taskDetail(others.id as TaskId))
+    expect(failureTag(gone)).toBe("NotFound")
+  })
+
+  test("a hidden subtask refuses the delete exactly like a visible one", async () => {
+    const visibleParent = await create(people.editor, "Parent of a visible blocker")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      createTask.execute({
+        boardId,
+        title: "Visible blocker",
+        parentId: visibleParent.id as TaskId,
+      }),
+    )
+    const hiddenParent = await create(people.editor, "Parent of a hidden blocker")
+    const hidden = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Hidden blocker", parentId: hiddenParent.id as TaskId }))
+    await database.superuser`update entities set restricted = true where id = ${hidden.id}`
+    const probe = await exitAs(database, people.editor.actor)(taskDetail(hidden.id as TaskId))
+    expect(failureTag(probe)).toBe("NotFound")
+
+    const visibleRefusal = await exitAs(
+      database,
+      people.editor.actor,
+    )(deleteTask.execute({ taskId: visibleParent.id as TaskId }))
+    const hiddenRefusal = await exitAs(
+      database,
+      people.editor.actor,
+    )(deleteTask.execute({ taskId: hiddenParent.id as TaskId }))
+    expect(failureTag(hiddenRefusal)).toBe("Forbidden")
+    expect(Exit.isFailure(hiddenRefusal) && JSON.stringify(Cause.squash(hiddenRefusal.cause))).toBe(
+      Exit.isFailure(visibleRefusal) && JSON.stringify(Cause.squash(visibleRefusal.cause)),
+    )
+    const kept = await runAs(database, owner.actor)(taskDetail(hidden.id as TaskId))
+    expect(kept.parentId).toBe(hiddenParent.id)
+  })
+
+  test("an editor can delete their own task with their own subtasks", async () => {
+    const own = await create(people.editor, "Editor's tree")
+    const child = await runAs(
+      database,
+      people.editor.actor,
+    )(createTask.execute({ boardId, title: "Editor's subtask", parentId: own.id as TaskId }))
+    await runAs(database, people.editor.actor)(deleteTask.execute({ taskId: own.id as TaskId }))
+    const gone = await exitAs(database, owner.actor)(taskDetail(child.id as TaskId))
+    expect(failureTag(gone)).toBe("NotFound")
   })
 })

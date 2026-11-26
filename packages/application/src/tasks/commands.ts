@@ -290,29 +290,47 @@ const removeLabels = (taskId: TaskId, labelIds: ReadonlyArray<LabelId>) =>
         yield* store.deleteLabels(taskId, labelIds)
       })
 
-/** Authorize for delete: the creator may delete their own task with `task.delete_own`. */
-const requireTaskDelete = (taskId: TaskId) =>
+/** Whether the actor may delete the task: as its creator (`task.delete_own`) or as a manager. */
+const canDeleteTask = (taskId: TaskId) =>
   Effect.gen(function* () {
     const store = yield* TaskStore
     const authz = yield* Authz
     const userId = actorUserId(yield* CurrentActor)
     const createdBy = yield* store.findCreator(taskId)
-    const ownDelete =
-      userId !== null && createdBy === userId ? yield* authz.can("task.delete_own", taskId) : false
-    if (ownDelete) return
+    if (userId !== null && createdBy === userId && (yield* authz.can("task.delete_own", taskId))) {
+      return true
+    }
+    return yield* authz.can("task.delete", taskId)
+  })
+
+/** Authorize for delete: the creator may delete their own task with `task.delete_own`. */
+const requireTaskDelete = (taskId: TaskId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    if (yield* canDeleteTask(taskId)) return
     yield* authz.requireOn("task.delete", taskId)
   })
 
 /**
  * Soft-deletes a task with its subtasks, comments and attachments under one timestamp, emitting
- * one event per removed task.
+ * one event per removed task. Every live subtask goes too, so the actor must be allowed to delete
+ * each one. A blocking subtask, hidden or visible, refuses with the same error the manager rule
+ * gives, so a hidden subtask does not leak.
  */
 const softDeleteTask = (taskId: TaskId, actor: UserId) =>
   Effect.gen(function* () {
     const state = yield* loadTaskState(taskId)
     const descendants = yield* liveDescendants(taskId)
     const states = [state]
-    for (const id of descendants) states.push(yield* loadTaskState(id as TaskId))
+    for (const id of descendants) {
+      if (!(yield* canDeleteTask(id as TaskId))) {
+        return yield* new Forbidden({
+          action: "task.delete",
+          message: "task.delete needs the manager role",
+        })
+      }
+      states.push(yield* loadTaskState(id as TaskId))
+    }
     yield* softDeleteTree(taskId, new Date())
     for (const current of states) {
       yield* record({
