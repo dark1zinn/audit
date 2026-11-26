@@ -30,6 +30,7 @@ import { blobStoreLayer } from "@audit/infrastructure/blob-store"
 import type { Secrets } from "@audit/application/shared/secrets"
 import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer, type Db, migrateDatabase } from "@audit/infrastructure/database"
+import { TrailStore } from "@audit/application/trail"
 import type { Jobs } from "@audit/application/shared/jobs"
 import { type RecordingJobs, recordingJobs } from "@audit/infrastructure/jobs"
 import type { SqlClient } from "effect/sql"
@@ -91,6 +92,84 @@ export type TestServices =
 const noModels = new AiUnavailable({ message: "No AI provider in tests" })
 const noOutboundHttp = HttpClient.make(() => Effect.die("No outbound HTTP in tests"))
 
+/**
+ * Commands allowed to leave a trail row naming nothing (no entity, project, diff or details): the
+ * command pipeline's fallback row for a command that recorded no entry itself.
+ */
+const SUBJECTLESS_ACTIONS = new Set([
+  // The caller's own preferences, read state and subscriptions.
+  "ai.conversation.create",
+  "ai.conversation.delete",
+  "ai.preferences.update",
+  "channel.notify",
+  "channel.read_state",
+  "ical.regenerate",
+  "message.save",
+  "message.unsave",
+  "notification.archive",
+  "notification.pref",
+  "notification.push_subscribe",
+  "notification.push_unsubscribe",
+  "notification.quiet_hours",
+  "notification.read",
+  "notification.read_all",
+  "notification.unarchive",
+  "notification.unread",
+  "saved_filter.create",
+  "saved_filter.delete",
+  "task.unwatch",
+  "task.watch",
+  "thread.follow",
+  "thread.read",
+  "thread.unfollow",
+  // Scheduled jobs, and job runs that found nothing to do.
+  "ai.digest.post",
+  "ai.digest.run",
+  "ai.index.prepare",
+  "ai.index.store",
+  "calendar.reminder",
+  "chat.retention",
+  "docs.freshness",
+  "files.mark_orphaned",
+  "softdelete.retention",
+  "tasks.remind_due_soon",
+  "tasks.remind_overdue",
+  "trail.retention",
+  // Calls that changed nothing (an existing DM, an unchanged profile, a known sign-up address).
+  "dm.open",
+  "member.signup",
+  "profile.updated",
+  // Workspace-wide, with no single subject.
+  "workspace.exported",
+])
+
+/**
+ * Fails any trail row that names nothing unless its command is listed above or defined by a test
+ * (`test.*`), so a new command must record its subject with `record({ entityId, ... })`.
+ */
+const requireTrailSubjects = Layer.effect(
+  TrailStore,
+  Effect.gen(function* () {
+    const store = yield* TrailStore
+    return TrailStore.of({
+      ...store,
+      append: (row) =>
+        row.entityId === null &&
+        row.projectId === null &&
+        row.diff === null &&
+        row.meta["details"] === undefined &&
+        !SUBJECTLESS_ACTIONS.has(row.action) &&
+        !row.action.startsWith("test.")
+          ? Effect.die(
+              new Error(
+                `Trail row "${row.action}" names no subject: record its entity, project and details`,
+              ),
+            )
+          : store.append(row),
+    })
+  }),
+)
+
 export interface PushRequest {
   readonly url: string
   readonly init: RequestInit
@@ -147,8 +226,11 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
     databaseLayer({ url: config.databaseUrl, role: APP_ROLE, maxConnections: 4 }),
     idGeneratorLayer,
   )
+  // Over `PersistenceLive`, which it overrides in the merge below.
+  const trailGuard = requireTrailSubjects.pipe(Layer.provide(PersistenceLive))
   const layer = Layer.mergeAll(
     PersistenceLive,
+    trailGuard,
     inProcessEventBusLayer,
     blobStoreLayer,
     mediaProcessorLayer,

@@ -10,6 +10,7 @@ import {
   rsvp,
   updateEvent,
 } from "@audit/application/calendar/commands"
+import * as Command from "@audit/application/command"
 import {
   addReaction,
   createChannel,
@@ -46,8 +47,8 @@ import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { BoardId, CalendarId, EntityId, ProjectId } from "@audit/domain/ids"
 import type { Actor, CurrentActor } from "@audit/domain/actor"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
-import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import type { Effect } from "effect"
+import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
+import { Cause, Effect, Exit, Schema } from "effect"
 
 interface TrailRowView {
   readonly action: string
@@ -538,5 +539,20 @@ describe("doc changes name their subject", () => {
         details: { docId: doc.id, edited: true, resolved: true },
       },
     ])
+  })
+})
+
+describe("the test kit's trail guard", () => {
+  test("fails a command whose only trail row is the anonymous fallback", async () => {
+    const silent = Command.make("guard.silent", {
+      input: Schema.Struct({}),
+      output: Schema.Void,
+      authorize: () => Effect.void,
+      run: () => Effect.void,
+    })
+    const exit = await exitAs(database, owner.actor)(silent.execute({}))
+    expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+      'Trail row "guard.silent" names no subject',
+    )
   })
 })
