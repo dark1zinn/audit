@@ -31,6 +31,7 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm"
 import { SESSION_EXPIRES_IN_SECONDS } from "../auth/better-auth.ts"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
+import { visibilityCondition } from "./authz.ts"
 import { uniqueViolation } from "./errors.ts"
 
 type InviteRow = typeof invites.$inferSelect
@@ -526,7 +527,7 @@ export const IdentityReadsLive = Layer.effect(
             Effect.map((rows) => (rows[0] === undefined ? undefined : toInviteRecord(rows[0]))),
             Effect.orDie,
           ),
-      listTeams: () =>
+      listTeams: (viewer) =>
         db
           .select({
             id: teams.id,
@@ -538,6 +539,7 @@ export const IdentityReadsLive = Layer.effect(
           })
           .from(teams)
           .leftJoin(teamMembers, eq(teamMembers.teamId, teams.id))
+          .where(visibilityCondition(viewer, sql`${teams.id}`))
           .groupBy(teams.id)
           .orderBy(asc(teams.name))
           .pipe(
@@ -553,11 +555,11 @@ export const IdentityReadsLive = Layer.effect(
             ),
             Effect.orDie,
           ),
-      teamExists: (teamId) =>
+      teamVisible: (viewer, teamId) =>
         db
           .select({ id: teams.id })
           .from(teams)
-          .where(eq(teams.id, teamId))
+          .where(and(eq(teams.id, teamId), visibilityCondition(viewer, sql`${teams.id}`)))
           .pipe(
             Effect.map((rows) => rows.length > 0),
             Effect.orDie,

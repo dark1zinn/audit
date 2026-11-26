@@ -1,3 +1,4 @@
+import type { Actor } from "@audit/domain/actor"
 import type { FileId, InviteId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
 import type {
   Locale,
@@ -295,9 +296,13 @@ export interface IdentityReadsShape {
   /** Newest first. */
   readonly listInvites: () => Effect.Effect<ReadonlyArray<InviteRecord>>
   readonly findInviteByTokenHash: (tokenHash: string) => Effect.Effect<InviteRecord | undefined>
-  /** Ordered by name, with member counts. */
-  readonly listTeams: () => Effect.Effect<ReadonlyArray<Team>>
-  readonly teamExists: (teamId: TeamId) => Effect.Effect<boolean>
+  /**
+   * Teams the viewer can see, ordered by name, with member counts. Workspace teams are visible to
+   * every member; a project's own team only to those who can see its project.
+   */
+  readonly listTeams: (viewer: Actor) => Effect.Effect<ReadonlyArray<Team>>
+  /** Whether the team exists and the viewer can see it. */
+  readonly teamVisible: (viewer: Actor, teamId: TeamId) => Effect.Effect<boolean>
   /** Ordered by display name. */
   readonly listTeamMembers: (teamId: TeamId) => Effect.Effect<ReadonlyArray<TeamMember>>
 }

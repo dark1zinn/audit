@@ -23,8 +23,19 @@ export const containerTypes: ReadonlyArray<ContainerType> = [
 ]
 const containers = sql.raw(containerTypes.map((t) => `'${t}'`).join(", "))
 
-/** Entity types every workspace member can see (the directory). */
-const directoryTypes = sql.raw(`'user', 'team'`)
+/**
+ * True when the entity under `alias` is in the directory every workspace member can see: a person
+ * or a workspace team. A project's own team is not: it is seen by whoever sees its project.
+ */
+const inDirectory = (alias: string) =>
+  sql`(${sql.raw(alias)}.type = 'user' or (${sql.raw(alias)}.type = 'team' and ${sql.raw(alias)}.project_id is null))`
+
+/** True when the entity under `alias` is a project's own team and the user holds a role on that project. */
+const visibleProjectTeam = (userId: SQL, alias: string) => sql`(
+  ${sql.raw(alias)}.type = 'team' and exists (
+    select 1 from container_access pt_ca
+    where pt_ca.container_id = ${sql.raw(alias)}.project_id and pt_ca.user_id = ${userId})
+)`
 
 export const roleRank = (column: SQL) =>
   sql`case ${column} when 'manager' then 4 when 'editor' then 3 when 'commenter' then 2 when 'viewer' then 1 else 0 end`
@@ -79,7 +90,9 @@ export const roleOnEntity = (userId: UserId, entityId: EntityId) => sql`
   ),
   roles as (
     select 'viewer' as role from chain c
-    where exists (select 1 from entities d where d.id = any(c.path) and d.type in (${directoryTypes}))
+    where exists (select 1 from entities d where d.id = any(c.path) and ${inDirectory("d")})
+    union all
+    select 'viewer' from entities pt_e where pt_e.id = ${entityId} and ${visibleProjectTeam(sql`${userId}`, "pt_e")}
     union all
     select 'manager' from entities adm_e where adm_e.id = ${entityId} and ${adminManaged(sql`${userId}`, "adm_e")}
     union all
@@ -112,9 +125,10 @@ export const visibleTo = (
     where vis_e.id = ${idColumn} and ${options.includeDeleted === true ? sql`true` : sql`vis_e.deleted_at is null`}
       and (vis_e.access_path && ${grantedNodes(sql`${userId}`)}
         or ${adminManaged(sql`${userId}`, "vis_e")}
+        or ${visibleProjectTeam(sql`${userId}`, "vis_e")}
         or exists (
           select 1 from entities vis_d
-          where vis_d.id = any(vis_e.access_path) and vis_d.type in (${directoryTypes})))
+          where vis_d.id = any(vis_e.access_path) and ${inDirectory("vis_d")}))
 ))`
 
 /** Highest own grant on container `c` for member `m`. */

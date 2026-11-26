@@ -156,15 +156,16 @@ export const previewInvite = (token: string) =>
     } satisfies InvitePreview
   })
 
+/** Teams the caller can see: workspace teams, and the own teams of projects they can see. */
 export const listTeams = Effect.gen(function* () {
   const reads = yield* IdentityReads
-  return yield* reads.listTeams()
+  return yield* reads.listTeams(yield* CurrentActor)
 })
 
 export const listTeamMembers = (teamId: TeamId) =>
   Effect.gen(function* () {
     const reads = yield* IdentityReads
-    if (!(yield* reads.teamExists(teamId))) {
+    if (!(yield* reads.teamVisible(yield* CurrentActor, teamId))) {
       return yield* new NotFound({ entity: "team", id: teamId })
     }
     return yield* reads.listTeamMembers(teamId)
