@@ -81,19 +81,25 @@ export const ProjectReadsLive = Layer.effect(
             ),
             Effect.orDie,
           ),
-      findDefaultBoardId: (projectId) =>
+      findDefaultBoardId: (viewer, projectId) =>
         db
           .select({ id: boards.id })
           .from(boards)
           .innerJoin(entities, eq(entities.id, boards.id))
-          .where(and(eq(boards.projectId, projectId), isNull(entities.deletedAt)))
+          .where(
+            and(
+              eq(boards.projectId, projectId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${boards.id}`),
+            ),
+          )
           .orderBy(sql`${boards.position} collate "C"`)
           .limit(1)
           .pipe(
             Effect.map(([row]) => row?.id as BoardId | undefined),
             Effect.orDie,
           ),
-      countTasks: (projectId) =>
+      countTasks: (viewer, projectId) =>
         db
           .select({
             taskCount: sql<number>`count(*)::int`,
@@ -101,7 +107,13 @@ export const ProjectReadsLive = Layer.effect(
           })
           .from(tasks)
           .innerJoin(entities, eq(entities.id, tasks.id))
-          .where(and(eq(tasks.projectId, projectId), isNull(entities.deletedAt)))
+          .where(
+            and(
+              eq(tasks.projectId, projectId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${tasks.id}`),
+            ),
+          )
           .pipe(
             Effect.map(([counts]) => ({
               taskCount: counts?.taskCount ?? 0,
@@ -154,12 +166,18 @@ export const ProjectReadsLive = Layer.effect(
             ),
             Effect.orDie,
           ),
-      countTasksByColumn: (boardId) =>
+      countTasksByColumn: (viewer, boardId) =>
         db
           .select({ columnId: tasks.columnId, count: sql<number>`count(*)::int` })
           .from(tasks)
           .innerJoin(entities, eq(entities.id, tasks.id))
-          .where(and(eq(tasks.boardId, boardId), isNull(entities.deletedAt)))
+          .where(
+            and(
+              eq(tasks.boardId, boardId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${tasks.id}`),
+            ),
+          )
           .groupBy(tasks.columnId)
           .pipe(
             Effect.map((rows) =>
@@ -187,12 +205,18 @@ export const ProjectReadsLive = Layer.effect(
             Effect.map((rows) => rows.map((row) => row.id as ProjectId)),
             Effect.orDie,
           ),
-      listBoardIds: (projectId) =>
+      listBoardIds: (viewer, projectId) =>
         db
           .select({ id: boards.id })
           .from(boards)
           .innerJoin(entities, eq(entities.id, boards.id))
-          .where(and(eq(boards.projectId, projectId), isNull(entities.deletedAt)))
+          .where(
+            and(
+              eq(boards.projectId, projectId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${boards.id}`),
+            ),
+          )
           .orderBy(asc(sql`${boards.position} collate "C"`))
           .pipe(
             Effect.map((rows) => rows.map((row) => row.id as BoardId)),

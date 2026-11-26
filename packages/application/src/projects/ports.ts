@@ -172,22 +172,31 @@ export interface LabelChanges {
 export interface ProjectReadsShape {
   /** The project, including a soft-deleted one. */
   readonly findProject: (projectId: ProjectId) => Effect.Effect<ProjectRecord | undefined>
-  /** The first live board of the project in position order. */
-  readonly findDefaultBoardId: (projectId: ProjectId) => Effect.Effect<BoardId | undefined>
-  /** Live tasks of the project, and how many of them are not completed. */
-  readonly countTasks: (projectId: ProjectId) => Effect.Effect<ProjectTaskCounts>
+  /** The first live board of the project the viewer can read, in position order. */
+  readonly findDefaultBoardId: (
+    viewer: Actor,
+    projectId: ProjectId,
+  ) => Effect.Effect<BoardId | undefined>
+  /** Live tasks of the project the viewer can read, and how many of them are not completed. */
+  readonly countTasks: (viewer: Actor, projectId: ProjectId) => Effect.Effect<ProjectTaskCounts>
   /** The board, including a soft-deleted one. */
   readonly findBoard: (boardId: BoardId) => Effect.Effect<BoardRecord | undefined>
   /** The board's columns in position order. */
   readonly listColumns: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnRecord>>
-  /** Live tasks of the board per column; columns without tasks are absent. */
-  readonly countTasksByColumn: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnTaskCount>>
+  /** Live tasks of the board the viewer can read, per column; columns without tasks are absent. */
+  readonly countTasksByColumn: (
+    viewer: Actor,
+    boardId: BoardId,
+  ) => Effect.Effect<ReadonlyArray<ColumnTaskCount>>
   /** Live projects the viewer can see, in key order. */
   readonly listVisibleProjectIds: (viewer: Actor) => Effect.Effect<ReadonlyArray<ProjectId>>
   /** Every project, soft-deleted ones included, in key order. */
   readonly listProjectIds: () => Effect.Effect<ReadonlyArray<ProjectId>>
-  /** Live boards of the project in position order. */
-  readonly listBoardIds: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<BoardId>>
+  /** Live boards of the project the viewer can read, in position order. */
+  readonly listBoardIds: (
+    viewer: Actor,
+    projectId: ProjectId,
+  ) => Effect.Effect<ReadonlyArray<BoardId>>
   /** The project's labels in name order. */
   readonly listLabels: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<Label>>
   /** Explicit grants on a container. */

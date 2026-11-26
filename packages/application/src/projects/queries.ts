@@ -40,7 +40,7 @@ export const projectBoards = (projectId: ProjectId) =>
     const reads = yield* ProjectReads
     const authz = yield* Authz
     yield* authz.requireOn("project.read", projectId)
-    const ids = yield* reads.listBoardIds(projectId)
+    const ids = yield* reads.listBoardIds(yield* CurrentActor, projectId)
     return yield* Effect.forEach(ids, (id) => loadBoard(id))
   })
 

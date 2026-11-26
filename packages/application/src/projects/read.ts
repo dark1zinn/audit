@@ -36,11 +36,11 @@ export const assertWritable = (projectId: ProjectId) =>
     }
   })
 
-/** The default board is the first live board in position order. */
+/** The default board is the first live board the caller can read, in position order. */
 export const defaultBoardId = (projectId: ProjectId) =>
   Effect.gen(function* () {
     const reads = yield* ProjectReads
-    return (yield* reads.findDefaultBoardId(projectId)) ?? null
+    return (yield* reads.findDefaultBoardId(yield* CurrentActor, projectId)) ?? null
   })
 
 /** The caller's role on a project, `null` when none (and for the system actor). */
@@ -80,7 +80,7 @@ export const projectDetail = (projectId: ProjectId) =>
     const reads = yield* ProjectReads
     const row = yield* projectRow(projectId)
     const summary = yield* projectSummary(projectId)
-    const counts = yield* reads.countTasks(projectId)
+    const counts = yield* reads.countTasks(yield* CurrentActor, projectId)
     return {
       ...summary,
       leadUserId: row.leadUserId,
