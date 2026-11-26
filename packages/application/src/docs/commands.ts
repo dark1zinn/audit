@@ -29,7 +29,7 @@ import { checkVersion, createEntity, lockEntity, softDeleteTree, touchEntity } f
 import type { EntityChanges } from "../entities.ts"
 import { resolvePrincipal } from "../projects/commands.ts"
 import { assertWritable } from "../projects/read.ts"
-import { emit, record } from "../trail.ts"
+import { diff, emit, record } from "../trail.ts"
 import { contentFingerprint, importMarkdown, replaceDocState, restoreVersion } from "./content.ts"
 import { markdownDoc } from "../rich-text.ts"
 import { loadDoc, positionAmong, toNode } from "./read.ts"
@@ -97,6 +97,16 @@ const requireDocDelete = (input: { readonly docId: DocId }) =>
     yield* authz.requireOn("doc.delete", input.docId)
   })
 
+/** The doc settings `changeDoc` writes, recorded as a before/after diff on the trail. */
+const CHANGE_FIELDS = [
+  "title",
+  "icon",
+  "restricted",
+  "reviewEveryDays",
+  "ownerUserId",
+  "verifiedAt",
+] as const
+
 /** Checks the version lock, applies entity and doc-row changes, records the trail and emits. */
 const changeDoc = (args: {
   readonly docId: DocId
@@ -122,6 +132,11 @@ const changeDoc = (args: {
       entityId: args.docId,
       entityType: "doc",
       projectId: before.projectId,
+      diff: diff<Record<string, unknown>>(
+        { ...before },
+        { ...args.entity, ...args.patch },
+        CHANGE_FIELDS,
+      ),
     })
     yield* emit({
       _tag: "DocChanged",
@@ -430,7 +445,11 @@ export const grantDocAccess = Command.make("doc.access.grant", {
         entityId: input.docId,
         entityType: "doc",
         projectId: doc.projectId,
-        details: { principalType: input.principalType, role: input.role },
+        details: {
+          principalType: input.principalType,
+          principalId: input.principalId,
+          role: input.role,
+        },
       })
       yield* emit({
         _tag: "DocChanged",
@@ -462,7 +481,7 @@ export const revokeDocAccess = Command.make("doc.access.revoke", {
         entityId: input.docId,
         entityType: "doc",
         projectId: doc.projectId,
-        details: { principalType: input.principalType },
+        details: { principalType: input.principalType, principalId: input.principalId },
       })
       yield* emit({
         _tag: "DocChanged",

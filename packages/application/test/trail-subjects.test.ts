@@ -19,7 +19,15 @@ import {
   postMessage,
   removeReaction,
 } from "@audit/application/chat/commands"
-import { createDoc } from "@audit/application/docs/commands"
+import {
+  createDoc,
+  grantDocAccess,
+  renameDoc,
+  revokeDocAccess,
+  setDocIcon,
+  setDocRestricted,
+  setDocReview,
+} from "@audit/application/docs/commands"
 import { createDocComment, updateDocComment } from "@audit/application/docs/comments"
 import { loadBoard } from "@audit/application/projects/board-read"
 import {
@@ -540,7 +548,58 @@ describe("doc changes name their subject", () => {
       },
     ])
   })
+
+  test("doc grants and revocations record the principal", async () => {
+    const doc = await runAs(
+      database,
+      owner.actor,
+    )(createDoc.execute({ parentId: WORKSPACE_SPACE_ID as EntityId, title: "Shared plan" }))
+    const granted = await trailOf(
+      grantDocAccess.execute({
+        docId: doc.id,
+        principalType: "user",
+        principalId: member.userId,
+        role: "editor",
+      }),
+    )
+    expect(granted.rows.map((row) => [row.action, row.details])).toEqual([
+      ["doc.access.grant", { principalType: "user", principalId: member.userId, role: "editor" }],
+    ])
+    const revoked = await trailOf(
+      revokeDocAccess.execute({ docId: doc.id, principalType: "user", principalId: member.userId }),
+    )
+    expect(revoked.rows.map((row) => [row.action, row.details])).toEqual([
+      ["doc.access.revoke", { principalType: "user", principalId: member.userId }],
+    ])
+  })
+
+  test("renaming, restricting and setting a doc's icon and review record what changed", async () => {
+    const doc = await runAs(
+      database,
+      owner.actor,
+    )(createDoc.execute({ parentId: WORKSPACE_SPACE_ID as EntityId, title: "Draft" }))
+    expect(await diffOf(renameDoc.execute({ docId: doc.id, title: "Final" }))).toEqual([
+      ["doc.rename", { title: ["Draft", "Final"] }],
+    ])
+    expect(await diffOf(setDocRestricted.execute({ docId: doc.id, restricted: true }))).toEqual([
+      ["doc.restrict", { restricted: [false, true] }],
+    ])
+    expect(await diffOf(setDocIcon.execute({ docId: doc.id, icon: "📘" }))).toEqual([
+      ["doc.icon", { icon: [null, "📘"] }],
+    ])
+    expect(
+      await diffOf(
+        setDocReview.execute({ docId: doc.id, reviewEveryDays: 30, ownerUserId: member.userId }),
+      ),
+    ).toEqual([
+      ["doc.review", { reviewEveryDays: [null, 30], ownerUserId: [owner.userId, member.userId] }],
+    ])
+  })
 })
+
+/** The action and diff of each trail row `effect` writes, as the owner. */
+const diffOf = async <A, E>(effect: Effect.Effect<A, E, TestServices | CurrentActor>) =>
+  (await trailOf(effect)).rows.map((row) => [row.action, row.diff])
 
 describe("the test kit's trail guard", () => {
   test("fails a command whose only trail row is the anonymous fallback", async () => {
