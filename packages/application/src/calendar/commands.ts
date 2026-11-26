@@ -361,10 +361,14 @@ export const deleteCalendar = Command.make("calendar.delete", {
   authorize: (input) => requireOn("calendar.delete", input.calendarId as EntityId),
   run: ({ calendarId: rawId }) =>
     Effect.gen(function* () {
+      const store = yield* CalendarStore
+      const authz = yield* Authz
       const userId = yield* currentUser("calendar.delete")
       const calendarId = rawId as CalendarId
       const cal = yield* calendarOf(calendarId)
-      yield* softDeleteEntity(calendarId)
+      // Its events go with it, stamped alike, and its materialised access is dropped.
+      yield* store.softDeleteCalendar(calendarId, new Date())
+      yield* authz.rebuild({ containerId: calendarId })
       yield* record({
         action: "calendar.deleted",
         entityId: calendarId,

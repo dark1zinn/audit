@@ -321,6 +321,15 @@ export const CalendarStoreLive = Layer.effect(
           .where(eq(calendars.id, id))
           .pipe(Effect.asVoid, Effect.orDie),
 
+      softDeleteCalendar: (id, at) =>
+        db
+          .update(entities)
+          .set({ deletedAt: at, updatedAt: at, version: sql`${entities.version} + 1` })
+          .where(
+            sql`(${entities.id} = ${id} or ${entities.id} in (select id from events where calendar_id = ${id})) and ${entities.deletedAt} is null`,
+          )
+          .pipe(Effect.asVoid, Effect.orDie),
+
       insertAccessGrant: (grant) =>
         db
           .insert(accessEntries)

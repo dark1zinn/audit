@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import {
   createCalendar,
   createEvent,
+  deleteCalendar,
   deleteEvent,
   importIcs,
   regenerateIcalFeed,
@@ -10,6 +11,7 @@ import {
 } from "@audit/application/calendar/commands"
 import { calendarReminder, calendarReminderJob } from "@audit/application/calendar/reminders"
 import { icalFeed, listEvents } from "@audit/application/calendar/queries"
+import { search } from "@audit/application/search/queries"
 import type { CalendarId, EventId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
@@ -769,5 +771,87 @@ describe("moving one occurrence of an invited series", () => {
     )
     const seen = (await listAs(frank, range)).filter((o) => o.title === "Moved")
     expect(starts(seen)).toEqual(["2026-07-10T09:00:00.000Z", "2026-07-11T15:00:00.000Z"])
+  })
+})
+
+describe("calendar deletion", () => {
+  test("deleting a calendar removes its events from lists, feeds, search, reminders and edits", async () => {
+    const erin = await addPerson(database, owner, "Erin", "member")
+    const cal = await newCalendar("Doomed calendar")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      createEvent.execute(
+        seriesInput({
+          calendarId: cal,
+          title: "Doomedmeeting",
+          startsAt: new Date("2026-06-10T09:00:00Z"),
+          endsAt: new Date("2026-06-10T09:30:00Z"),
+          timezone: "UTC",
+          rrule: "FREQ=DAILY;COUNT=2",
+          reminders: [15],
+          attendees: [{ principalType: "user", principalId: erin.userId }],
+        }),
+      ),
+    )
+    const range = { from: "2026-06-09T00:00:00Z", to: "2026-06-12T00:00:00Z" }
+    const doomed = async (person: Person) =>
+      (await listAs(person, range)).filter((o) => o.title === "Doomedmeeting")
+    const before = await doomed(owner)
+    expect(before).toHaveLength(2)
+    const second = before[1]!
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      updateEvent.execute({
+        eventId: second.eventId,
+        patch: {
+          scope: "this",
+          occurrenceStart: second.occurrenceStart,
+          startsAt: new Date("2026-06-11T15:00:00Z"),
+          endsAt: new Date("2026-06-11T15:30:00Z"),
+          version: second.version,
+        },
+      }),
+    )
+    const series = (await doomed(owner)).find((o) => !o.isOverride)!
+
+    await runAs(database, owner.actor)(deleteCalendar.execute({ calendarId: cal }))
+
+    expect(await doomed(owner)).toEqual([])
+    expect(await doomed(erin)).toEqual([])
+    expect(await feedBody(owner)).not.toContain("Doomedmeeting")
+    expect(await feedBody(erin)).not.toContain("Doomedmeeting")
+    for (const person of [owner, erin]) {
+      const page = await runAs(database, person.actor)(search.execute({ q: "Doomedmeeting" }))
+      expect(page.hits).toEqual([])
+    }
+    const edit = await exitAs(
+      database,
+      owner.actor,
+    )(
+      updateEvent.execute({
+        eventId: series.eventId,
+        patch: { scope: "all", title: "Revived", version: series.version },
+      }),
+    )
+    expect(edit._tag).toBe("Failure")
+    await runAs(database, { _tag: "system", reason: "reminder-job" })(
+      calendarReminder.execute({
+        eventId: series.eventId,
+        startsAt: "2026-06-10T09:00:00.000Z",
+        minutesBefore: 15,
+      }),
+    )
+    const reminders = await database.superuser`
+      SELECT 1 FROM notifications WHERE kind = 'event_reminder' AND entity_id = ${series.eventId}`
+    expect(reminders).toHaveLength(0)
+    const stamps = await database.superuser`
+      SELECT DISTINCT e.deleted_at FROM entities e
+      WHERE e.id = ${cal} OR e.id IN (SELECT id FROM events WHERE calendar_id = ${cal})`
+    expect(stamps).toHaveLength(1)
+    expect(stamps[0]!.deleted_at).not.toBeNull()
   })
 })

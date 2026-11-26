@@ -177,6 +177,11 @@ export interface CalendarStoreShape {
   ) => Effect.Effect<{ readonly projectId: ProjectId | null } | undefined>
   readonly insertCalendar: (calendar: NewCalendar) => Effect.Effect<void>
   readonly updateCalendar: (id: CalendarId, patch: CalendarPatch) => Effect.Effect<void>
+  /**
+   * Soft-deletes the calendar and every live event row in it (series, single events and
+   * overrides), all stamped `at`, and bumps their versions.
+   */
+  readonly softDeleteCalendar: (id: CalendarId, at: Date) => Effect.Effect<void>
   readonly insertAccessGrant: (grant: AccessGrant) => Effect.Effect<void>
 
   /** Type and deletion state of a link target entity, or `undefined` when it does not exist. */
