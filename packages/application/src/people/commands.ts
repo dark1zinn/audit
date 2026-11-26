@@ -44,8 +44,8 @@ const currentOwner = Effect.gen(function* () {
 })
 
 /**
- * Hands the workspace to an active member. The previous owner becomes an admin; the caller holds
- * `workspace.transfer` (owner-only), so the outgoing owner is whoever currently holds the role.
+ * Hands the workspace to an active member. The caller, who must still be an owner once their
+ * membership is locked, becomes an admin; any other owner keeps the role.
  */
 export const transferOwnership = Command.make("people.transferOwnership", {
   input: TransferOwnershipInput,
@@ -56,31 +56,48 @@ export const transferOwnership = Command.make("people.transferOwnership", {
       const store = yield* PeopleStore
       const authz = yield* Authz
       const actorId = actorUserId(yield* CurrentActor)
-      const previousOwnerId = yield* currentOwner
-      if (previousOwnerId === userId) {
+      const notOwner = new Forbidden({
+        action: "people.transferOwnership",
+        message: "Only an owner can transfer ownership",
+      })
+      // The outgoing owner is the caller, so only a signed-in member can hand the workspace over.
+      if (actorId === null) return yield* notOwner
+      if (actorId === userId) {
         return yield* new ValidationError({
           message: "This member already owns the workspace",
           field: "userId",
         })
       }
-      const target = yield* loadMember(userId)
+      // Both rows are locked in id order, so two opposite transfers cannot deadlock.
+      const [first, second] = actorId < userId ? [actorId, userId] : [userId, actorId]
+      const firstMember = yield* loadMember(first)
+      const secondMember = yield* loadMember(second)
+      const [caller, target] =
+        first === actorId ? [firstMember, secondMember] : [secondMember, firstMember]
+      if (caller.role !== "owner") return yield* notOwner
+      if (target.role === "owner") {
+        return yield* new ValidationError({
+          message: "This member already owns the workspace",
+          field: "userId",
+        })
+      }
       if (target.deactivatedAt !== null) {
         return yield* new Conflict({
           message: "Deactivated members cannot own the workspace",
         })
       }
       yield* store.updateMemberRole(userId, "owner")
-      yield* store.updateMemberRole(previousOwnerId, "admin")
+      yield* store.updateMemberRole(actorId, "admin")
       yield* authz.rebuild({ userId })
-      yield* authz.rebuild({ userId: previousOwnerId })
+      yield* authz.rebuild({ userId: actorId })
       yield* record({
         action: "workspace.ownership_transferred",
         entityId: userId,
         entityType: "user",
-        details: { previousOwnerId },
+        details: { previousOwnerId: actorId },
       })
       yield* memberEvent(userId, actorId)
-      yield* memberEvent(previousOwnerId, actorId)
+      yield* memberEvent(actorId, actorId)
     }),
 })
 

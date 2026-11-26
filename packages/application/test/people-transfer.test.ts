@@ -66,4 +66,17 @@ describe("people.transferOwnership", () => {
       where action = 'workspace.ownership_transferred' and entity_id = ${admin.userId}`
     expect(trail?.n).toBe(1)
   })
+
+  test("with several owners, the caller is the one who steps down", async () => {
+    // The CLI's create-owner can leave a workspace with more than one owner. Ada owns it now.
+    const coOwner = await addPerson(database, admin, "Cal", "admin")
+    await database.superuser`update workspace_members set role = 'owner' where user_id = ${coOwner.userId}`
+    await runAs(
+      database,
+      coOwner.actor,
+    )(people.transferOwnership.execute({ userId: member.userId }))
+    expect(await roleOf(member.userId)).toBe("owner")
+    expect(await roleOf(coOwner.userId)).toBe("admin")
+    expect(await roleOf(admin.userId)).toBe("owner")
+  })
 })
