@@ -167,4 +167,12 @@ describe("deleting workspace docs", () => {
       where id in (${mine.id}, ${ownersDoc}) and deleted_at is not null`
     expect(deleted[0]?.n).toBe(2)
   })
+
+  test("a deleted doc's state is not loaded", async () => {
+    const docId = await createOwnedDoc("Gone")
+    await save(docId, "deleted words")
+    await runAs(database, owner.actor)(deleteDoc.execute({ docId }))
+    const loaded = await exitAs(database, owner.actor)(loadDocState(docId))
+    expect(Exit.isFailure(loaded) && JSON.stringify(loaded.cause)).toContain("NotFound")
+  })
 })

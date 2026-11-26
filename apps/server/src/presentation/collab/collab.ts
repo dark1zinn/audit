@@ -120,13 +120,17 @@ const socketOf = (ws: ServerWebSocket<CollabSocketData>): WebSocketLike => ({
   },
 })
 
-/** What the user may do on a doc now. `null` when they may not see it. Archived projects are read-only. */
+/**
+ * What the user may do on a doc now. `null` when they may not see it or it is deleted (`roleOn`
+ * ignores deletion). Archived projects are read-only.
+ */
 const docAccess = (userId: UserId, docId: DocId) =>
   Effect.gen(function* () {
     const authz = yield* Authz
     const role = yield* authz.roleOn(userId, docId)
     if (role === null) return null
     const reads = yield* DocsReads
+    if ((yield* reads.findDoc(docId)) === undefined) return null
     const archived = (yield* reads.findDocProjectStatus(docId)) === "archived"
     return { readOnly: archived || !(role === "editor" || role === "manager") }
   })

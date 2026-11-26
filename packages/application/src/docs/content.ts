@@ -34,10 +34,13 @@ export interface ExportedDoc {
   readonly body: string
 }
 
-/** Loads the doc's Yjs state and JSON content. */
+/** Loads a live doc's Yjs state and JSON content. `NotFound` when it is missing or soft-deleted. */
 export const loadDocState = (docId: DocId) =>
   Effect.gen(function* () {
     const reads = yield* DocsReads
+    if ((yield* reads.findDoc(docId)) === undefined) {
+      return yield* new NotFound({ entity: "doc", id: docId })
+    }
     return yield* reads.findDocState(docId)
   })
 

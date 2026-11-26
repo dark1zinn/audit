@@ -8,6 +8,7 @@ import { addPerson, type Person, runAs, setupWorkspace, PASSWORD } from "@audit/
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider"
 import * as Y from "yjs"
 import { type RunningServer, startServer } from "../src/main.ts"
+import { CLOSE_ACCESS_CHANGED } from "../src/presentation/realtime/socket-tracker.ts"
 
 const FIELD = "default"
 const TIMEOUT = 30_000
@@ -53,14 +54,14 @@ const cookieSocket = (cookie: string | null) =>
     }
   }
 
-const connect = (cookie: string | null, document = new Y.Doc()): Client => {
+const connect = (cookie: string | null, document = new Y.Doc(), target = docId): Client => {
   const socket = new HocuspocusProviderWebsocket({
     url: wsUrl,
     WebSocketPolyfill: cookieSocket(cookie),
   })
   const provider = new HocuspocusProvider({
     websocketProvider: socket,
-    name: `doc:${docId}`,
+    name: `doc:${target}`,
     document,
   })
   provider.attach()
@@ -316,6 +317,41 @@ describe("collab", () => {
       expect(await closed.promise).toBe(CHANGES_NOT_SAVED)
       client.socket.destroy()
       expect(await stored()).not.toContain("refused paragraph")
+    },
+    TIMEOUT,
+  )
+
+  test(
+    "deleting a doc closes its live sessions and refuses new ones",
+    async () => {
+      const doomed = await runAs(
+        db,
+        owner.actor,
+      )(createDoc.execute({ parentId: WORKSPACE_SPACE_ID as EntityId, title: "Doomed" }))
+      const doomedId = doomed.id as DocId
+      await db.superuser`insert into access_entries (resource_id, principal_type, principal_id, role, granted_by) values (${doomedId}, 'user', ${viewer.userId}, 'viewer', ${owner.userId})`
+      await db.superuser`update entities set restricted = true where id = ${doomedId}`
+
+      const open = connect(viewerCookie, new Y.Doc(), doomedId)
+      expect(await open.outcome).toEqual({ ok: true, scope: "readonly" })
+      const closed = Promise.withResolvers<number>()
+      open.provider.on("close", ({ event }: { event: { code: number } }) =>
+        closed.resolve(event.code),
+      )
+
+      const response = await fetch(`${origin}/api/docs/${doomedId}/delete`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, origin, "content-type": "application/json" },
+        body: "{}",
+      })
+      expect(response.status).toBe(200)
+      expect(await closed.promise).toBe(CLOSE_ACCESS_CHANGED)
+      open.socket.destroy()
+
+      const viewerAgain = connect(viewerCookie, new Y.Doc(), doomedId)
+      expect(await viewerAgain.outcome).toEqual({ ok: false, reason: "forbidden" })
+      const ownerAgain = connect(ownerCookie, new Y.Doc(), doomedId)
+      expect(await ownerAgain.outcome).toEqual({ ok: false, reason: "forbidden" })
     },
     TIMEOUT,
   )
