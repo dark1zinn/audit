@@ -5,6 +5,7 @@ import {
   deleteDoc,
   importDoc,
   restoreDocVersion,
+  setDocRestricted,
 } from "@audit/application/docs/commands"
 import { docFreshness } from "@audit/application/docs/freshness"
 import { exportDoc, loadDocState, saveDocContent } from "@audit/application/docs/content"
@@ -174,5 +175,64 @@ describe("deleting workspace docs", () => {
     await runAs(database, owner.actor)(deleteDoc.execute({ docId }))
     const loaded = await exitAs(database, owner.actor)(loadDocState(docId))
     expect(Exit.isFailure(loaded) && JSON.stringify(loaded.cause)).toContain("NotFound")
+  })
+
+  test("a doc with subpages the actor cannot delete is refused without revealing hidden ones", async () => {
+    const createAs = (person: Person, parentId: EntityId, title: string) =>
+      runAs(
+        database,
+        person.actor,
+      )(createDoc.execute({ parentId, title })).then((doc) => doc.id as DocId)
+    const isLive = async (docId: DocId) =>
+      (
+        await database.superuser<Array<{ live: boolean }>>`
+          select deleted_at is null as live from entities where id = ${docId}`
+      )[0]?.live
+    const refusal = async (docId: DocId) => {
+      const exit = await exitAs(database, member.actor)(deleteDoc.execute({ docId }))
+      expect(Exit.isFailure(exit)).toBe(true)
+      return JSON.stringify(Exit.isFailure(exit) ? exit.cause : null)
+    }
+
+    const hiddenParent = await createAs(member, spaceId, "Mia's plan")
+    const hidden = await createAs(owner, hiddenParent, "Salaries")
+    await runAs(
+      database,
+      owner.actor,
+    )(setDocRestricted.execute({ docId: hidden, restricted: true }))
+    const visibleParent = await createAs(member, spaceId, "Mia's draft")
+    await createAs(owner, visibleParent, "Owner's section")
+
+    const hiddenRefusal = await refusal(hiddenParent)
+    const visibleRefusal = await refusal(visibleParent)
+    expect(hiddenRefusal).toContain("Forbidden")
+    expect(hiddenRefusal).not.toContain(hidden)
+    expect(hiddenRefusal).toBe(visibleRefusal.replaceAll(visibleParent, hiddenParent))
+    expect(await isLive(hiddenParent)).toBe(true)
+    expect(await isLive(hidden)).toBe(true)
+  })
+
+  test("the delete trail counts only the docs the delete removed", async () => {
+    const parent = (
+      await runAs(
+        database,
+        member.actor,
+      )(createDoc.execute({ parentId: spaceId, title: "Mia's wiki" }))
+    ).id as DocId
+    await runAs(
+      database,
+      member.actor,
+    )(createDoc.execute({ parentId: parent, title: "Mia's page" }))
+    const gone = (
+      await runAs(database, owner.actor)(createDoc.execute({ parentId: parent, title: "Secret" }))
+    ).id as DocId
+    await runAs(database, owner.actor)(setDocRestricted.execute({ docId: gone, restricted: true }))
+    await runAs(database, owner.actor)(deleteDoc.execute({ docId: gone }))
+
+    await runAs(database, member.actor)(deleteDoc.execute({ docId: parent }))
+    const [row] = await database.superuser<Array<{ removed: number }>>`
+      select (meta->'details'->>'removed')::int as removed from trail_events
+      where action = 'doc.delete' and entity_id = ${parent}`
+    expect(row?.removed).toBe(2)
   })
 })

@@ -18,8 +18,8 @@ import {
   SetDocReviewInput,
 } from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
-import { NotFound, ValidationError } from "@audit/domain/errors"
-import { DocId, DocVersionId, EntityId, ProjectId } from "@audit/domain/ids"
+import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
+import { DocId, DocVersionId, EntityId, ProjectId, type UserId } from "@audit/domain/ids"
 import type { ResourceAction } from "@audit/domain/permissions"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
@@ -77,20 +77,24 @@ const onDoc = (action: ResourceAction) => (input: { readonly docId: DocId }) =>
     yield* authz.requireOn(action, input.docId)
   })
 
+/** Whether the actor may delete the doc: as its creator (`doc.delete_own`) or as a manager. */
+const canDeleteDoc = (docId: DocId, createdBy: UserId | null) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    const userId = actorUserId(yield* CurrentActor)
+    if (userId !== null && createdBy === userId && (yield* authz.can("doc.delete_own", docId))) {
+      return true
+    }
+    return yield* authz.can("doc.delete", docId)
+  })
+
 /** The creator may delete their own doc as an editor (`doc.delete_own`); others need manager. */
 const requireDocDelete = (input: { readonly docId: DocId }) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
     const authz = yield* Authz
-    const userId = actorUserId(yield* CurrentActor)
     const row = yield* store.findEntity(input.docId)
-    if (
-      userId !== null &&
-      row?.createdBy === userId &&
-      (yield* authz.can("doc.delete_own", input.docId))
-    ) {
-      return
-    }
+    if (yield* canDeleteDoc(input.docId, row?.createdBy ?? null)) return
     yield* authz.requireOn("doc.delete", input.docId)
   })
 
@@ -310,15 +314,29 @@ export const deleteDoc = Command.make("doc.delete", {
       const lock = yield* lockEntity(input.docId, "doc")
       yield* checkVersion(lock, input.version, { doc: input.docId })
       const doc = yield* loadDoc(input.docId)
+      const store = yield* DocsStore
       const reads = yield* DocsReads
-      const ids = yield* reads.listSubtreeIds(input.docId)
+      // Every live doc below goes too, so the actor must be allowed to delete each one. A hidden
+      // subpage refuses the delete with the same error as a visible one, so it does not leak.
+      let removed = 0
+      for (const id of yield* reads.listSubtreeIds(input.docId)) {
+        const entity = yield* store.findEntity(id)
+        if (entity === undefined || entity.deletedAt !== null) continue
+        removed += 1
+        if (id !== input.docId && !(yield* canDeleteDoc(id, entity.createdBy))) {
+          return yield* new Forbidden({
+            action: "doc.delete",
+            message: "This doc has subpages you cannot delete",
+          })
+        }
+      }
       yield* softDeleteTree(input.docId, new Date())
       yield* record({
         action: "doc.delete",
         entityId: input.docId,
         entityType: "doc",
         projectId: doc.projectId,
-        details: { removed: ids.length },
+        details: { removed },
       })
       yield* emit({
         _tag: "DocChanged",
