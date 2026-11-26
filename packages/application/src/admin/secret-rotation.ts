@@ -6,7 +6,7 @@
 import { aiProviders, trailKey, workspace } from "@audit/db/schema"
 import { ValidationError } from "@audit/domain/errors"
 import { CurrentActor } from "@audit/domain/actor"
-import { type Sealed, Secrets, type SecretsShape, makeSecrets } from "@audit/infrastructure/crypto"
+import { type Sealed, Secrets, type SecretsShape } from "@audit/application/shared/secrets"
 import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { Effect, Redacted, Schema } from "effect"
@@ -55,7 +55,7 @@ export const rotateSecrets = (previous: Redacted.Redacted<string>) =>
       Effect.gen(function* () {
         const db = yield* Db
         const current = yield* Secrets
-        const old = makeSecrets(previous)
+        const old = current.withKey(previous)
 
         const keys = yield* db
           .select({

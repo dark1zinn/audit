@@ -2,19 +2,9 @@
  * Secrets derived from AUDIT_SECRET_KEY and AES-256-GCM sealing for values kept
  * encrypted at rest (AI provider keys).
  */
-import { Context, Effect, Layer, Redacted } from "effect"
 import { AppConfig } from "@audit/application/shared/config"
-
-export interface Sealed {
-  readonly ciphertext: string
-  readonly nonce: string
-}
-
-export interface SecretsShape {
-  /** Encrypts with a key derived (HKDF) from the server secret for `purpose`. */
-  readonly seal: (purpose: string, plaintext: string) => Effect.Effect<Sealed>
-  readonly open: (purpose: string, sealed: Sealed) => Effect.Effect<Redacted.Redacted<string>>
-}
+import { Secrets, type SecretsShape } from "@audit/application/shared/secrets"
+import { Effect, Layer, Redacted } from "effect"
 
 const deriveKey = async (secret: string, purpose: string): Promise<CryptoKey> => {
   const material = await crypto.subtle.importKey(
@@ -71,17 +61,15 @@ export const makeSecrets = (secret: Redacted.Redacted<string>): SecretsShape => 
         )
         return Redacted.make(new TextDecoder().decode(plaintext))
       }),
+    withKey: makeSecrets,
   }
 }
 
-export class Secrets extends Context.Service<Secrets, SecretsShape>()(
-  "@audit/infrastructure/Secrets",
-) {
-  static readonly layer = Layer.effect(
-    Secrets,
-    Effect.gen(function* () {
-      const config = yield* AppConfig
-      return makeSecrets(config.secretKey)
-    }),
-  )
-}
+/** Keys derived (HKDF) from AUDIT_SECRET_KEY. */
+export const secretsLayer = Layer.effect(
+  Secrets,
+  Effect.gen(function* () {
+    const config = yield* AppConfig
+    return makeSecrets(config.secretKey)
+  }),
+)

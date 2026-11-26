@@ -14,7 +14,7 @@ import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
 import { DocChanged } from "@audit/domain/events"
 import type { DocId, UserId } from "@audit/domain/ids"
 import { docs, projects } from "@audit/db/schema"
-import { Secrets } from "@audit/infrastructure/crypto"
+import { Secrets } from "@audit/application/shared/secrets"
 import { Db } from "@audit/infrastructure/database"
 import {
   Hocuspocus,

@@ -10,7 +10,7 @@ import { PushTransport } from "@audit/application/notifications/push"
 import { vapidConfig } from "@audit/application/notifications/vapid"
 import { BlobStore } from "@audit/infrastructure/blob-store"
 import { AppConfig, type AppConfigShape } from "@audit/application/shared/config"
-import { Secrets } from "@audit/infrastructure/crypto"
+import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { pgBossLayer } from "@audit/infrastructure/jobs"
@@ -21,7 +21,7 @@ import { observabilityLayer } from "@audit/infrastructure/observability"
 /** Web push always has keys (env or generated per workspace); email stays off until SMTP is set. */
 const notificationTransports = (config: AppConfigShape) =>
   Layer.mergeAll(
-    PushTransport.live(vapidConfig).pipe(Layer.provide(Secrets.layer)),
+    PushTransport.live(vapidConfig).pipe(Layer.provide(secretsLayer)),
     Option.match(Option.all({ smtp: config.smtpUrl, from: config.mailFrom }), {
       onNone: () => Mailer.disabled,
       onSome: ({ smtp, from }) => Mailer.smtp(Redacted.value(smtp), from),
@@ -42,7 +42,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
     PasswordBreaches.live,
     outboundHttp,
     liveAiModels.pipe(Layer.provide(outboundHttp)),
-    Secrets.layer,
+    secretsLayer,
     notificationTransports(config),
     pgBossLayer({
       url: config.databaseUrl,
@@ -55,6 +55,6 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
 
 /** Database and secrets only: enough to chain the trail without starting the job runner. */
 export const makeTrailLayer = (config: AppConfigShape) =>
-  Layer.mergeAll(databaseLayer({ url: config.databaseUrl, role: APP_ROLE }), Secrets.layer).pipe(
+  Layer.mergeAll(databaseLayer({ url: config.databaseUrl, role: APP_ROLE }), secretsLayer).pipe(
     Layer.provide(Layer.succeed(AppConfig, config)),
   )

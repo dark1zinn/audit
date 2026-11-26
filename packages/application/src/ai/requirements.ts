@@ -6,7 +6,7 @@ import type { Db } from "@audit/infrastructure/database"
 import type { Jobs } from "@audit/infrastructure/jobs"
 import type { SqlClient } from "effect/sql"
 import type { AiModels } from "./models.ts"
-import type { Secrets } from "@audit/infrastructure/crypto"
+import type { Secrets } from "@audit/application/shared/secrets"
 
 export type ToolRequirements =
   | AiModels

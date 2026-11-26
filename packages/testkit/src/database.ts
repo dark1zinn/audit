@@ -12,7 +12,8 @@ import type { Resolve } from "@audit/infrastructure/address"
 import { vapidConfig } from "@audit/application/notifications/vapid"
 import { AppConfig, type AppConfigShape } from "@audit/application/shared/config"
 import { BlobStore } from "@audit/infrastructure/blob-store"
-import { Secrets } from "@audit/infrastructure/crypto"
+import type { Secrets } from "@audit/application/shared/secrets"
+import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer, type Db, migrateDatabase } from "@audit/infrastructure/database"
 import { type Jobs, type RecordingJobs, recordingJobs } from "@audit/infrastructure/jobs"
 import type { SqlClient } from "effect/sql"
@@ -125,13 +126,13 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
     Authz.layer,
     EventBus.layer,
     BlobStore.layer,
-    Secrets.layer,
+    secretsLayer,
     jobs.layer,
     Mailer.recording(mail),
     Layer.succeed(PasswordBreaches, {
       isBreached: (password) => Effect.succeed(breachedPasswords.has(password)),
     }),
-    PushTransport.live(vapidConfig, post, resolve).pipe(Layer.provide(Secrets.layer)),
+    PushTransport.live(vapidConfig, post, resolve).pipe(Layer.provide(secretsLayer)),
     // No provider is reachable from tests; AI tests provide fake models explicitly.
     Layer.succeed(AiModels, {
       language: () => Layer.effect(LanguageModel.LanguageModel, Effect.fail(noModels)),

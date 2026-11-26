@@ -5,7 +5,7 @@
  */
 import { workspace } from "@audit/db/schema"
 import { AppConfig } from "@audit/application/shared/config"
-import { type Sealed, Secrets } from "@audit/infrastructure/crypto"
+import { type Sealed, Secrets } from "@audit/application/shared/secrets"
 import { Db } from "@audit/infrastructure/database"
 import { eq, sql } from "drizzle-orm"
 import { Effect, Option, Redacted } from "effect"
