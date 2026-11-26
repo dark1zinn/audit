@@ -154,11 +154,11 @@ export interface DocsStoreShape {
   readonly updateDoc: (docId: DocId, patch: DocPatch) => Effect.Effect<void>
   /** Sets the doc entity's search text and `updatedAt`, without bumping its version. */
   readonly updateSearchText: (docId: DocId, searchText: string, at: Date) => Effect.Effect<void>
-  /** Moves the given docs (entity and doc rows) into `projectId`. */
-  readonly updateProjectOf: (
-    docIds: ReadonlyArray<DocId>,
-    projectId: ProjectId | null,
-  ) => Effect.Effect<void>
+  /**
+   * Moves every entity below the doc along `parent_id` (child docs, comments, files and what hangs
+   * off them, soft-deleted ones included) into `projectId`, with the doc rows of the child docs.
+   */
+  readonly updateSubtreeProject: (docId: DocId, projectId: ProjectId | null) => Effect.Effect<void>
   /** Deletes the access row of `principal` on the doc. */
   readonly deleteAccess: (docId: DocId, principal: DocPrincipal) => Effect.Effect<void>
   readonly insertAccess: (grant: DocAccessGrant) => Effect.Effect<void>

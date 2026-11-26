@@ -5,7 +5,7 @@ import { type DocRow, DocsReads, DocsStore, type DocPrincipal } from "@audit/app
 import { accessEntries, comments, docs, docVersions, entities, projects } from "@audit/db/schema"
 import type { DocComment } from "@audit/domain/docs/schema"
 import type { CommentId, DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
@@ -66,19 +66,23 @@ export const DocsStoreLive = Layer.effect(
           .where(eq(entities.id, docId))
           .pipe(Effect.asVoid, Effect.orDie),
 
-      updateProjectOf: (docIds, projectId) =>
-        Effect.gen(function* () {
-          yield* db
-            .update(entities)
-            .set({ projectId })
-            .where(inArray(entities.id, docIds))
-            .pipe(Effect.orDie)
-          yield* db
-            .update(docs)
-            .set({ projectId })
-            .where(inArray(docs.id, docIds))
-            .pipe(Effect.orDie)
-        }),
+      updateSubtreeProject: (docId, projectId) =>
+        db
+          .execute(
+            sql`
+              with recursive subtree(id) as (
+                select id from entities where parent_id = ${docId}
+                union all
+                select e.id from entities e join subtree s on e.parent_id = s.id
+              ),
+              moved as (
+                update entities set project_id = ${projectId}
+                where id in (select id from subtree)
+                returning id
+              )
+              update docs set project_id = ${projectId} where id in (select id from moved)`,
+          )
+          .pipe(Effect.asVoid, Effect.orDie),
 
       deleteAccess: (docId, principal) =>
         db

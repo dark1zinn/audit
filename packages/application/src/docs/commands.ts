@@ -279,10 +279,7 @@ export const moveDoc = Command.make("doc.move", {
         projectId: scope.projectId,
         position,
       })
-      const descendants = below.filter((id) => id !== input.docId)
-      if (descendants.length > 0) {
-        yield* store.updateProjectOf(descendants, scope.projectId)
-      }
+      yield* store.updateSubtreeProject(input.docId, scope.projectId)
       yield* record({
         action: "doc.move",
         entityId: input.docId,
