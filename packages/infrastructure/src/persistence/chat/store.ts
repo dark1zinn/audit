@@ -17,7 +17,7 @@ import {
   threadFollowers,
   workspace,
 } from "@audit/db/schema"
-import type { ChannelId, EntityId, MessageId, UserId } from "@audit/domain/ids"
+import type { ChannelId, EntityId, MessageId, ProjectId, UserId } from "@audit/domain/ids"
 import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../../database.ts"
@@ -360,21 +360,33 @@ export const MessageStoreLive = Layer.effect(
             Effect.orDie,
           ),
 
-      listMessagesCreatedBefore: (cutoff) =>
+      listRetentionCandidates: (cutoff, limit) =>
         db
           .select({
             id: messages.id,
             channelId: messages.channelId,
+            projectId: channels.projectId,
             threadRootId: messages.threadRootId,
           })
           .from(messages)
           .innerJoin(entities, eq(entities.id, messages.id))
-          .where(lt(entities.createdAt, cutoff))
+          .innerJoin(channels, eq(channels.id, messages.channelId))
+          .where(
+            and(
+              lt(entities.createdAt, cutoff),
+              sql`not exists (select 1 from ${pins} where ${pins.messageId} = ${messages.id})`,
+              // A tombstone that still anchors replies is already handled.
+              sql`(${messages.deletedAt} is null or not exists (select 1 from ${messages} as replies where replies.thread_root_id = ${messages.id}))`,
+            ),
+          )
+          .orderBy(sql`${messages.threadRootId} is null`, asc(messages.id))
+          .limit(limit)
           .pipe(
             Effect.map((rows) =>
               rows.map((row) => ({
                 id: row.id as MessageId,
                 channelId: row.channelId as ChannelId,
+                projectId: row.projectId as ProjectId | null,
                 threadRootId: row.threadRootId as MessageId | null,
               })),
             ),

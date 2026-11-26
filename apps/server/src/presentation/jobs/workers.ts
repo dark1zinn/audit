@@ -12,7 +12,7 @@ import {
   docsCompactJob,
 } from "@audit/application/docs/compaction"
 import { LiveDocuments } from "@audit/application/docs/live-documents"
-import { purgeMessages, purgeMessagesJob } from "@audit/application/chat/retention"
+import { purgeExpiredMessages, purgeMessagesJob } from "@audit/application/chat/retention"
 import {
   purgeSoftDeleted,
   purgeTrail,
@@ -87,7 +87,7 @@ export const jobWorkersLayer = Layer.effectDiscard(
       cleanupOrphanedFiles.pipe(asSystem, Effect.provide(context)),
     )
     yield* jobs.work(purgeMessagesJob, () =>
-      purgeMessages.execute({}).pipe(asSystem, Effect.provide(context)),
+      purgeExpiredMessages().pipe(asSystem, Effect.provide(context)),
     )
     yield* jobs.work(docFreshnessJob, () =>
       docFreshness.execute({}).pipe(asSystem, Effect.provide(context)),

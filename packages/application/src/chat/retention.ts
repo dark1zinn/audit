@@ -2,7 +2,12 @@
  * Message retention: when the workspace sets `messageRetentionDays`, the daily job removes older
  * messages except pinned ones. A message that still has replies becomes a tombstone so its thread
  * keeps an anchor; any other message is removed with its reactions, saves, pins and references.
- * Each channel touched gets one `message.purged` trail entry carrying the count.
+ * A tombstone is handled once: it is only picked up again when its replies are gone.
+ *
+ * The work runs in batches of at most `RETENTION_BATCH` messages, one transaction each, so a large
+ * backlog never becomes one huge transaction. Each batch records one `message.purged` trail entry
+ * per channel it touched, carrying the count, and emits `MessageChanged { kind: "purged" }` per
+ * message so realtime clients and the AI index drop the text.
  */
 import { CurrentActor } from "@audit/domain/actor"
 import { Forbidden } from "@audit/domain/errors"
@@ -11,15 +16,21 @@ import { defineJob } from "../shared/jobs.ts"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { softDeleteEntity, touchEntity } from "../entities.ts"
-import { record } from "../trail.ts"
+import { emit, record } from "../trail.ts"
 import { NotificationStore } from "../notifications/ports.ts"
-import { ChatReads, MessageStore } from "./ports.ts"
+import { MessageStore } from "./ports.ts"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+/** Messages handled per transaction. */
+export const RETENTION_BATCH = 500
+
+/** One batch. `more` is true when the batch was full, so another one may have work. */
 export const purgeMessages = Command.make("chat.retention", {
-  input: Schema.Struct({}),
-  output: Schema.Struct({ purged: Schema.Int }),
+  input: Schema.Struct({
+    limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 }))),
+  }),
+  output: Schema.Struct({ purged: Schema.Int, more: Schema.Boolean }),
   authorize: () =>
     Effect.gen(function* () {
       const actor = yield* CurrentActor
@@ -30,23 +41,19 @@ export const purgeMessages = Command.make("chat.retention", {
         })
       }
     }),
-  run: () =>
+  run: (input) =>
     Effect.gen(function* () {
       const messageStore = yield* MessageStore
       const notificationStore = yield* NotificationStore
-      const reads = yield* ChatReads
       const days = yield* messageStore.findMessageRetentionDays()
-      if (days === null) return { purged: 0 }
+      if (days === null) return { purged: 0, more: false }
 
+      const limit = input.limit ?? RETENTION_BATCH
       const cutoff = new Date(Date.now() - days * DAY_MS)
-      const old = yield* messageStore.listMessagesCreatedBefore(cutoff)
-      if (old.length === 0) return { purged: 0 }
-
-      const pinned = new Set(yield* reads.listPinnedAmong(old.map((m) => m.id)))
-      // Replies first, so a root is only removed once its own replies are gone.
-      const candidates = old
-        .filter((m) => !pinned.has(m.id))
-        .toSorted((a, b) => Number(b.threadRootId !== null) - Number(a.threadRootId !== null))
+      // Pinned messages and tombstones that keep their replies are left out; replies come first,
+      // so a root is only removed once its own replies are gone.
+      const candidates = yield* messageStore.listRetentionCandidates(cutoff, limit)
+      if (candidates.length === 0) return { purged: 0, more: false }
 
       const now = new Date()
       const perChannel = new Map<string, number>()
@@ -67,6 +74,17 @@ export const purgeMessages = Command.make("chat.retention", {
           yield* softDeleteEntity(id)
         }
         perChannel.set(message.channelId, (perChannel.get(message.channelId) ?? 0) + 1)
+        // A reply is indexed inside its thread root, so the root is what must be re-read.
+        yield* emit({
+          _tag: "MessageChanged",
+          entityId: (message.threadRootId ?? message.id) as EntityId,
+          projectId: message.projectId,
+          actorId: null,
+          version: null,
+          channelId: message.channelId,
+          messageId: message.id,
+          kind: "purged",
+        })
       }
       // Purged text must not stay quoted in notifications.
       yield* notificationStore.clearPreviews(candidates.map((message) => message.id as EntityId))
@@ -79,8 +97,19 @@ export const purgeMessages = Command.make("chat.retention", {
           details: { count, retentionDays: days },
         })
       }
-      return { purged: candidates.length }
+      return { purged: candidates.length, more: candidates.length === limit }
     }),
 })
+
+/** Runs batches until retention has nothing left to do; returns how many messages it handled. */
+export const purgeExpiredMessages = (limit: number = RETENTION_BATCH) =>
+  Effect.gen(function* () {
+    let total = 0
+    for (;;) {
+      const batch = yield* purgeMessages.execute({ limit })
+      total += batch.purged
+      if (!batch.more) return total
+    }
+  })
 
 export const purgeMessagesJob = defineJob("chat.retention", Schema.Struct({}))

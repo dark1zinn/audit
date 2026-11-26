@@ -116,6 +116,7 @@ export interface MessageContent {
 export interface RetentionCandidate {
   readonly id: MessageId
   readonly channelId: ChannelId
+  readonly projectId: ProjectId | null
   readonly threadRootId: MessageId | null
 }
 
@@ -235,8 +236,13 @@ export interface MessageStoreShape {
   readonly deleteReferencesOf: (messageId: MessageId) => Effect.Effect<void>
   /** The workspace `messageRetentionDays` setting, `null` when unset. */
   readonly findMessageRetentionDays: () => Effect.Effect<number | null>
-  readonly listMessagesCreatedBefore: (
+  /**
+   * Up to `limit` messages created before `cutoff` that retention still has to handle: unpinned,
+   * and not already a tombstone that keeps its replies. Replies come first.
+   */
+  readonly listRetentionCandidates: (
     cutoff: Date,
+    limit: number,
   ) => Effect.Effect<ReadonlyArray<RetentionCandidate>>
   /** The workspace space entity, which parents docs outside any project. */
   readonly findSpaceEntityId: () => Effect.Effect<EntityId | undefined>

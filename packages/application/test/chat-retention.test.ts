@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import * as chat from "@audit/application/chat/commands"
-import { purgeMessages } from "@audit/application/chat/retention"
+import { purgeExpiredMessages, purgeMessages } from "@audit/application/chat/retention"
+import { EventBus } from "@audit/application/shared/event-bus"
 import type { ChannelId, MessageId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
+import { Effect, Fiber, Stream } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -37,6 +39,18 @@ const trailCount = async (action: string) => {
 const setRetention = async (days: number | null) => {
   await database.superuser`update workspace set settings = jsonb_set(settings, '{messageRetentionDays}', coalesce(to_jsonb(${days}::int), 'null'::jsonb))`
 }
+
+const postIn = (channelId: string) => (text: string, threadRootId?: MessageId) =>
+  runAs(
+    database,
+    owner.actor,
+  )(
+    chat.postMessage.execute({
+      channelId: channelId as ChannelId,
+      body: paragraph(text),
+      ...(threadRootId === undefined ? {} : { threadRootId }),
+    }),
+  )
 
 beforeAll(async () => {
   database = await makeTestDatabase()
@@ -129,5 +143,98 @@ describe("message retention", () => {
       await database.superuser`select search_text from entities where id = ${root.id}`
     expect(entity?.search_text).toBe("")
     expect(await previews()).toBe(0)
+  })
+
+  test("a tombstone that keeps its replies is not purged again on the next run", async () => {
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "purged-once", kind: "public" }))
+    const post = postIn(channel.id)
+    const root = await post("old root with a recent reply")
+    await post("recent reply", root.id as MessageId)
+    await backdate(root.id, 90)
+    await setRetention(30)
+    await runAs(database, system)(purgeExpiredMessages())
+    const tombstonedAt = await deletedAt(root.id)
+    expect(tombstonedAt).not.toBeNull()
+    const trailBefore = await trailCount("message.purged")
+
+    const again = await runAs(database, system)(purgeMessages.execute({}))
+
+    expect(again.purged).toBe(0)
+    expect(await deletedAt(root.id)).toEqual(tombstonedAt)
+    expect(await trailCount("message.purged")).toBe(trailBefore)
+  })
+
+  test("each purged message emits a purged event naming the entity indexed for it", async () => {
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "purge-events", kind: "public" }))
+    const post = postIn(channel.id)
+    const root = await post("recent root")
+    const reply = await post("old reply", root.id as MessageId)
+    const lone = await post("old lone message")
+    for (const message of [reply, lone]) await backdate(message.id, 90)
+    await setRetention(30)
+
+    const events = await runAs(
+      database,
+      system,
+    )(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const bus = yield* EventBus
+          const stream = yield* bus.subscribe
+          const collected = yield* Effect.forkScoped(
+            stream.pipe(
+              Stream.filter(
+                (event) =>
+                  event._tag === "MessageChanged" &&
+                  event.kind === "purged" &&
+                  event.channelId === channel.id,
+              ),
+              Stream.take(2),
+              Stream.runCollect,
+            ),
+          )
+          yield* purgeExpiredMessages()
+          return yield* Fiber.join(collected)
+        }),
+      ),
+    )
+
+    const seen = Array.from(events).map((event) =>
+      event._tag === "MessageChanged" ? [event.messageId, event.entityId] : [],
+    )
+    expect(seen).toContainEqual([reply.id, root.id])
+    expect(seen).toContainEqual([lone.id, lone.id])
+  })
+
+  test("a backlog larger than a batch is purged batch by batch, past pinned messages", async () => {
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "backlog", kind: "public" }))
+    const post = postIn(channel.id)
+    const pinned = [await post("pinned one"), await post("pinned two"), await post("pinned three")]
+    for (const message of pinned) {
+      await runAs(
+        database,
+        owner.actor,
+      )(chat.pinMessage.execute({ messageId: message.id as MessageId }))
+    }
+    const doomed = []
+    for (let i = 0; i < 5; i += 1) doomed.push(await post(`backlog ${i}`))
+    for (const message of [...pinned, ...doomed]) await backdate(message.id, 90)
+    await setRetention(30)
+
+    const first = await runAs(database, system)(purgeMessages.execute({ limit: 2 }))
+    expect(first).toEqual({ purged: 2, more: true })
+
+    await runAs(database, system)(purgeExpiredMessages(2))
+    for (const message of doomed) expect(await exists(message.id)).toBe(false)
+    for (const message of pinned) expect(await exists(message.id)).toBe(true)
   })
 })
