@@ -278,6 +278,14 @@ export interface AiProposalStoreShape {
     userId: UserId,
     proposalId: string,
   ) => Effect.Effect<ProposalRecord | undefined>
+  /**
+   * Like `findOwnProposal`, but must run inside `Transactions.withTransaction`; takes `FOR UPDATE`
+   * so concurrent decisions on the same proposal run one after the other.
+   */
+  readonly lockOwnProposal: (
+    userId: UserId,
+    proposalId: string,
+  ) => Effect.Effect<ProposalRecord | undefined>
   /** Records the decision: status, result and `decidedAt` now. */
   readonly decideProposal: (
     proposalId: string,

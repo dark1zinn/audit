@@ -176,14 +176,24 @@ const ownProposal = (proposalId: string, action: string) =>
     return row
   })
 
-const requirePending = (row: { readonly status: string; readonly expiresAt: Date }) =>
+/**
+ * Locks the caller's proposal for the rest of the transaction and checks it is still pending, so
+ * concurrent approvals and rejections decide it exactly once: the later one waits, then sees the
+ * decision and fails with `Conflict`.
+ */
+const lockPending = (proposalId: string, action: string) =>
   Effect.gen(function* () {
+    const store = yield* AiProposalStore
+    const userId = yield* actingUser(action)
+    const row = yield* store.lockOwnProposal(userId, proposalId)
+    if (row === undefined) return yield* new NotFound({ entity: "ai_proposal", id: proposalId })
     if (row.status !== "pending") {
       return yield* new Conflict({ message: `Proposal is ${row.status}` })
     }
     if (row.expiresAt.getTime() <= Date.now()) {
       return yield* new Conflict({ message: "Proposal expired" })
     }
+    return row
   })
 
 const reload = (proposalId: string) =>
@@ -206,8 +216,7 @@ export const approveProposal = Command.make("ai.proposal.approve", {
   run: ({ proposalId }) =>
     Effect.gen(function* () {
       const actor = yield* actingPerson("ai.proposal.approve")
-      const row = yield* ownProposal(proposalId, "ai.proposal.approve")
-      yield* requirePending(row)
+      const row = yield* lockPending(proposalId, "ai.proposal.approve")
       const result = yield* runStored(row).pipe(Effect.provideService(CurrentActor, actor))
       yield* setStatus(proposalId, "approved", result)
       yield* record({
@@ -225,8 +234,7 @@ export const rejectProposal = Command.make("ai.proposal.reject", {
   authorize: ({ proposalId }) => ownProposal(proposalId, "ai.proposal.reject").pipe(Effect.asVoid),
   run: ({ proposalId }) =>
     Effect.gen(function* () {
-      const row = yield* ownProposal(proposalId, "ai.proposal.reject")
-      yield* requirePending(row)
+      yield* lockPending(proposalId, "ai.proposal.reject")
       yield* setStatus(proposalId, "rejected", null)
       yield* record({ action: "ai.proposal_rejected", details: { aiProposalId: proposalId } })
       return yield* reload(proposalId)

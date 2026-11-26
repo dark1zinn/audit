@@ -46,6 +46,16 @@ export const AiProposalStoreLive = Layer.effect(
             Effect.map(([row]) => row),
             Effect.orDie,
           ),
+      lockOwnProposal: (userId, proposalId) =>
+        db
+          .select()
+          .from(aiProposals)
+          .where(and(eq(aiProposals.id, proposalId), eq(aiProposals.userId, userId)))
+          .for("update")
+          .pipe(
+            Effect.map(([row]) => row),
+            Effect.orDie,
+          ),
       decideProposal: (proposalId, status, result) =>
         db
           .update(aiProposals)

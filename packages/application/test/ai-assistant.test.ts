@@ -336,6 +336,103 @@ describe("assistant writes", () => {
   })
 })
 
+/** A pending `create_task` proposal of the member's. */
+const proposeTask = async (title: string) => {
+  const conversation = await newConversation(member.actor)
+  const events = await collect(
+    member.actor,
+    modelsWith([callTool("create_task", { columnId, title }), sayText("ok")]),
+    conversation.id,
+    `create a task ${title}`,
+  )
+  const proposal = events.find((event) => event._tag === "ai.chat.proposal")
+  if (proposal === undefined || proposal._tag !== "ai.chat.proposal") throw new Error("no proposal")
+  return proposal.proposalId
+}
+
+const decide = (command: typeof approveProposal | typeof rejectProposal, proposalId: string) =>
+  runAsActor(
+    member.actor,
+    modelsWith([sayText("")]),
+    command.execute({ proposalId }).pipe(Effect.result),
+  )
+
+/**
+ * Holds the project row lock that creating a task takes, runs `body` while the approvals queue
+ * behind it, then releases it.
+ */
+const holdingProject = async <A>(body: () => Promise<A>) => {
+  const holder = await database.superuser.reserve()
+  try {
+    await holder`begin`
+    await holder`select id from projects where id = ${projectId} for update`
+    const result = await body()
+    await holder`commit`
+    return result
+  } finally {
+    holder.release()
+  }
+}
+
+/**
+ * Polls Postgres until `count` sessions wait on a lock (or `settled` turns true). The approvals
+ * run on other connections and expose no signal of their own, so the test watches the database.
+ */
+const untilWaiting = async (count: number, settled: () => boolean = () => false) => {
+  for (let attempt = 0; attempt < 500 && !settled(); attempt++) {
+    const [waiting] = await database.superuser`
+      select count(*)::int as n from pg_stat_activity
+      where datname = current_database() and wait_event_type = 'Lock'`
+    if (waiting.n >= count) return true
+    await Bun.sleep(10)
+  }
+  return false
+}
+
+describe("concurrent decisions", () => {
+  test("two concurrent approvals run the command once; the other gets Conflict", async () => {
+    const proposalId = await proposeTask("Double approve task")
+
+    const outcomes = await holdingProject(async () => {
+      const first = decide(approveProposal, proposalId)
+      const second = decide(approveProposal, proposalId)
+      expect(await untilWaiting(2)).toBe(true)
+      return [first, second] as const
+    }).then((pending) => Promise.all(pending))
+
+    const tags = outcomes.map((outcome) =>
+      outcome._tag === "Success" ? "Success" : outcome.failure._tag,
+    )
+    expect(tags.toSorted()).toEqual(["Conflict", "Success"])
+    expect(await countTasks("Double approve task")).toBe(1)
+    const approvals = await database.superuser`
+      select id from trail_events
+      where action = 'ai.proposal_approved' and meta->'details'->>'aiProposalId' = ${proposalId}`
+    expect(approvals).toHaveLength(1)
+  })
+
+  test("a rejection racing an approval waits for it and gets Conflict", async () => {
+    const proposalId = await proposeTask("Approve or reject task")
+
+    const [approved, rejected] = await holdingProject(async () => {
+      const approve = decide(approveProposal, proposalId)
+      expect(await untilWaiting(1)).toBe(true)
+      let rejectSettled = false
+      const reject = decide(rejectProposal, proposalId).finally(() => {
+        rejectSettled = true
+      })
+      await untilWaiting(2, () => rejectSettled)
+      return [approve, reject] as const
+    }).then((pending) => Promise.all(pending))
+
+    expect(approved._tag).toBe("Success")
+    expect(rejected._tag === "Failure" ? rejected.failure._tag : "Success").toBe("Conflict")
+    expect(await countTasks("Approve or reject task")).toBe(1)
+    const [row] = await database.superuser`select status from ai_proposals where id = ${proposalId}`
+    expect(row.status).toBe("approved")
+  })
+})
+
 describe("auto-approve", () => {
   test("only auto-approvable tools may be enabled", async () => {
     const rejected = await runAsActor(
