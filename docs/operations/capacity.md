@@ -47,7 +47,7 @@ Sequential, unloaded, one user:
 
 Statement profile of one board view: about 11 statements per request. The task-row query accounts
 for about 74 ms of Postgres time per request, about 93% of SQL time. Its cause is the per-row
-recursive walk in the visibility check (`packages/application/src/access.ts`, `visibleTo`), which runs once
+recursive walk in the visibility check (`packages/infrastructure/src/persistence/access.ts`, `visibleTo`), which runs once
 per task row.
 
 Board burst at concurrency 8 (200 requests): 29 requests per second, p50 268 ms, p95 333 ms.
@@ -167,7 +167,7 @@ Errors: run A 0 failed requests. Run B 1 failed request: a `POST` to a channel m
 13:24:44 UTC with status 0, k6 error `EOF` after 1.3 ms on a reused connection. That is the
 keep-alive race: the server closed the idle connection (Bun's default idle timeout is 10 s, inside
 the 5 to 15 s think time) just as the client reused it. The server now keeps idle connections for
-120 s (`idleTimeout` in `apps/server/src/server.ts`), longer than common reverse-proxy upstream
+120 s (`idleTimeout` in `apps/server/src/main.ts`), longer than common reverse-proxy upstream
 idle timeouts, so the proxy, not the app, closes first. A raw keep-alive connection idle for 12 s
 is closed by the old default and stays usable with the new setting.
 
