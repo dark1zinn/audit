@@ -57,8 +57,8 @@ export interface FileStoreShape {
   readonly findPurgeable: (id: FileId) => Effect.Effect<PurgeableFile | undefined>
   readonly deleteFile: (id: FileId) => Effect.Effect<void>
   /**
-   * Stamps `unreferenced_at = at` on unmarked files whose own entity or access parent is deleted.
-   * Returns how many were marked.
+   * Stamps `unreferenced_at = at` on unmarked files whose own entity, or any entity above it along
+   * `parent_id`, is deleted. Returns how many were marked.
    */
   readonly markOrphaned: (at: Date) => Effect.Effect<number>
   /** Files marked unreferenced strictly before `cutoff`. */

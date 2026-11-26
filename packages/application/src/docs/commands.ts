@@ -25,13 +25,7 @@ import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { Authz } from "../authz.ts"
 import { currentUser } from "../current-user.ts"
-import {
-  checkVersion,
-  createEntity,
-  lockEntity,
-  softDeleteEntity,
-  touchEntity,
-} from "../entities.ts"
+import { checkVersion, createEntity, lockEntity, softDeleteTree, touchEntity } from "../entities.ts"
 import type { EntityChanges } from "../entities.ts"
 import { resolvePrincipal } from "../projects/commands.ts"
 import { assertWritable } from "../projects/read.ts"
@@ -321,7 +315,7 @@ export const deleteDoc = Command.make("doc.delete", {
       const doc = yield* loadDoc(input.docId)
       const reads = yield* DocsReads
       const ids = yield* reads.listSubtreeIds(input.docId)
-      yield* Effect.forEach(ids, (id) => softDeleteEntity(id), { discard: true })
+      yield* softDeleteTree(input.docId, new Date())
       yield* record({
         action: "doc.delete",
         entityId: input.docId,

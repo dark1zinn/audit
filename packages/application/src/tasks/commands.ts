@@ -47,6 +47,7 @@ import {
   createEntity,
   lockEntity,
   softDeleteEntity,
+  softDeleteTree,
   touchEntity,
 } from "../entities.ts"
 import { syncReferences } from "../references.ts"
@@ -273,18 +274,21 @@ const requireTaskDelete = (taskId: TaskId) =>
     yield* authz.requireOn("task.delete", taskId)
   })
 
-/** Soft-deletes a task and its subtasks, emitting one event per removed task. */
+/**
+ * Soft-deletes a task with its subtasks, comments and attachments under one timestamp, emitting
+ * one event per removed task.
+ */
 const softDeleteTask = (taskId: TaskId, actor: UserId) =>
   Effect.gen(function* () {
     const state = yield* loadTaskState(taskId)
     const descendants = yield* liveDescendants(taskId)
-    const all = [taskId, ...(descendants as TaskId[])]
-    for (const id of all) {
-      const current = id === taskId ? state : yield* loadTaskState(id)
-      yield* softDeleteEntity(id)
+    const states = [state]
+    for (const id of descendants) states.push(yield* loadTaskState(id as TaskId))
+    yield* softDeleteTree(taskId, new Date())
+    for (const current of states) {
       yield* record({
         action: "task.deleted",
-        entityId: id,
+        entityId: current.id,
         entityType: "task",
         projectId: current.projectId,
         details: { key: current.key },

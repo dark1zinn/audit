@@ -65,6 +65,21 @@ export const EntityStoreLive = Layer.effect(
           })
           .where(eq(entities.id, id))
           .pipe(Effect.asVoid, Effect.orDie),
+      softDeleteTree: (id, at) =>
+        db
+          .execute(
+            sql`
+              with recursive tree(id) as (
+                select id from entities where id = ${id} and deleted_at is null
+                union all
+                select e.id from entities e join tree t on e.parent_id = t.id
+                where e.deleted_at is null
+              )
+              update entities
+              set deleted_at = ${at}, updated_at = ${at}, version = entities.version + 1
+              where id in (select id from tree)`,
+          )
+          .pipe(Effect.asVoid, Effect.orDie),
     })
   }),
 )

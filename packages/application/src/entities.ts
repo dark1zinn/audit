@@ -66,6 +66,11 @@ export interface EntityStoreShape {
   readonly touch: (id: EntityId, changes: EntityChanges) => Effect.Effect<number>
   /** Sets `deletedAt` and bumps the version. */
   readonly softDelete: (id: EntityId) => Effect.Effect<void>
+  /**
+   * Soft-deletes the entity and every live entity below it along `parent_id` (subtasks, child
+   * docs, comments, files), stamping all of them with `at` and bumping their versions.
+   */
+  readonly softDeleteTree: (id: EntityId, at: Date) => Effect.Effect<void>
 }
 
 export class EntityStore extends Context.Service<EntityStore, EntityStoreShape>()(
@@ -107,4 +112,14 @@ export const softDeleteEntity = (id: EntityId) =>
   Effect.gen(function* () {
     const store = yield* EntityStore
     yield* store.softDelete(id)
+  })
+
+/**
+ * Soft-deletes an entity together with everything that hangs off it, under one timestamp: its
+ * comments and attachments disappear with it, and the purge later removes the whole tree at once.
+ */
+export const softDeleteTree = (id: EntityId, at: Date) =>
+  Effect.gen(function* () {
+    const store = yield* EntityStore
+    yield* store.softDeleteTree(id, at)
   })

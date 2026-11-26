@@ -166,7 +166,7 @@ export const purgeFile = Command.make("file.purge", {
     }),
 })
 
-/** Stamps `unreferenced_at` on files whose own entity or access parent has been deleted. */
+/** Stamps `unreferenced_at` on files whose own entity or any entity above it has been deleted. */
 export const markOrphanedFiles = Command.make("files.mark_orphaned", {
   input: Schema.Struct({}),
   output: Schema.Struct({ marked: Schema.Int }),

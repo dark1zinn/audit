@@ -4,10 +4,19 @@
 import { FileReads, FileStore } from "@audit/application/files/ports"
 import { entities, files, workspace } from "@audit/db/schema"
 import type { FileId, ProjectId } from "@audit/domain/ids"
-import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
-import { alias } from "drizzle-orm/pg-core"
+import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
+
+/** True when the file's entity, or any entity above it along `parent_id`, is soft-deleted. */
+const orphaned = sql`exists (
+  with recursive up(id, parent_id, deleted_at) as (
+    select e.id, e.parent_id, e.deleted_at from entities e where e.id = ${files.id}
+    union all
+    select p.id, p.parent_id, p.deleted_at from entities p join up on p.id = up.parent_id
+  )
+  select 1 from up where up.deleted_at is not null
+)`
 
 export const FileStoreLive = Layer.effect(
   FileStore,
@@ -70,26 +79,15 @@ export const FileStoreLive = Layer.effect(
       deleteFile: (id) =>
         db.delete(files).where(eq(files.id, id)).pipe(Effect.asVoid, Effect.orDie),
       markOrphaned: (at) =>
-        Effect.gen(function* () {
-          const parent = alias(entities, "parent")
-          const orphanIds = db
-            .select({ id: files.id })
-            .from(files)
-            .innerJoin(entities, eq(entities.id, files.id))
-            .leftJoin(parent, eq(parent.id, entities.parentId))
-            .where(
-              and(
-                isNull(files.unreferencedAt),
-                or(isNotNull(entities.deletedAt), isNotNull(parent.deletedAt)),
-              ),
-            )
-          const marked = yield* db
-            .update(files)
-            .set({ unreferencedAt: at })
-            .where(inArray(files.id, orphanIds))
-            .returning({ id: files.id })
-          return marked.length
-        }).pipe(Effect.orDie),
+        db
+          .update(files)
+          .set({ unreferencedAt: at })
+          .where(and(isNull(files.unreferencedAt), orphaned))
+          .returning({ id: files.id })
+          .pipe(
+            Effect.map((marked) => marked.length),
+            Effect.orDie,
+          ),
       listUnreferencedBefore: (cutoff) =>
         db
           .select({ id: files.id })
