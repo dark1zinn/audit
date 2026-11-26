@@ -18,6 +18,16 @@ const proxy = {
     changeOrigin: false,
     configure: (p) => p.on("proxyReq", (req) => req.setHeader("origin", API_ORIGIN)),
   },
+  "/files": {
+    target: API_ORIGIN,
+    changeOrigin: false,
+    configure: (p) => p.on("proxyReq", (req) => req.setHeader("origin", API_ORIGIN)),
+  },
+  "/ical": {
+    target: API_ORIGIN,
+    changeOrigin: false,
+    configure: (p) => p.on("proxyReq", (req) => req.setHeader("origin", API_ORIGIN)),
+  },
   "/rpc": {
     target: API_ORIGIN.replace("http", "ws"),
     ws: true,
