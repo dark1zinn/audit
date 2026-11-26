@@ -1,6 +1,7 @@
 /**
  * Every Postgres persistence adapter. Requires `Db` and `SqlClient` from `databaseLayer`.
  */
+import { authzLayer } from "@audit/application/authz"
 import { Layer } from "effect"
 import { AiConfigStoreLive } from "./ai/config.ts"
 import { AiConversationStoreLive } from "./ai/conversations.ts"
@@ -9,7 +10,7 @@ import { AiProposalStoreLive } from "./ai/proposals.ts"
 import { AiReadsLive } from "./ai/reads.ts"
 import { AiUpkeepStoreLive } from "./ai/upkeep.ts"
 import { AiUsageStoreLive } from "./ai/usage.ts"
-import { AuthzLive } from "./authz.ts"
+import { AccessStoreLive } from "./authz.ts"
 import { DocsReadsLive, DocsStoreLive } from "./docs.ts"
 import { EntityStoreLive } from "./entities.ts"
 import { FileReadsLive, FileStoreLive } from "./files.ts"
@@ -33,7 +34,7 @@ import { SearchStoreLive, SearchReadsLive } from "./search.ts"
 
 export const PersistenceLive = Layer.mergeAll(
   TransactionsLive,
-  AuthzLive,
+  Layer.provideMerge(authzLayer, AccessStoreLive),
   EntityStoreLive,
   IdempotencyStoreLive,
   ReferenceStoreLive,
