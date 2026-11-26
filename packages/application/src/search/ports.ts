@@ -10,33 +10,38 @@ import { Context, type Effect } from "effect"
 export const SNIPPET_MARK_START = "\u0001"
 export const SNIPPET_MARK_END = "\u0002"
 
-/** Source columns of every indexed entity type; the application builds `search_text` from them. */
-export interface SearchIndexSources {
-  readonly tasks: ReadonlyArray<{
-    readonly id: string
-    readonly key: string
-    readonly number: number
-    readonly description: unknown
-  }>
-  readonly projects: ReadonlyArray<{
-    readonly id: string
-    readonly key: string
-    readonly name: string
-  }>
-  readonly channels: ReadonlyArray<{
-    readonly id: string
-    readonly name: string
-    readonly topic: string
-  }>
-  readonly events: ReadonlyArray<{
-    readonly id: string
-    readonly description: unknown
-    readonly location: string
-  }>
-  readonly messages: ReadonlyArray<{ readonly id: string; readonly bodyText: string }>
-  readonly comments: ReadonlyArray<{ readonly id: string; readonly bodyText: string }>
-  readonly docs: ReadonlyArray<{ readonly id: string; readonly contentText: string }>
-}
+/** Indexed entity types, in the order the reindex walks them. */
+export const INDEX_SOURCE_KINDS = [
+  "task",
+  "project",
+  "channel",
+  "event",
+  "message",
+  "comment",
+  "doc",
+] as const
+export type IndexSourceKind = (typeof INDEX_SOURCE_KINDS)[number]
+
+/** Source columns of one indexed entity; the application builds `search_text` from them. */
+export type IndexSource =
+  | {
+      readonly kind: "task"
+      readonly id: string
+      readonly key: string
+      readonly number: number
+      readonly description: unknown
+    }
+  | { readonly kind: "project"; readonly id: string; readonly key: string; readonly name: string }
+  | { readonly kind: "channel"; readonly id: string; readonly name: string; readonly topic: string }
+  | {
+      readonly kind: "event"
+      readonly id: string
+      readonly description: unknown
+      readonly location: string
+    }
+  | { readonly kind: "message"; readonly id: string; readonly bodyText: string }
+  | { readonly kind: "comment"; readonly id: string; readonly bodyText: string }
+  | { readonly kind: "doc"; readonly id: string; readonly contentText: string }
 
 export interface SearchStoreShape {
   /** `entityId` when it exists, is not deleted and `viewer` can see it. */
@@ -46,8 +51,12 @@ export interface SearchStoreShape {
   ) => Effect.Effect<EntityId | undefined>
   /** Marks `entityId` as opened now by `userId`. */
   readonly upsertRecentItem: (userId: UserId, entityId: EntityId) => Effect.Effect<void>
-  /** Every indexed entity's source columns, read in the order tasks, projects, channels, events, messages, comments, docs. */
-  readonly listIndexSources: () => Effect.Effect<SearchIndexSources>
+  /** Up to `limit` entities of `kind` whose id sorts after `afterId` (all when null), in id order. */
+  readonly listIndexSources: (
+    kind: IndexSourceKind,
+    afterId: string | null,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<IndexSource>>
   /** Writes `entities.search_text`; the search trigger recomputes the tsvector. */
   readonly updateSearchText: (entityId: string, searchText: string) => Effect.Effect<void>
 }

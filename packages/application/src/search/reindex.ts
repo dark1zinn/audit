@@ -3,61 +3,83 @@ import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { defineJob, Jobs } from "../shared/jobs.ts"
+import { Transactions } from "../shared/transactions.ts"
 import { record } from "../trail.ts"
-import { SearchReads, SearchStore } from "./ports.ts"
+import { INDEX_SOURCE_KINDS, type IndexSource, SearchReads, SearchStore } from "./ports.ts"
 import { channelSearchText, eventSearchText, projectSearchText, taskSearchText } from "./text.ts"
 
 const Reindexed = Schema.Struct({ updated: Schema.Number })
 
-/**
- * Recomputes `entities.search_text` for every indexed entity from its source table. Writing the
- * column fires the search trigger, so the tsvector also follows the current text-search config.
- */
-export const reindexSearch = Command.make("search.reindex", {
-  input: Schema.Struct({}),
-  output: Reindexed,
-  authorize: () =>
-    Effect.gen(function* () {
-      const authz = yield* Authz
-      yield* authz.requireCapability("workspace.settings")
-    }),
-  run: () =>
-    Effect.gen(function* () {
-      const store = yield* SearchStore
-      const sources = yield* store.listIndexSources()
-      const rows: Array<{ id: string; searchText: string }> = []
-      for (const task of sources.tasks) {
-        rows.push({
-          id: task.id,
-          searchText: taskSearchText(`${task.key}-${task.number}`, task.description),
-        })
-      }
-      for (const project of sources.projects) {
-        rows.push({ id: project.id, searchText: projectSearchText(project.key, project.name) })
-      }
-      for (const channel of sources.channels) {
-        rows.push({ id: channel.id, searchText: channelSearchText(channel.name, channel.topic) })
-      }
-      for (const event of sources.events) {
-        rows.push({
-          id: event.id,
-          searchText: eventSearchText(event.description, event.location),
-        })
-      }
-      for (const message of sources.messages)
-        rows.push({ id: message.id, searchText: message.bodyText })
-      for (const comment of sources.comments)
-        rows.push({ id: comment.id, searchText: comment.bodyText })
-      for (const doc of sources.docs) rows.push({ id: doc.id, searchText: doc.contentText })
+/** Entities rewritten per transaction; each batch holds its row locks only until it commits. */
+export const REINDEX_BATCH_SIZE = 500
 
-      yield* Effect.forEach(rows, (row) => store.updateSearchText(row.id, row.searchText), {
-        concurrency: 8,
-        discard: true,
-      })
-      yield* record({ action: "search.reindexed", details: { updated: rows.length } })
-      return { updated: rows.length }
+const requireSettings = Effect.gen(function* () {
+  const authz = yield* Authz
+  yield* authz.requireCapability("workspace.settings")
+})
+
+const searchText = (source: IndexSource): string => {
+  switch (source.kind) {
+    case "task":
+      return taskSearchText(`${source.key}-${source.number}`, source.description)
+    case "project":
+      return projectSearchText(source.key, source.name)
+    case "channel":
+      return channelSearchText(source.name, source.topic)
+    case "event":
+      return eventSearchText(source.description, source.location)
+    case "message":
+    case "comment":
+      return source.bodyText
+    case "doc":
+      return source.contentText
+  }
+}
+
+/** Records a finished reindex; its own short transaction, after every batch committed. */
+const recordReindex = Command.make("search.reindex", {
+  input: Reindexed,
+  output: Reindexed,
+  authorize: () => requireSettings,
+  run: (input) =>
+    Effect.gen(function* () {
+      yield* record({ action: "search.reindexed", details: { updated: input.updated } })
+      return input
     }),
 })
+
+/**
+ * Recomputes `entities.search_text` for every indexed entity from its source table, `batchSize`
+ * entities per transaction in id order. Writing the column fires the search trigger, so the
+ * tsvector also follows the current text-search config.
+ */
+export const reindexSearchInBatches = (batchSize: number) =>
+  Effect.gen(function* () {
+    yield* requireSettings
+    const store = yield* SearchStore
+    const transactions = yield* Transactions
+    let updated = 0
+    for (const kind of INDEX_SOURCE_KINDS) {
+      let afterId: string | null = null
+      while (true) {
+        const batch: ReadonlyArray<IndexSource> = yield* transactions.withTransaction(
+          Effect.gen(function* () {
+            const sources = yield* store.listIndexSources(kind, afterId, batchSize)
+            for (const source of sources) {
+              yield* store.updateSearchText(source.id, searchText(source))
+            }
+            return sources
+          }),
+        )
+        updated += batch.length
+        if (batch.length < batchSize) break
+        afterId = batch.at(-1)!.id
+      }
+    }
+    return yield* recordReindex.execute({ updated })
+  })
+
+export const reindexSearch = reindexSearchInBatches(REINDEX_BATCH_SIZE)
 
 /** The reindex runs in the background; the request command only queues it. */
 export const reindexJob = defineJob("search.reindex", Schema.Struct({}))

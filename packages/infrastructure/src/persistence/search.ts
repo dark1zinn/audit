@@ -4,6 +4,7 @@
  * `ts_headline` on the limited hit set only.
  */
 import {
+  type IndexSource,
   SearchReads,
   type SearchFilter,
   type SearchHitRow,
@@ -27,7 +28,8 @@ import {
 } from "@audit/db/schema"
 import type { EntityType } from "@audit/domain/entity"
 import type { EntityId } from "@audit/domain/ids"
-import { and, desc, eq, isNull, type SQL, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, isNull, type SQL, sql } from "drizzle-orm"
+import type { PgColumn } from "drizzle-orm/pg-core"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
@@ -166,45 +168,80 @@ export const SearchStoreLive = Layer.effect(
             set: { viewedAt: sql`now()` },
           })
           .pipe(Effect.asVoid, Effect.orDie),
-      listIndexSources: () =>
-        Effect.gen(function* () {
-          const taskRows = yield* db
-            .select({
-              id: tasks.id,
-              key: projects.key,
-              number: tasks.number,
-              description: tasks.description,
-            })
-            .from(tasks)
-            .innerJoin(projects, eq(projects.id, tasks.projectId))
-          const projectRows = yield* db
-            .select({ id: projects.id, key: projects.key, name: projects.name })
-            .from(projects)
-          const channelRows = yield* db
-            .select({ id: channels.id, name: channels.name, topic: channels.topic })
-            .from(channels)
-          const eventRows = yield* db
-            .select({ id: events.id, description: events.description, location: events.location })
-            .from(events)
-          const messageRows = yield* db
-            .select({ id: messages.id, bodyText: messages.bodyText })
-            .from(messages)
-          const commentRows = yield* db
-            .select({ id: comments.id, bodyText: comments.bodyText })
-            .from(comments)
-          const docRows = yield* db
-            .select({ id: docs.id, contentText: docs.contentText })
-            .from(docs)
-          return {
-            tasks: taskRows,
-            projects: projectRows,
-            channels: channelRows,
-            events: eventRows,
-            messages: messageRows,
-            comments: commentRows,
-            docs: docRows,
+      listIndexSources: (kind, afterId, limit) => {
+        const after = (id: PgColumn) => (afterId === null ? undefined : gt(id, afterId))
+        const page = (): Effect.Effect<ReadonlyArray<IndexSource>, unknown> => {
+          switch (kind) {
+            case "task":
+              return db
+                .select({
+                  id: tasks.id,
+                  key: projects.key,
+                  number: tasks.number,
+                  description: tasks.description,
+                })
+                .from(tasks)
+                .innerJoin(projects, eq(projects.id, tasks.projectId))
+                .where(after(tasks.id))
+                .orderBy(asc(tasks.id))
+                .limit(limit)
+                .pipe(Effect.map((rows) => rows.map((row) => ({ kind, ...row }))))
+            case "project":
+              return db
+                .select({ id: projects.id, key: projects.key, name: projects.name })
+                .from(projects)
+                .where(after(projects.id))
+                .orderBy(asc(projects.id))
+                .limit(limit)
+                .pipe(Effect.map((rows) => rows.map((row) => ({ kind, ...row }))))
+            case "channel":
+              return db
+                .select({ id: channels.id, name: channels.name, topic: channels.topic })
+                .from(channels)
+                .where(after(channels.id))
+                .orderBy(asc(channels.id))
+                .limit(limit)
+                .pipe(Effect.map((rows) => rows.map((row) => ({ kind, ...row }))))
+            case "event":
+              return db
+                .select({
+                  id: events.id,
+                  description: events.description,
+                  location: events.location,
+                })
+                .from(events)
+                .where(after(events.id))
+                .orderBy(asc(events.id))
+                .limit(limit)
+                .pipe(Effect.map((rows) => rows.map((row) => ({ kind, ...row }))))
+            case "message":
+              return db
+                .select({ id: messages.id, bodyText: messages.bodyText })
+                .from(messages)
+                .where(after(messages.id))
+                .orderBy(asc(messages.id))
+                .limit(limit)
+                .pipe(Effect.map((rows) => rows.map((row) => ({ kind, ...row }))))
+            case "comment":
+              return db
+                .select({ id: comments.id, bodyText: comments.bodyText })
+                .from(comments)
+                .where(after(comments.id))
+                .orderBy(asc(comments.id))
+                .limit(limit)
+                .pipe(Effect.map((rows) => rows.map((row) => ({ kind, ...row }))))
+            case "doc":
+              return db
+                .select({ id: docs.id, contentText: docs.contentText })
+                .from(docs)
+                .where(after(docs.id))
+                .orderBy(asc(docs.id))
+                .limit(limit)
+                .pipe(Effect.map((rows) => rows.map((row) => ({ kind, ...row }))))
           }
-        }).pipe(Effect.orDie),
+        }
+        return page().pipe(Effect.orDie)
+      },
       updateSearchText: (entityId, searchText) =>
         db
           .update(entities)

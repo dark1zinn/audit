@@ -76,9 +76,7 @@ export const jobWorkersLayer = Layer.effectDiscard(
     yield* jobs.work(boardsRebalanceJob, () =>
       rebalanceAllBoards.execute({}).pipe(asSystem, Effect.provide(context)),
     )
-    yield* jobs.work(reindexJob, () =>
-      reindexSearch.execute({}).pipe(asSystem, Effect.provide(context)),
-    )
+    yield* jobs.work(reindexJob, () => reindexSearch.pipe(asSystem, Effect.provide(context)))
     yield* jobs.work(dueSoonJob, () =>
       remindDueSoon.execute({}).pipe(asSystem, Effect.provide(context)),
     )

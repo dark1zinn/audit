@@ -149,7 +149,7 @@ export const resetPassword = (email: string) =>
   })
 
 /** Recomputes search text for every indexed entity. */
-export const reindex = reindexSearch.execute({})
+export const reindex = reindexSearch
 
 /** Drops every embedding and queues re-sync jobs; the running server processes the queue. */
 export const reembed = reembedAll.execute({})
