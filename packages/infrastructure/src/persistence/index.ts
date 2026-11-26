@@ -7,6 +7,7 @@ import { EntityStoreLive } from "./entities.ts"
 import { FileReadsLive, FileStoreLive } from "./files.ts"
 import { IdempotencyStoreLive } from "./idempotency.ts"
 import { NotificationReadsLive, NotificationStoreLive } from "./notifications.ts"
+import { PeopleReadsLive, PeopleStoreLive } from "./people.ts"
 import { ReferenceStoreLive } from "./references.ts"
 import { TrailStoreLive } from "./trail.ts"
 import { TransactionsLive } from "./transactions.ts"
@@ -22,4 +23,6 @@ export const PersistenceLive = Layer.mergeAll(
   NotificationReadsLive,
   FileStoreLive,
   FileReadsLive,
+  PeopleStoreLive,
+  PeopleReadsLive,
 )
