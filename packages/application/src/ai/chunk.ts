@@ -2,6 +2,7 @@
  * Pure chunking and rank fusion. No I/O here: the sync job loads sources and passes them in.
  * Sizes are character budgets; ~4 characters per token, so 2000 characters is about 500 tokens.
  */
+import { sha256Hex } from "../shared/tokens.ts"
 
 export interface Chunk {
   readonly chunk: number
@@ -76,8 +77,7 @@ export const chunkEvent = (title: string, details: ReadonlyArray<string>): Chunk
   numberChunks(title, splitLong(details.filter((s) => s.trim() !== "").join("\n")))
 
 /** Content hash used to skip unchanged chunks. Hex SHA-256 of the chunk text. */
-export const contentHash = (text: string): string =>
-  new Bun.CryptoHasher("sha256").update(text).digest("hex")
+export const contentHash = (text: string): string => sha256Hex(text)
 
 /**
  * Reciprocal rank fusion over ranked lists (rank starts at 1). Ties are broken by key so the

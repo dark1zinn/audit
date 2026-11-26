@@ -25,7 +25,8 @@ import { Mailer } from "../notifications/mail.ts"
 import { cleanupOrphanedFiles } from "../files/cleanup.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity } from "../entities.ts"
-import { cleanFileName, sha256Hex, sniffMime } from "../files/media.ts"
+import { cleanFileName } from "../files/media.ts"
+import { MediaProcessor } from "../files/ports.ts"
 import { fileLimits } from "../files/queries.ts"
 import { emit, record } from "../trail.ts"
 import { newId } from "../shared/ids.ts"
@@ -317,7 +318,8 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
           field: "file",
         })
       }
-      const mime = yield* Effect.promise(() => sniffMime(input.bytes))
+      const media = yield* MediaProcessor
+      const mime = yield* media.sniffMime(input.bytes)
       if (!LOGO_MIMES.includes(mime)) {
         return yield* new ValidationError({
           message: "The logo must be a PNG, JPEG or WebP image",
@@ -326,7 +328,7 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
       }
 
       const name = cleanFileName(input.name)
-      const sha256 = sha256Hex(input.bytes)
+      const sha256 = yield* media.sha256Hex(input.bytes)
       const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
 

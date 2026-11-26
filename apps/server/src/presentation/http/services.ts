@@ -5,6 +5,7 @@ import type { IdGenerator } from "@audit/application/shared/ids"
 import type { Mailer } from "@audit/application/notifications/mail"
 import type { PushTransport } from "@audit/application/notifications/push"
 import type { BlobStore } from "@audit/application/shared/blob-store"
+import type { MediaProcessor } from "@audit/application/files/ports"
 import type { AppConfig } from "@audit/application/shared/config"
 import type { Secrets } from "@audit/application/shared/secrets"
 import type { Db } from "@audit/infrastructure/database"
@@ -30,6 +31,7 @@ export type ServerServices =
   | HttpClient
   | Jobs
   | BlobStore
+  | MediaProcessor
   | Sessions
   | RateLimiter
   | SetupToken

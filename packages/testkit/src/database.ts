@@ -8,6 +8,8 @@ import type { EventBus } from "@audit/application/shared/event-bus"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import type { IdGenerator } from "@audit/application/shared/ids"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
+import type { MediaProcessor } from "@audit/application/files/ports"
+import { mediaProcessorLayer } from "@audit/infrastructure/media"
 import { type MailMessage, Mailer } from "@audit/application/notifications/mail"
 import { PasswordBreaches } from "@audit/application/admin/passwords"
 import { type PostFn, PushTransport } from "@audit/application/notifications/push"
@@ -64,6 +66,7 @@ export type TestServices =
   | EventBus
   | IdGenerator
   | BlobStore
+  | MediaProcessor
   | Secrets
   | Jobs
   | Mailer
@@ -133,6 +136,7 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
     Authz.layer,
     inProcessEventBusLayer,
     blobStoreLayer,
+    mediaProcessorLayer,
     secretsLayer,
     jobs.layer,
     Mailer.recording(mail),

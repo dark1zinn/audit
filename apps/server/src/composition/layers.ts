@@ -14,6 +14,7 @@ import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
+import { mediaProcessorLayer } from "@audit/infrastructure/media"
 import { pgBossLayer } from "@audit/infrastructure/jobs"
 import { Layer, Option, Redacted } from "effect"
 import { jobDefinitions } from "@audit/application/jobs"
@@ -41,6 +42,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
     Authz.layer,
     inProcessEventBusLayer,
     blobStoreLayer,
+    mediaProcessorLayer,
     PasswordBreaches.live,
     outboundHttp,
     liveAiModels.pipe(Layer.provide(outboundHttp)),

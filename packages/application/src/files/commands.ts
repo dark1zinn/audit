@@ -13,7 +13,8 @@ import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, softDeleteEntity } from "../entities.ts"
 import { record } from "../trail.ts"
-import { cleanFileName, makeThumbnail, sha256Hex, sniffMime } from "./media.ts"
+import { cleanFileName } from "./media.ts"
+import { MediaProcessor } from "./ports.ts"
 import { assertWritable } from "../projects/read.ts"
 import { fileLimits } from "./queries.ts"
 import { newId } from "../shared/ids.ts"
@@ -94,9 +95,10 @@ export const uploadFile = Command.make("file.upload", {
       }
 
       const name = cleanFileName(input.name)
-      const mime = yield* Effect.promise(() => sniffMime(input.bytes))
-      const sha256 = sha256Hex(input.bytes)
-      const thumbnail = yield* Effect.promise(() => makeThumbnail(input.bytes, mime))
+      const media = yield* MediaProcessor
+      const mime = yield* media.sniffMime(input.bytes)
+      const sha256 = yield* media.sha256Hex(input.bytes)
+      const thumbnail = yield* media.thumbnail(input.bytes, mime)
       const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
       const thumbnailKey = thumbnail === null ? null : `thumbnails/${id}.webp`
