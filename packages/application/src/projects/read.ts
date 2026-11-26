@@ -2,45 +2,21 @@
  * Project reads shared by commands (which return the new state) and queries (which list it).
  * Authorization is the caller's job; these only load rows and compute the caller's role.
  */
-import { boards, entities, projects, tasks } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound } from "@audit/domain/errors"
-import type { BoardId, ProjectId, UserId } from "@audit/domain/ids"
+import type { ProjectId } from "@audit/domain/ids"
 import type { ProjectDetail, ProjectSummary } from "@audit/domain/projects/schema"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
+import { ProjectReads } from "./ports.ts"
 
 /** A project row including soft-deleted ones (admin list, restore). */
 export const projectRowAny = (projectId: ProjectId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        id: projects.id,
-        key: projects.key,
-        name: projects.name,
-        leadUserId: projects.leadUserId,
-        visibility: projects.visibility,
-        memberRole: projects.memberRole,
-        status: projects.status,
-        taskSeq: projects.taskSeq,
-        version: entities.version,
-        updatedAt: entities.updatedAt,
-        deletedAt: entities.deletedAt,
-      })
-      .from(projects)
-      .innerJoin(entities, eq(entities.id, projects.id))
-      .where(eq(projects.id, projectId))
-      .pipe(Effect.orDie)
+    const reads = yield* ProjectReads
+    const row = yield* reads.findProject(projectId)
     if (row === undefined) return yield* new NotFound({ entity: "project", id: projectId })
-    // The row boundary: uuid columns come back as plain strings; brand them once here.
-    return {
-      ...row,
-      id: row.id as ProjectId,
-      leadUserId: row.leadUserId as UserId | null,
-    }
+    return row
   })
 
 /** A live (not soft-deleted) project row. */
@@ -63,16 +39,8 @@ export const assertWritable = (projectId: ProjectId) =>
 /** The default board is the first live board in position order. */
 export const defaultBoardId = (projectId: ProjectId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ id: boards.id })
-      .from(boards)
-      .innerJoin(entities, eq(entities.id, boards.id))
-      .where(and(eq(boards.projectId, projectId), isNull(entities.deletedAt)))
-      .orderBy(sql`${boards.position} collate "C"`)
-      .limit(1)
-      .pipe(Effect.orDie)
-    return row === undefined ? null : (row.id as BoardId)
+    const reads = yield* ProjectReads
+    return (yield* reads.findDefaultBoardId(projectId)) ?? null
   })
 
 /** The caller's role on a project, `null` when none (and for the system actor). */
@@ -109,23 +77,15 @@ export const projectSummary = (projectId: ProjectId) =>
 
 export const projectDetail = (projectId: ProjectId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const reads = yield* ProjectReads
     const row = yield* projectRow(projectId)
     const summary = yield* projectSummary(projectId)
-    const [counts] = yield* db
-      .select({
-        taskCount: sql<number>`count(*)::int`,
-        openTaskCount: sql<number>`count(*) filter (where ${tasks.completedAt} is null)::int`,
-      })
-      .from(tasks)
-      .innerJoin(entities, eq(entities.id, tasks.id))
-      .where(and(eq(tasks.projectId, projectId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
+    const counts = yield* reads.countTasks(projectId)
     return {
       ...summary,
       leadUserId: row.leadUserId,
-      taskCount: counts?.taskCount ?? 0,
-      openTaskCount: counts?.openTaskCount ?? 0,
+      taskCount: counts.taskCount,
+      openTaskCount: counts.openTaskCount,
       // Projects keep no archive timestamp; the entity's last change is the archive time while archived.
       archivedAt: row.status === "archived" ? row.updatedAt : null,
     } satisfies ProjectDetail

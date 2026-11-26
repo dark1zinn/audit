@@ -2,17 +2,6 @@
  * Project, access, board, column and label writes. Each one is a named command: authorize first,
  * then change rows, bump versions, record the trail entry and emit the event in one transaction.
  */
-import {
-  accessEntries,
-  boardColumns,
-  boards,
-  entities,
-  labels,
-  projects,
-  tasks,
-  teamMembers,
-  teams,
-} from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { BoardId, ColumnId, EntityId, LabelId, ProjectId, TeamId, Uuid } from "@audit/domain/ids"
@@ -40,12 +29,9 @@ import {
   UpdateProjectInput,
   ProjectVisibility,
 } from "@audit/domain/projects/schema"
-import { Db } from "@audit/infrastructure/database"
-import { and, asc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
-import { isUniqueViolation } from "@audit/infrastructure/persistence/errors"
 import { checkVersion, createEntity, lockEntity, touchEntity } from "../entities.ts"
 import { diff, emit, record } from "../trail.ts"
 import { initialKeys, keyBetween, keysBetween } from "@audit/domain/ordering"
@@ -56,6 +42,7 @@ import { boardColumnsWithCounts, loadBoard, boardRow } from "./board-read.ts"
 import { completedAtFor } from "../tasks/state.ts"
 import { projectSearchText } from "../search/text.ts"
 import { newId } from "../shared/ids.ts"
+import { type ColumnPosition, ProjectStore } from "./ports.ts"
 
 // --- Shared helpers ---------------------------------------------------------
 
@@ -89,11 +76,8 @@ const defaultColumns = [
   { name: "Done", category: "done" },
 ] as const
 
-const ColumnRow = Schema.Struct({ id: Schema.String, position: Schema.String })
-type ColumnRow = typeof ColumnRow.Type
-
 /** Key for a column placed after `afterId` (`undefined`: last, `null`: first). */
-const placeAfter = (columns: ReadonlyArray<ColumnRow>, afterId: string | null | undefined) =>
+const placeAfter = (columns: ReadonlyArray<ColumnPosition>, afterId: string | null | undefined) =>
   Effect.gen(function* () {
     if (afterId === undefined) return keyBetween(columns.at(-1)?.position ?? null, null)
     if (afterId === null) return keyBetween(null, columns[0]?.position ?? null)
@@ -102,27 +86,12 @@ const placeAfter = (columns: ReadonlyArray<ColumnRow>, afterId: string | null | 
     return keyBetween(columns[index]!.position, columns[index + 1]?.position ?? null)
   })
 
-const orderedColumns = (boardId: BoardId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    return yield* db
-      .select({ id: boardColumns.id, position: boardColumns.position })
-      .from(boardColumns)
-      .where(eq(boardColumns.boardId, boardId))
-      .orderBy(asc(sql`${boardColumns.position} collate "C"`))
-      .pipe(Effect.orDie)
-  })
-
 const columnRow = (columnId: ColumnId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ id: boardColumns.id, boardId: boardColumns.boardId })
-      .from(boardColumns)
-      .where(eq(boardColumns.id, columnId))
-      .pipe(Effect.orDie)
+    const store = yield* ProjectStore
+    const row = yield* store.findColumn(columnId)
     if (row === undefined) return yield* new NotFound({ entity: "column", id: columnId })
-    return { id: row.id as ColumnId, boardId: row.boardId as BoardId }
+    return row
   })
 
 /** The project a board belongs to (also checks the board is live). */
@@ -140,15 +109,6 @@ const requireBoardWritable = (boardId: BoardId) =>
   })
 
 const readOnlyCheck = (projectId: ProjectId) => assertWritable(projectId)
-
-const rowsOrConflict = <A>(effect: Effect.Effect<A, unknown, never>, message: string) =>
-  effect.pipe(
-    Effect.matchEffect({
-      onFailure: (error) =>
-        isUniqueViolation(error) ? Effect.fail(new Conflict({ message })) : Effect.die(error),
-      onSuccess: (value) => Effect.succeed(value),
-    }),
-  )
 
 // --- Principals and access -------------------------------------------------
 
@@ -181,52 +141,34 @@ export const resolvePrincipal = (principal: {
     return { principalType: principal.principalType, principalId: id, principalRole: null } as const
   })
 
-const matchesPrincipal = (principal: ResolvedPrincipal | ResolvedRole) =>
-  principal.principalType === "role"
-    ? and(
-        eq(accessEntries.principalType, "role"),
-        eq(accessEntries.principalRole, principal.principalRole),
-      )
-    : and(
-        eq(accessEntries.principalType, principal.principalType),
-        eq(accessEntries.principalId, principal.principalId),
-      )
-
 /** Replaces the principal's grant on a container and rebuilds its materialised access. */
 const grantAccess = (resourceId: EntityId, input: typeof PrincipalInput.Type) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* ProjectStore
     const authz = yield* Authz
     const userId = yield* currentUser("access.grant")
     const principal = yield* resolvePrincipal(input)
-    yield* db
-      .delete(accessEntries)
-      .where(and(eq(accessEntries.resourceId, resourceId), matchesPrincipal(principal)))
-      .pipe(Effect.orDie)
-    yield* db
-      .insert(accessEntries)
-      .values({
+    yield* store.deleteAccessGrant(resourceId, principal)
+    yield* store.insertAccessGrants([
+      {
         resourceId,
         principalType: principal.principalType,
         principalId: principal.principalId,
         principalRole: principal.principalRole,
         role: input.role,
         grantedBy: userId,
-      })
-      .pipe(Effect.orDie)
+      },
+    ])
     yield* authz.rebuild({ containerId: resourceId })
     return principal
   })
 
 const revokeAccess = (resourceId: EntityId, input: typeof RevokeAccessInput.Type) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* ProjectStore
     const authz = yield* Authz
     const principal = yield* resolvePrincipal(input)
-    yield* db
-      .delete(accessEntries)
-      .where(and(eq(accessEntries.resourceId, resourceId), matchesPrincipal(principal)))
-      .pipe(Effect.orDie)
+    yield* store.deleteAccessGrant(resourceId, principal)
     yield* authz.rebuild({ containerId: resourceId })
   })
 
@@ -240,24 +182,18 @@ const syncWorkspaceRoleAccess = (
   memberRole: ResourceRole,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .delete(accessEntries)
-      .where(and(eq(accessEntries.resourceId, projectId), eq(accessEntries.principalType, "role")))
-      .pipe(Effect.orDie)
+    const store = yield* ProjectStore
+    yield* store.deleteRoleGrants(projectId)
     if (visibility !== "workspace") return
-    yield* db
-      .insert(accessEntries)
-      .values(
-        (["owner", "admin", "member"] as const).map((role) => ({
-          resourceId: projectId,
-          principalType: "role" as const,
-          principalId: null,
-          principalRole: role,
-          role: memberRole,
-        })),
-      )
-      .pipe(Effect.orDie)
+    yield* store.insertAccessGrants(
+      (["owner", "admin", "member"] as const).map((role) => ({
+        resourceId: projectId,
+        principalType: "role" as const,
+        principalId: null,
+        principalRole: role,
+        role: memberRole,
+      })),
+    )
   })
 
 // --- Projects ---------------------------------------------------------------
@@ -268,7 +204,7 @@ export const createProject = Command.make("project.create", {
   authorize: () => requireCapability("projects.create"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("project.create")
       const projectId = yield* newId<ProjectId>()
@@ -286,36 +222,30 @@ export const createProject = Command.make("project.create", {
         projectId,
         restricted: visibility === "restricted",
       })
-      yield* rowsOrConflict(
-        db.insert(projects).values({
+      yield* store
+        .insertProject({
           id: projectId,
           key: input.key,
           name: input.name,
           leadUserId: userId,
           visibility,
           memberRole,
-          status: "active",
-          taskSeq: 0,
-        }),
-        "A project with this key already exists",
-      )
+        })
+        .pipe(
+          Effect.catchTag("UniqueViolation", () =>
+            Effect.fail(new Conflict({ message: "A project with this key already exists" })),
+          ),
+        )
 
       // The project's own team holds the project's members; its lead can change settings.
       yield* createEntity({ id: teamId, type: "team", title: teamName, projectId })
-      yield* rowsOrConflict(
-        db
-          .insert(teams)
-          .values({
-            id: teamId,
-            name: teamName,
-            slug: `${input.key.toLowerCase()}-team`,
-            kind: "project",
-            projectId,
-          })
-          .pipe(Effect.orDie),
-        "A team with this slug already exists",
-      )
-      yield* db.insert(teamMembers).values({ teamId, userId, role: "lead" }).pipe(Effect.orDie)
+      yield* store.insertProjectTeam({
+        id: teamId,
+        name: teamName,
+        slug: `${input.key.toLowerCase()}-team`,
+        projectId,
+      })
+      yield* store.insertTeamLead(teamId, userId)
 
       const accessRows = [
         {
@@ -345,7 +275,7 @@ export const createProject = Command.make("project.create", {
             }))
           : []),
       ]
-      yield* db.insert(accessEntries).values(accessRows).pipe(Effect.orDie)
+      yield* store.insertAccessGrants(accessRows)
 
       yield* createEntity({
         id: boardId,
@@ -354,22 +284,21 @@ export const createProject = Command.make("project.create", {
         parentId: projectId,
         projectId,
       })
-      yield* db
-        .insert(boards)
-        .values({ id: boardId, projectId, name: "Board", position: keyBetween(null, null) })
-        .pipe(Effect.orDie)
+      yield* store.insertBoard({
+        id: boardId,
+        projectId,
+        name: "Board",
+        position: keyBetween(null, null),
+      })
       const keys = initialKeys(defaultColumns.length)
-      yield* db
-        .insert(boardColumns)
-        .values(
-          defaultColumns.map((column, index) => ({
-            boardId,
-            name: column.name,
-            category: column.category,
-            position: keys[index]!,
-          })),
-        )
-        .pipe(Effect.orDie)
+      yield* store.insertColumns(
+        defaultColumns.map((column, index) => ({
+          boardId,
+          name: column.name,
+          category: column.category,
+          position: keys[index]!,
+        })),
+      )
 
       yield* insertProjectChannel(projectId, input.key, userId)
       yield* insertProjectCalendar(projectId, input.name, userId)
@@ -400,7 +329,7 @@ export const updateProject = Command.make("project.update", {
   authorize: (input) => requireOn("project.settings", input.projectId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("project.update")
       const lock = yield* lockEntity(input.projectId, "project")
@@ -416,11 +345,7 @@ export const updateProject = Command.make("project.update", {
         visibility: input.visibility ?? before.visibility,
         memberRole: input.memberRole ?? before.memberRole,
       }
-      yield* db
-        .update(projects)
-        .set(after)
-        .where(eq(projects.id, input.projectId))
-        .pipe(Effect.orDie)
+      yield* store.updateProject(input.projectId, after)
       yield* touchEntity(input.projectId, {
         title: after.name,
         searchText: projectSearchText(before.key, after.name),
@@ -463,7 +388,7 @@ export const updateProject = Command.make("project.update", {
 /** Shared body of archive and unarchive: flips the status and emits the matching event. */
 const setArchived = (projectId: ProjectId, archived: boolean) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* ProjectStore
     const userId = yield* currentUser("project.archive")
     const before = yield* projectRow(projectId)
     if ((before.status === "archived") === archived) {
@@ -471,11 +396,7 @@ const setArchived = (projectId: ProjectId, archived: boolean) =>
         message: archived ? "Project is already archived" : "Project is not archived",
       })
     }
-    yield* db
-      .update(projects)
-      .set({ status: archived ? "archived" : "active" })
-      .where(eq(projects.id, projectId))
-      .pipe(Effect.orDie)
+    yield* store.updateProjectStatus(projectId, archived ? "archived" : "active")
     const version = yield* touchEntity(projectId)
     yield* record({
       action: archived ? "project.archived" : "project.unarchived",
@@ -520,7 +441,7 @@ export const deleteProject = Command.make("project.delete", {
   authorize: (input) => requireOn("project.delete", input.projectId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("project.delete")
       const row = yield* projectRow(input.projectId)
@@ -528,11 +449,7 @@ export const deleteProject = Command.make("project.delete", {
         return yield* invalid("Type the project key to confirm", "confirm")
       }
       const now = new Date()
-      yield* db
-        .update(entities)
-        .set({ deletedAt: now, updatedAt: now, version: sql`${entities.version} + 1` })
-        .where(and(eq(entities.projectId, input.projectId), sql`${entities.deletedAt} is null`))
-        .pipe(Effect.orDie)
+      yield* store.softDeleteProjectEntities(input.projectId, now)
       yield* authz.rebuild({ containerId: input.projectId })
       yield* record({
         action: "project.deleted",
@@ -560,18 +477,14 @@ export const restoreProject = Command.make("project.restore", {
   authorize: () => requireCapability("access.override"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("project.restore")
       const row = yield* projectRowAny(input.projectId)
       if (row.deletedAt === null) {
         return yield* new Conflict({ message: "Project is not deleted" })
       }
-      yield* db
-        .update(entities)
-        .set({ deletedAt: null, updatedAt: new Date(), version: sql`${entities.version} + 1` })
-        .where(and(eq(entities.projectId, input.projectId), eq(entities.deletedAt, row.deletedAt)))
-        .pipe(Effect.orDie)
+      yield* store.restoreProjectEntities(input.projectId, row.deletedAt)
       yield* authz.rebuild({ containerId: input.projectId })
       yield* record({
         action: "project.restored",
@@ -600,16 +513,12 @@ export const setProjectRestricted = Command.make("project.set_restricted", {
   authorize: (input) => requireOn("project.manage_access", input.projectId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("project.set_restricted")
       const row = yield* projectRow(input.projectId)
       const visibility: ProjectVisibility = input.restricted ? "restricted" : "workspace"
-      yield* db
-        .update(projects)
-        .set({ visibility })
-        .where(eq(projects.id, input.projectId))
-        .pipe(Effect.orDie)
+      yield* store.updateProjectVisibility(input.projectId, visibility)
       const version = yield* touchEntity(input.projectId, { restricted: input.restricted })
       yield* syncWorkspaceRoleAccess(input.projectId, visibility, row.memberRole)
       yield* authz.rebuild({ containerId: input.projectId })
@@ -704,17 +613,11 @@ export const createBoard = Command.make("board.create", {
   authorize: (input) => requireOn("board.create", input.projectId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("board.create")
       yield* readOnlyCheck(input.projectId)
-      const [last] = yield* db
-        .select({ position: boards.position })
-        .from(boards)
-        .where(eq(boards.projectId, input.projectId))
-        .orderBy(sql`${boards.position} collate "C" desc`)
-        .limit(1)
-        .pipe(Effect.orDie)
+      const last = yield* store.findLastBoardPosition(input.projectId)
       const boardId = yield* newId<BoardId>()
       yield* createEntity({
         id: boardId,
@@ -723,27 +626,21 @@ export const createBoard = Command.make("board.create", {
         parentId: input.projectId,
         projectId: input.projectId,
       })
-      yield* db
-        .insert(boards)
-        .values({
-          id: boardId,
-          projectId: input.projectId,
-          name: input.name,
-          position: keyBetween(last?.position ?? null, null),
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertBoard({
+        id: boardId,
+        projectId: input.projectId,
+        name: input.name,
+        position: keyBetween(last ?? null, null),
+      })
       const keys = initialKeys(defaultColumns.length)
-      yield* db
-        .insert(boardColumns)
-        .values(
-          defaultColumns.map((column, index) => ({
-            boardId,
-            name: column.name,
-            category: column.category,
-            position: keys[index]!,
-          })),
-        )
-        .pipe(Effect.orDie)
+      yield* store.insertColumns(
+        defaultColumns.map((column, index) => ({
+          boardId,
+          name: column.name,
+          category: column.category,
+          position: keys[index]!,
+        })),
+      )
       yield* authz.rebuild({ containerId: input.projectId })
       yield* record({
         action: "board.created",
@@ -771,16 +668,12 @@ export const renameBoard = Command.make("board.rename", {
   authorize: (input) => requireOn("board.update", input.boardId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("board.rename")
       const lock = yield* lockEntity(input.boardId, "board")
       yield* checkVersion(lock, input.version)
       const projectId = yield* requireBoardWritable(input.boardId)
-      yield* db
-        .update(boards)
-        .set({ name: input.name })
-        .where(eq(boards.id, input.boardId))
-        .pipe(Effect.orDie)
+      yield* store.updateBoardName(input.boardId, input.name)
       const version = yield* touchEntity(input.boardId, { title: input.name })
       yield* record({
         action: "board.renamed",
@@ -809,19 +702,13 @@ export const deleteBoard = Command.make("board.delete", {
   authorize: (input) => requireOn("board.delete", input.boardId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("board.delete")
       const projectId = yield* requireBoardWritable(input.boardId)
       const now = new Date()
       // The board and its tasks go together; restoring the project brings them back.
-      yield* db
-        .update(entities)
-        .set({ deletedAt: now, updatedAt: now, version: sql`${entities.version} + 1` })
-        .where(
-          sql`(${entities.id} = ${input.boardId} or ${entities.id} in (select id from tasks where board_id = ${input.boardId})) and ${entities.deletedAt} is null`,
-        )
-        .pipe(Effect.orDie)
+      yield* store.softDeleteBoard(input.boardId, now)
       yield* authz.rebuild({ containerId: projectId })
       yield* record({
         action: "board.deleted",
@@ -926,27 +813,26 @@ export const createColumn = Command.make("column.create", {
   authorize: (input) => requireOn("board.update", input.boardId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("column.create")
       const projectId = yield* requireBoardWritable(input.boardId)
-      const position = yield* placeAfter(yield* orderedColumns(input.boardId), input.afterColumnId)
-      const [row] = yield* db
-        .insert(boardColumns)
-        .values({
-          boardId: input.boardId,
-          name: input.name,
-          category: input.category,
-          position,
-          wipLimit: input.wipLimit ?? null,
-        })
-        .returning({ id: boardColumns.id })
-        .pipe(Effect.orDie)
+      const position = yield* placeAfter(
+        yield* store.listColumnPositions(input.boardId),
+        input.afterColumnId,
+      )
+      const columnId = yield* store.insertColumn({
+        boardId: input.boardId,
+        name: input.name,
+        category: input.category,
+        position,
+        wipLimit: input.wipLimit ?? null,
+      })
       yield* record({
         action: "column.created",
         entityId: input.boardId,
         entityType: "board",
         projectId,
-        details: { columnId: row!.id, name: input.name },
+        details: { columnId, name: input.name },
       })
       yield* emit({
         _tag: "BoardChanged",
@@ -956,10 +842,10 @@ export const createColumn = Command.make("column.create", {
         actorId: userId,
         version: null,
         boardId: input.boardId,
-        columnId: row!.id as ColumnId,
+        columnId,
       })
       return {
-        id: row!.id as ColumnId,
+        id: columnId,
         boardId: input.boardId,
         name: input.name,
         category: input.category,
@@ -980,25 +866,16 @@ export const updateColumn = Command.make("column.update", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("column.update")
       const row = yield* columnRow(input.columnId)
       const projectId = yield* requireBoardWritable(row.boardId)
-      const [before] = yield* db
-        .select()
-        .from(boardColumns)
-        .where(eq(boardColumns.id, input.columnId))
-        .pipe(Effect.orDie)
       const changes = {
-        name: input.name ?? before!.name,
-        category: input.category ?? before!.category,
-        wipLimit: input.wipLimit === undefined ? before!.wipLimit : input.wipLimit,
+        name: input.name ?? row.name,
+        category: input.category ?? row.category,
+        wipLimit: input.wipLimit === undefined ? row.wipLimit : input.wipLimit,
       }
-      yield* db
-        .update(boardColumns)
-        .set(changes)
-        .where(eq(boardColumns.id, input.columnId))
-        .pipe(Effect.orDie)
+      yield* store.updateColumn(input.columnId, changes)
       yield* record({
         action: "column.updated",
         entityId: row.boardId,
@@ -1021,7 +898,7 @@ export const updateColumn = Command.make("column.update", {
         boardId: row.boardId,
         name: changes.name,
         category: changes.category,
-        position: before!.position,
+        position: row.position,
         wipLimit: changes.wipLimit,
         taskCount: 0,
       }
@@ -1038,19 +915,15 @@ export const moveColumn = Command.make("column.move", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("column.move")
       const row = yield* columnRow(input.columnId)
       const projectId = yield* requireBoardWritable(row.boardId)
-      const others = (yield* orderedColumns(row.boardId)).filter(
+      const others = (yield* store.listColumnPositions(row.boardId)).filter(
         (column) => column.id !== input.columnId,
       )
       const position = yield* placeAfter(others, input.afterColumnId)
-      yield* db
-        .update(boardColumns)
-        .set({ position })
-        .where(eq(boardColumns.id, input.columnId))
-        .pipe(Effect.orDie)
+      yield* store.updateColumnPosition(input.columnId, position)
       yield* emit({
         _tag: "BoardChanged",
         kind: "column_moved",
@@ -1083,17 +956,11 @@ export const deleteColumn = Command.make("column.delete", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("column.delete")
       const row = yield* columnRow(input.columnId)
       const projectId = yield* requireBoardWritable(row.boardId)
-      const moving = yield* db
-        .select({ id: tasks.id, position: tasks.position, completedAt: tasks.completedAt })
-        .from(tasks)
-        .innerJoin(entities, eq(entities.id, tasks.id))
-        .where(and(eq(tasks.columnId, input.columnId), sql`${entities.deletedAt} is null`))
-        .orderBy(asc(sql`${tasks.position} collate "C"`))
-        .pipe(Effect.orDie)
+      const moving = yield* store.listColumnTasks(input.columnId)
       if (moving.length > 0) {
         if (input.moveTasksTo === undefined || input.moveTasksTo === null) {
           return yield* invalid("Move the tasks to another column first", "moveTasksTo")
@@ -1105,33 +972,18 @@ export const deleteColumn = Command.make("column.delete", {
         if (target.boardId !== row.boardId) {
           return yield* invalid("The target column must be on the same board", "moveTasksTo")
         }
-        const [targetColumn] = yield* db
-          .select({ category: boardColumns.category, position: boardColumns.position })
-          .from(boardColumns)
-          .where(eq(boardColumns.id, input.moveTasksTo))
-          .pipe(Effect.orDie)
-        const [lastTask] = yield* db
-          .select({ position: tasks.position })
-          .from(tasks)
-          .where(eq(tasks.columnId, input.moveTasksTo))
-          .orderBy(sql`${tasks.position} desc`)
-          .limit(1)
-          .pipe(Effect.orDie)
-        const keys = keysBetween(lastTask?.position ?? null, null, moving.length)
+        const lastTask = yield* store.findLastTaskPosition(input.moveTasksTo)
+        const keys = keysBetween(lastTask ?? null, null, moving.length)
         const now = new Date()
         for (const [index, task] of moving.entries()) {
-          yield* db
-            .update(tasks)
-            .set({
-              columnId: input.moveTasksTo,
-              position: keys[index]!,
-              completedAt: completedAtFor(targetColumn!.category, task.completedAt, now),
-            })
-            .where(eq(tasks.id, task.id))
-            .pipe(Effect.orDie)
+          yield* store.updateTaskPlacement(task.id, {
+            columnId: input.moveTasksTo,
+            position: keys[index]!,
+            completedAt: completedAtFor(target.category, task.completedAt, now),
+          })
         }
       }
-      yield* db.delete(boardColumns).where(eq(boardColumns.id, input.columnId)).pipe(Effect.orDie)
+      yield* store.deleteColumn(input.columnId)
       yield* record({
         action: "column.deleted",
         entityId: row.boardId,
@@ -1154,16 +1006,12 @@ export const deleteColumn = Command.make("column.delete", {
 
 // --- Labels -----------------------------------------------------------------
 
-const labelProject = (labelId: LabelId) =>
+const labelRow = (labelId: LabelId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ projectId: labels.projectId })
-      .from(labels)
-      .where(eq(labels.id, labelId))
-      .pipe(Effect.orDie)
+    const store = yield* ProjectStore
+    const row = yield* store.findLabel(labelId)
     if (row === undefined) return yield* new NotFound({ entity: "label", id: labelId })
-    return row.projectId as ProjectId
+    return row
   })
 
 export const createLabel = Command.make("label.create", {
@@ -1172,16 +1020,16 @@ export const createLabel = Command.make("label.create", {
   authorize: (input) => requireOn("label.create", input.projectId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("label.create")
       yield* readOnlyCheck(input.projectId)
-      const [row] = yield* rowsOrConflict(
-        db
-          .insert(labels)
-          .values({ projectId: input.projectId, name: input.name, color: input.color })
-          .returning({ id: labels.id }),
-        "A label with this name already exists",
-      )
+      const labelId = yield* store
+        .insertLabel({ projectId: input.projectId, name: input.name, color: input.color })
+        .pipe(
+          Effect.catchTag("UniqueViolation", () =>
+            Effect.fail(new Conflict({ message: "A label with this name already exists" })),
+          ),
+        )
       yield* emit({
         _tag: "BoardChanged",
         kind: "label_changed",
@@ -1193,7 +1041,7 @@ export const createLabel = Command.make("label.create", {
         columnId: null,
       })
       return {
-        id: row!.id as LabelId,
+        id: labelId,
         projectId: input.projectId,
         name: input.name,
         color: input.color,
@@ -1206,24 +1054,17 @@ export const updateLabel = Command.make("label.update", {
   output: Label,
   authorize: (input) =>
     Effect.gen(function* () {
-      yield* requireOn("label.update", yield* labelProject(input.labelId))
+      yield* requireOn("label.update", (yield* labelRow(input.labelId)).projectId)
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("label.update")
-      const projectId = yield* labelProject(input.labelId)
+      const before = yield* labelRow(input.labelId)
+      const projectId = before.projectId
       yield* readOnlyCheck(projectId)
-      const [before] = yield* db
-        .select({ name: labels.name, color: labels.color })
-        .from(labels)
-        .where(eq(labels.id, input.labelId))
-        .pipe(Effect.orDie)
-      const after = { name: input.name ?? before!.name, color: input.color ?? before!.color }
-      yield* rowsOrConflict(
-        db.update(labels).set(after).where(eq(labels.id, input.labelId)).pipe(Effect.orDie),
-        "A label with this name already exists",
-      )
+      const after = { name: input.name ?? before.name, color: input.color ?? before.color }
+      yield* store.updateLabel(input.labelId, after)
       yield* emit({
         _tag: "BoardChanged",
         kind: "label_changed",
@@ -1243,14 +1084,14 @@ export const deleteLabel = Command.make("label.delete", {
   output: Schema.Void,
   authorize: (input) =>
     Effect.gen(function* () {
-      yield* requireOn("label.delete", yield* labelProject(input.labelId))
+      yield* requireOn("label.delete", (yield* labelRow(input.labelId)).projectId)
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* ProjectStore
       const userId = yield* currentUser("label.delete")
-      const projectId = yield* labelProject(input.labelId)
-      yield* db.delete(labels).where(eq(labels.id, input.labelId)).pipe(Effect.orDie)
+      const projectId = (yield* labelRow(input.labelId)).projectId
+      yield* store.deleteLabel(input.labelId)
       yield* emit({
         _tag: "BoardChanged",
         kind: "label_changed",

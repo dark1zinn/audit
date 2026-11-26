@@ -1,35 +1,18 @@
-import {
-  accessEntries,
-  boards,
-  entities,
-  labels,
-  projects,
-  teams,
-  userProfiles,
-} from "@audit/db/schema"
-import type { BoardId, EntityId, LabelId, ProjectId } from "@audit/domain/ids"
-import type { AccessEntry, Label } from "@audit/domain/projects/schema"
-import { Db } from "@audit/infrastructure/database"
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { CurrentActor } from "@audit/domain/actor"
+import type { BoardId, ProjectId } from "@audit/domain/ids"
+import type { AccessEntry } from "@audit/domain/projects/schema"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
 import { loadBoard } from "./board-read.ts"
+import { ProjectReads } from "./ports.ts"
 import { projectDetail, projectSummary } from "./read.ts"
 
 /** Projects the caller can see in the sidebar; restricted projects they cannot read are excluded. */
 export const sidebarProjects = () =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const authz = yield* Authz
-    const visible = yield* authz.visible(sql`${projects.id}`)
-    const rows = yield* db
-      .select({ id: projects.id })
-      .from(projects)
-      .innerJoin(entities, eq(entities.id, projects.id))
-      .where(and(isNull(entities.deletedAt), visible))
-      .orderBy(asc(projects.key))
-      .pipe(Effect.orDie)
-    return yield* Effect.forEach(rows, (row) => projectSummary(row.id as ProjectId))
+    const reads = yield* ProjectReads
+    const ids = yield* reads.listVisibleProjectIds(yield* CurrentActor)
+    return yield* Effect.forEach(ids, (id) => projectSummary(id))
   })
 
 /**
@@ -38,15 +21,11 @@ export const sidebarProjects = () =>
  */
 export const adminProjects = () =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const reads = yield* ProjectReads
     const authz = yield* Authz
     yield* authz.requireCapability("private.read")
-    const rows = yield* db
-      .select({ id: projects.id })
-      .from(projects)
-      .orderBy(asc(projects.key))
-      .pipe(Effect.orDie)
-    return yield* Effect.forEach(rows, (row) => projectSummary(row.id as ProjectId))
+    const ids = yield* reads.listProjectIds()
+    return yield* Effect.forEach(ids, (id) => projectSummary(id))
   })
 
 export const projectDetailFor = (projectId: ProjectId) =>
@@ -58,17 +37,11 @@ export const projectDetailFor = (projectId: ProjectId) =>
 
 export const projectBoards = (projectId: ProjectId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const reads = yield* ProjectReads
     const authz = yield* Authz
     yield* authz.requireOn("project.read", projectId)
-    const rows = yield* db
-      .select({ id: boards.id })
-      .from(boards)
-      .innerJoin(entities, eq(entities.id, boards.id))
-      .where(and(eq(boards.projectId, projectId), isNull(entities.deletedAt)))
-      .orderBy(asc(sql`${boards.position} collate "C"`))
-      .pipe(Effect.orDie)
-    return yield* Effect.forEach(rows, (row) => loadBoard(row.id as BoardId))
+    const ids = yield* reads.listBoardIds(projectId)
+    return yield* Effect.forEach(ids, (id) => loadBoard(id))
   })
 
 export const boardFor = (boardId: BoardId) =>
@@ -80,77 +53,36 @@ export const boardFor = (boardId: BoardId) =>
 
 export const projectLabels = (projectId: ProjectId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const reads = yield* ProjectReads
     const authz = yield* Authz
     yield* authz.requireOn("project.read", projectId)
-    const rows = yield* db
-      .select({
-        id: labels.id,
-        projectId: labels.projectId,
-        name: labels.name,
-        color: labels.color,
-      })
-      .from(labels)
-      .where(eq(labels.projectId, projectId))
-      .orderBy(asc(labels.name))
-      .pipe(Effect.orDie)
-    return rows.map((row): Label => ({
-      id: row.id as LabelId,
-      projectId: row.projectId as ProjectId,
-      name: row.name,
-      color: row.color,
-    }))
+    return yield* reads.listLabels(projectId)
   })
 
 /** Explicit grants on a project, with human-readable principal names. */
 export const projectAccess = (projectId: ProjectId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const reads = yield* ProjectReads
     const authz = yield* Authz
     yield* authz.requireOn("project.manage_access", projectId)
-    const entries = yield* db
-      .select({
-        resourceId: accessEntries.resourceId,
-        principalType: accessEntries.principalType,
-        principalId: accessEntries.principalId,
-        principalRole: accessEntries.principalRole,
-        role: accessEntries.role,
-      })
-      .from(accessEntries)
-      .where(eq(accessEntries.resourceId, projectId))
-      .pipe(Effect.orDie)
+    const entries = yield* reads.listAccessGrants(projectId)
     const userIds = entries.flatMap((entry) =>
       entry.principalType === "user" && entry.principalId ? [entry.principalId] : [],
     )
     const teamIds = entries.flatMap((entry) =>
       entry.principalType === "team" && entry.principalId ? [entry.principalId] : [],
     )
-    const users = userIds.length
-      ? yield* db
-          .select({ id: userProfiles.userId, name: userProfiles.displayName })
-          .from(userProfiles)
-          .where(inArray(userProfiles.userId, userIds))
-          .pipe(Effect.orDie)
-      : []
-    const teamRows = teamIds.length
-      ? yield* db
-          .select({ id: teams.id, name: teams.name })
-          .from(teams)
-          .where(inArray(teams.id, teamIds))
-          .pipe(Effect.orDie)
-      : []
-    const userName = new Map(users.map((row) => [row.id, row.name]))
-    const teamName = new Map(teamRows.map((row) => [row.id, row.name]))
+    const names = yield* reads.listPrincipalNames(userIds, teamIds)
     return entries.map((entry): AccessEntry => {
       const principalId = entry.principalId ?? entry.principalRole ?? ""
       const principalName =
         entry.principalType === "user"
-          ? (userName.get(principalId) ?? "")
+          ? (names.users.get(principalId) ?? "")
           : entry.principalType === "team"
-            ? (teamName.get(principalId) ?? "")
+            ? (names.teams.get(principalId) ?? "")
             : (entry.principalRole ?? "")
       return {
-        resourceId: entry.resourceId as EntityId,
+        resourceId: entry.resourceId,
         principalType: entry.principalType,
         principalId,
         principalName,

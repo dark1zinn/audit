@@ -1,0 +1,267 @@
+/**
+ * Persistence ports of the projects context: projects, their access grants, boards, columns and
+ * labels. `ProjectReads` serves the read models shared by commands and queries; `ProjectStore`
+ * holds the writes and the reads only commands need.
+ */
+import type { Actor } from "@audit/domain/actor"
+import type {
+  BoardId,
+  ColumnId,
+  EntityId,
+  LabelId,
+  ProjectId,
+  TaskId,
+  TeamId,
+  UserId,
+} from "@audit/domain/ids"
+import type { ColumnCategory, Label, ProjectVisibility } from "@audit/domain/projects/schema"
+import type { ResourceRole, WorkspaceRole } from "@audit/domain/roles"
+import { Context, type Effect } from "effect"
+import type { UniqueViolation } from "../shared/persistence.ts"
+
+/** A project row with its entity's version and timestamps; `deletedAt` set when soft-deleted. */
+export interface ProjectRecord {
+  readonly id: ProjectId
+  readonly key: string
+  readonly name: string
+  readonly leadUserId: UserId | null
+  readonly visibility: ProjectVisibility
+  readonly memberRole: ResourceRole
+  readonly status: "active" | "archived"
+  readonly taskSeq: number
+  readonly version: number
+  readonly updatedAt: Date
+  readonly deletedAt: Date | null
+}
+
+export interface ProjectTaskCounts {
+  readonly taskCount: number
+  readonly openTaskCount: number
+}
+
+/** A board row with its entity's flags; `deletedAt` set when soft-deleted. */
+export interface BoardRecord {
+  readonly id: BoardId
+  readonly projectId: ProjectId
+  readonly name: string
+  readonly position: string
+  readonly restricted: boolean
+  readonly version: number
+  readonly deletedAt: Date | null
+}
+
+export interface ColumnRecord {
+  readonly id: ColumnId
+  readonly boardId: BoardId
+  readonly name: string
+  readonly category: ColumnCategory
+  readonly position: string
+  readonly wipLimit: number | null
+}
+
+export interface ColumnPosition {
+  readonly id: ColumnId
+  readonly position: string
+}
+
+export interface ColumnTaskCount {
+  readonly columnId: ColumnId
+  readonly count: number
+}
+
+/** An explicit grant on a container, as stored. */
+export interface AccessGrant {
+  readonly resourceId: EntityId
+  readonly principalType: "user" | "team" | "role"
+  readonly principalId: string | null
+  readonly principalRole: WorkspaceRole | null
+  readonly role: ResourceRole
+}
+
+/** Display names of grant principals, keyed by user id and team id. */
+export interface PrincipalNames {
+  readonly users: ReadonlyMap<string, string>
+  readonly teams: ReadonlyMap<string, string>
+}
+
+/** Which grant a principal holds: a user or team by id, or a workspace role. */
+export interface PrincipalMatch {
+  readonly principalType: "user" | "team" | "role"
+  readonly principalId: string | null
+  readonly principalRole: WorkspaceRole | null
+}
+
+export interface NewAccessGrant extends PrincipalMatch {
+  readonly resourceId: EntityId
+  readonly role: ResourceRole
+  readonly grantedBy?: UserId
+}
+
+export interface NewProject {
+  readonly id: ProjectId
+  readonly key: string
+  readonly name: string
+  readonly leadUserId: UserId
+  readonly visibility: ProjectVisibility
+  readonly memberRole: ResourceRole
+}
+
+export interface ProjectChanges {
+  readonly name: string
+  readonly leadUserId: UserId | null
+  readonly visibility: ProjectVisibility
+  readonly memberRole: ResourceRole
+}
+
+export interface NewProjectTeam {
+  readonly id: TeamId
+  readonly projectId: ProjectId
+  readonly name: string
+  readonly slug: string
+}
+
+export interface NewBoard {
+  readonly id: BoardId
+  readonly projectId: ProjectId
+  readonly name: string
+  readonly position: string
+}
+
+export interface NewColumn {
+  readonly boardId: BoardId
+  readonly name: string
+  readonly category: ColumnCategory
+  readonly position: string
+  readonly wipLimit?: number | null
+}
+
+export interface ColumnChanges {
+  readonly name: string
+  readonly category: ColumnCategory
+  readonly wipLimit: number | null
+}
+
+export interface ColumnTask {
+  readonly id: TaskId
+  readonly position: string
+  readonly completedAt: Date | null
+}
+
+export interface TaskPlacement {
+  readonly columnId: ColumnId
+  readonly position: string
+  readonly completedAt: Date | null
+}
+
+export interface BoardTask {
+  readonly id: TaskId
+  readonly columnId: ColumnId
+}
+
+export interface NewLabel {
+  readonly projectId: ProjectId
+  readonly name: string
+  readonly color: string
+}
+
+export interface LabelChanges {
+  readonly name: string
+  readonly color: string
+}
+
+export interface ProjectReadsShape {
+  /** The project, including a soft-deleted one. */
+  readonly findProject: (projectId: ProjectId) => Effect.Effect<ProjectRecord | undefined>
+  /** The first live board of the project in position order. */
+  readonly findDefaultBoardId: (projectId: ProjectId) => Effect.Effect<BoardId | undefined>
+  /** Live tasks of the project, and how many of them are not completed. */
+  readonly countTasks: (projectId: ProjectId) => Effect.Effect<ProjectTaskCounts>
+  /** The board, including a soft-deleted one. */
+  readonly findBoard: (boardId: BoardId) => Effect.Effect<BoardRecord | undefined>
+  /** The board's columns in position order. */
+  readonly listColumns: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnRecord>>
+  /** Live tasks of the board per column; columns without tasks are absent. */
+  readonly countTasksByColumn: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnTaskCount>>
+  /** Live projects the viewer can see, in key order. */
+  readonly listVisibleProjectIds: (viewer: Actor) => Effect.Effect<ReadonlyArray<ProjectId>>
+  /** Every project, soft-deleted ones included, in key order. */
+  readonly listProjectIds: () => Effect.Effect<ReadonlyArray<ProjectId>>
+  /** Live boards of the project in position order. */
+  readonly listBoardIds: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<BoardId>>
+  /** The project's labels in name order. */
+  readonly listLabels: (projectId: ProjectId) => Effect.Effect<ReadonlyArray<Label>>
+  /** Explicit grants on a container. */
+  readonly listAccessGrants: (resourceId: EntityId) => Effect.Effect<ReadonlyArray<AccessGrant>>
+  /** Display names of the given users and teams; unknown ids are absent. */
+  readonly listPrincipalNames: (
+    userIds: ReadonlyArray<string>,
+    teamIds: ReadonlyArray<string>,
+  ) => Effect.Effect<PrincipalNames>
+}
+
+export class ProjectReads extends Context.Service<ProjectReads, ProjectReadsShape>()(
+  "@audit/application/ProjectReads",
+) {}
+
+export interface ProjectStoreShape {
+  /** Fails with `UniqueViolation` when the key is taken. */
+  readonly insertProject: (project: NewProject) => Effect.Effect<void, UniqueViolation>
+  readonly updateProject: (projectId: ProjectId, changes: ProjectChanges) => Effect.Effect<void>
+  readonly updateProjectStatus: (
+    projectId: ProjectId,
+    status: "active" | "archived",
+  ) => Effect.Effect<void>
+  readonly updateProjectVisibility: (
+    projectId: ProjectId,
+    visibility: ProjectVisibility,
+  ) => Effect.Effect<void>
+  /** Soft-deletes every live entity of the project, stamping `at` and bumping versions. */
+  readonly softDeleteProjectEntities: (projectId: ProjectId, at: Date) => Effect.Effect<void>
+  /** Restores the project's entities soft-deleted at exactly `deletedAt`, bumping versions. */
+  readonly restoreProjectEntities: (projectId: ProjectId, deletedAt: Date) => Effect.Effect<void>
+  /** The project's own team. */
+  readonly insertProjectTeam: (team: NewProjectTeam) => Effect.Effect<void>
+  readonly insertTeamLead: (teamId: TeamId, userId: UserId) => Effect.Effect<void>
+  readonly insertAccessGrants: (grants: ReadonlyArray<NewAccessGrant>) => Effect.Effect<void>
+  /** Deletes the principal's grant on a container. */
+  readonly deleteAccessGrant: (
+    resourceId: EntityId,
+    principal: PrincipalMatch,
+  ) => Effect.Effect<void>
+  /** Deletes every workspace-role grant on the project. */
+  readonly deleteRoleGrants: (projectId: ProjectId) => Effect.Effect<void>
+  /** Position of the project's last board, soft-deleted ones included. */
+  readonly findLastBoardPosition: (projectId: ProjectId) => Effect.Effect<string | undefined>
+  readonly insertBoard: (board: NewBoard) => Effect.Effect<void>
+  readonly updateBoardName: (boardId: BoardId, name: string) => Effect.Effect<void>
+  /** Soft-deletes the board and every live task on it, stamping `at` and bumping versions. */
+  readonly softDeleteBoard: (boardId: BoardId, at: Date) => Effect.Effect<void>
+  /** Every board id, soft-deleted ones included. */
+  readonly listAllBoardIds: () => Effect.Effect<ReadonlyArray<BoardId>>
+  /** The board's column ids and positions in position order. */
+  readonly listColumnPositions: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnPosition>>
+  readonly findColumn: (columnId: ColumnId) => Effect.Effect<ColumnRecord | undefined>
+  readonly insertColumns: (columns: ReadonlyArray<NewColumn>) => Effect.Effect<void>
+  /** Inserts one column and returns its id. */
+  readonly insertColumn: (column: NewColumn) => Effect.Effect<ColumnId>
+  readonly updateColumn: (columnId: ColumnId, changes: ColumnChanges) => Effect.Effect<void>
+  readonly updateColumnPosition: (columnId: ColumnId, position: string) => Effect.Effect<void>
+  readonly deleteColumn: (columnId: ColumnId) => Effect.Effect<void>
+  /** Live tasks in the column in position order. */
+  readonly listColumnTasks: (columnId: ColumnId) => Effect.Effect<ReadonlyArray<ColumnTask>>
+  /** Position of the column's last task, soft-deleted ones included. */
+  readonly findLastTaskPosition: (columnId: ColumnId) => Effect.Effect<string | undefined>
+  readonly updateTaskPlacement: (taskId: TaskId, placement: TaskPlacement) => Effect.Effect<void>
+  /** Live tasks of the board ordered by column id, then position. */
+  readonly listBoardTasks: (boardId: BoardId) => Effect.Effect<ReadonlyArray<BoardTask>>
+  readonly updateTaskPosition: (taskId: TaskId, position: string) => Effect.Effect<void>
+  readonly findLabel: (labelId: LabelId) => Effect.Effect<Label | undefined>
+  /** Fails with `UniqueViolation` when the project already has a label with this name. */
+  readonly insertLabel: (label: NewLabel) => Effect.Effect<LabelId, UniqueViolation>
+  readonly updateLabel: (labelId: LabelId, changes: LabelChanges) => Effect.Effect<void>
+  readonly deleteLabel: (labelId: LabelId) => Effect.Effect<void>
+}
+
+export class ProjectStore extends Context.Service<ProjectStore, ProjectStoreShape>()(
+  "@audit/application/ProjectStore",
+) {}

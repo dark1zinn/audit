@@ -1,0 +1,522 @@
+/**
+ * Postgres adapters of the projects context: projects, access grants, boards, columns and labels.
+ */
+import type {
+  BoardId,
+  ColumnId,
+  EntityId,
+  LabelId,
+  ProjectId,
+  TaskId,
+  UserId,
+} from "@audit/domain/ids"
+import {
+  type AccessGrant,
+  type ColumnRecord,
+  type PrincipalMatch,
+  ProjectReads,
+  ProjectStore,
+} from "@audit/application/projects/ports"
+import {
+  accessEntries,
+  boardColumns,
+  boards,
+  entities,
+  labels,
+  projects,
+  tasks,
+  teamMembers,
+  teams,
+  userProfiles,
+} from "@audit/db/schema"
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { Effect, Layer } from "effect"
+import { Db } from "../database.ts"
+import { visibilityCondition } from "./authz.ts"
+import { uniqueViolation } from "./errors.ts"
+
+const matchesPrincipal = (principal: PrincipalMatch) =>
+  principal.principalType === "role"
+    ? and(
+        eq(accessEntries.principalType, "role"),
+        eq(accessEntries.principalRole, principal.principalRole!),
+      )
+    : and(
+        eq(accessEntries.principalType, principal.principalType),
+        eq(accessEntries.principalId, principal.principalId!),
+      )
+
+export const ProjectReadsLive = Layer.effect(
+  ProjectReads,
+  Effect.gen(function* () {
+    const db = yield* Db
+    return ProjectReads.of({
+      findProject: (projectId) =>
+        db
+          .select({
+            id: projects.id,
+            key: projects.key,
+            name: projects.name,
+            leadUserId: projects.leadUserId,
+            visibility: projects.visibility,
+            memberRole: projects.memberRole,
+            status: projects.status,
+            taskSeq: projects.taskSeq,
+            version: entities.version,
+            updatedAt: entities.updatedAt,
+            deletedAt: entities.deletedAt,
+          })
+          .from(projects)
+          .innerJoin(entities, eq(entities.id, projects.id))
+          .where(eq(projects.id, projectId))
+          .pipe(
+            Effect.map(([row]) =>
+              row === undefined
+                ? undefined
+                : {
+                    ...row,
+                    id: row.id as ProjectId,
+                    leadUserId: row.leadUserId as UserId | null,
+                  },
+            ),
+            Effect.orDie,
+          ),
+      findDefaultBoardId: (projectId) =>
+        db
+          .select({ id: boards.id })
+          .from(boards)
+          .innerJoin(entities, eq(entities.id, boards.id))
+          .where(and(eq(boards.projectId, projectId), isNull(entities.deletedAt)))
+          .orderBy(sql`${boards.position} collate "C"`)
+          .limit(1)
+          .pipe(
+            Effect.map(([row]) => row?.id as BoardId | undefined),
+            Effect.orDie,
+          ),
+      countTasks: (projectId) =>
+        db
+          .select({
+            taskCount: sql<number>`count(*)::int`,
+            openTaskCount: sql<number>`count(*) filter (where ${tasks.completedAt} is null)::int`,
+          })
+          .from(tasks)
+          .innerJoin(entities, eq(entities.id, tasks.id))
+          .where(and(eq(tasks.projectId, projectId), isNull(entities.deletedAt)))
+          .pipe(
+            Effect.map(([counts]) => ({
+              taskCount: counts?.taskCount ?? 0,
+              openTaskCount: counts?.openTaskCount ?? 0,
+            })),
+            Effect.orDie,
+          ),
+      findBoard: (boardId) =>
+        db
+          .select({
+            id: boards.id,
+            projectId: boards.projectId,
+            name: boards.name,
+            position: boards.position,
+            restricted: entities.restricted,
+            version: entities.version,
+            deletedAt: entities.deletedAt,
+          })
+          .from(boards)
+          .innerJoin(entities, eq(entities.id, boards.id))
+          .where(eq(boards.id, boardId))
+          .pipe(
+            Effect.map(([row]) =>
+              row === undefined
+                ? undefined
+                : { ...row, id: row.id as BoardId, projectId: row.projectId as ProjectId },
+            ),
+            Effect.orDie,
+          ),
+      listColumns: (boardId) =>
+        db
+          .select({
+            id: boardColumns.id,
+            boardId: boardColumns.boardId,
+            name: boardColumns.name,
+            category: boardColumns.category,
+            position: boardColumns.position,
+            wipLimit: boardColumns.wipLimit,
+          })
+          .from(boardColumns)
+          .where(eq(boardColumns.boardId, boardId))
+          .orderBy(asc(sql`${boardColumns.position} collate "C"`))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row): ColumnRecord => ({
+                ...row,
+                id: row.id as ColumnId,
+                boardId: row.boardId as BoardId,
+              })),
+            ),
+            Effect.orDie,
+          ),
+      countTasksByColumn: (boardId) =>
+        db
+          .select({ columnId: tasks.columnId, count: sql<number>`count(*)::int` })
+          .from(tasks)
+          .innerJoin(entities, eq(entities.id, tasks.id))
+          .where(and(eq(tasks.boardId, boardId), isNull(entities.deletedAt)))
+          .groupBy(tasks.columnId)
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ columnId: row.columnId as ColumnId, count: row.count })),
+            ),
+            Effect.orDie,
+          ),
+      listVisibleProjectIds: (viewer) =>
+        db
+          .select({ id: projects.id })
+          .from(projects)
+          .innerJoin(entities, eq(entities.id, projects.id))
+          .where(and(isNull(entities.deletedAt), visibilityCondition(viewer, sql`${projects.id}`)))
+          .orderBy(asc(projects.key))
+          .pipe(
+            Effect.map((rows) => rows.map((row) => row.id as ProjectId)),
+            Effect.orDie,
+          ),
+      listProjectIds: () =>
+        db
+          .select({ id: projects.id })
+          .from(projects)
+          .orderBy(asc(projects.key))
+          .pipe(
+            Effect.map((rows) => rows.map((row) => row.id as ProjectId)),
+            Effect.orDie,
+          ),
+      listBoardIds: (projectId) =>
+        db
+          .select({ id: boards.id })
+          .from(boards)
+          .innerJoin(entities, eq(entities.id, boards.id))
+          .where(and(eq(boards.projectId, projectId), isNull(entities.deletedAt)))
+          .orderBy(asc(sql`${boards.position} collate "C"`))
+          .pipe(
+            Effect.map((rows) => rows.map((row) => row.id as BoardId)),
+            Effect.orDie,
+          ),
+      listLabels: (projectId) =>
+        db
+          .select({
+            id: labels.id,
+            projectId: labels.projectId,
+            name: labels.name,
+            color: labels.color,
+          })
+          .from(labels)
+          .where(eq(labels.projectId, projectId))
+          .orderBy(asc(labels.name))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                id: row.id as LabelId,
+                projectId: row.projectId as ProjectId,
+                name: row.name,
+                color: row.color,
+              })),
+            ),
+            Effect.orDie,
+          ),
+      listAccessGrants: (resourceId) =>
+        db
+          .select({
+            resourceId: accessEntries.resourceId,
+            principalType: accessEntries.principalType,
+            principalId: accessEntries.principalId,
+            principalRole: accessEntries.principalRole,
+            role: accessEntries.role,
+          })
+          .from(accessEntries)
+          .where(eq(accessEntries.resourceId, resourceId))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row): AccessGrant => ({ ...row, resourceId: row.resourceId as EntityId })),
+            ),
+            Effect.orDie,
+          ),
+      listPrincipalNames: (userIds, teamIds) =>
+        Effect.gen(function* () {
+          const users = userIds.length
+            ? yield* db
+                .select({ id: userProfiles.userId, name: userProfiles.displayName })
+                .from(userProfiles)
+                .where(inArray(userProfiles.userId, [...userIds] as Array<UserId>))
+            : []
+          const teamRows = teamIds.length
+            ? yield* db
+                .select({ id: teams.id, name: teams.name })
+                .from(teams)
+                .where(inArray(teams.id, [...teamIds]))
+            : []
+          return {
+            users: new Map<string, string>(users.map((row) => [row.id, row.name])),
+            teams: new Map<string, string>(teamRows.map((row) => [row.id, row.name])),
+          }
+        }).pipe(Effect.orDie),
+    })
+  }),
+)
+
+export const ProjectStoreLive = Layer.effect(
+  ProjectStore,
+  Effect.gen(function* () {
+    const db = yield* Db
+    return ProjectStore.of({
+      insertProject: (project) =>
+        db
+          .insert(projects)
+          .values({ ...project, status: "active", taskSeq: 0 })
+          .pipe(Effect.asVoid, Effect.catch(uniqueViolation)),
+      updateProject: (projectId, changes) =>
+        db
+          .update(projects)
+          .set(changes)
+          .where(eq(projects.id, projectId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      updateProjectStatus: (projectId, status) =>
+        db
+          .update(projects)
+          .set({ status })
+          .where(eq(projects.id, projectId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      updateProjectVisibility: (projectId, visibility) =>
+        db
+          .update(projects)
+          .set({ visibility })
+          .where(eq(projects.id, projectId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      softDeleteProjectEntities: (projectId, at) =>
+        db
+          .update(entities)
+          .set({ deletedAt: at, updatedAt: at, version: sql`${entities.version} + 1` })
+          .where(and(eq(entities.projectId, projectId), sql`${entities.deletedAt} is null`))
+          .pipe(Effect.asVoid, Effect.orDie),
+      restoreProjectEntities: (projectId, deletedAt) =>
+        db
+          .update(entities)
+          .set({ deletedAt: null, updatedAt: new Date(), version: sql`${entities.version} + 1` })
+          .where(and(eq(entities.projectId, projectId), eq(entities.deletedAt, deletedAt)))
+          .pipe(Effect.asVoid, Effect.orDie),
+      insertProjectTeam: (team) =>
+        db
+          .insert(teams)
+          .values({ ...team, kind: "project" })
+          .pipe(Effect.asVoid, Effect.orDie),
+      insertTeamLead: (teamId, userId) =>
+        db
+          .insert(teamMembers)
+          .values({ teamId, userId, role: "lead" })
+          .pipe(Effect.asVoid, Effect.orDie),
+      insertAccessGrants: (grants) =>
+        grants.length === 0
+          ? Effect.void
+          : db
+              .insert(accessEntries)
+              .values(
+                grants.map((grant) => ({
+                  resourceId: grant.resourceId,
+                  principalType: grant.principalType,
+                  principalId: grant.principalId,
+                  principalRole: grant.principalRole,
+                  role: grant.role,
+                  ...(grant.grantedBy === undefined ? {} : { grantedBy: grant.grantedBy }),
+                })),
+              )
+              .pipe(Effect.asVoid, Effect.orDie),
+      deleteAccessGrant: (resourceId, principal) =>
+        db
+          .delete(accessEntries)
+          .where(and(eq(accessEntries.resourceId, resourceId), matchesPrincipal(principal)))
+          .pipe(Effect.asVoid, Effect.orDie),
+      deleteRoleGrants: (projectId) =>
+        db
+          .delete(accessEntries)
+          .where(
+            and(eq(accessEntries.resourceId, projectId), eq(accessEntries.principalType, "role")),
+          )
+          .pipe(Effect.asVoid, Effect.orDie),
+      findLastBoardPosition: (projectId) =>
+        db
+          .select({ position: boards.position })
+          .from(boards)
+          .where(eq(boards.projectId, projectId))
+          .orderBy(sql`${boards.position} collate "C" desc`)
+          .limit(1)
+          .pipe(
+            Effect.map(([last]) => last?.position),
+            Effect.orDie,
+          ),
+      insertBoard: (board) => db.insert(boards).values(board).pipe(Effect.asVoid, Effect.orDie),
+      updateBoardName: (boardId, name) =>
+        db
+          .update(boards)
+          .set({ name })
+          .where(eq(boards.id, boardId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      softDeleteBoard: (boardId, at) =>
+        db
+          .update(entities)
+          .set({ deletedAt: at, updatedAt: at, version: sql`${entities.version} + 1` })
+          .where(
+            sql`(${entities.id} = ${boardId} or ${entities.id} in (select id from tasks where board_id = ${boardId})) and ${entities.deletedAt} is null`,
+          )
+          .pipe(Effect.asVoid, Effect.orDie),
+      listAllBoardIds: () =>
+        db
+          .select({ id: boards.id })
+          .from(boards)
+          .pipe(
+            Effect.map((rows) => rows.map((row) => row.id as BoardId)),
+            Effect.orDie,
+          ),
+      listColumnPositions: (boardId) =>
+        db
+          .select({ id: boardColumns.id, position: boardColumns.position })
+          .from(boardColumns)
+          .where(eq(boardColumns.boardId, boardId))
+          .orderBy(asc(sql`${boardColumns.position} collate "C"`))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ id: row.id as ColumnId, position: row.position })),
+            ),
+            Effect.orDie,
+          ),
+      findColumn: (columnId) =>
+        db
+          .select({
+            id: boardColumns.id,
+            boardId: boardColumns.boardId,
+            name: boardColumns.name,
+            category: boardColumns.category,
+            position: boardColumns.position,
+            wipLimit: boardColumns.wipLimit,
+          })
+          .from(boardColumns)
+          .where(eq(boardColumns.id, columnId))
+          .pipe(
+            Effect.map(([row]) =>
+              row === undefined
+                ? undefined
+                : { ...row, id: row.id as ColumnId, boardId: row.boardId as BoardId },
+            ),
+            Effect.orDie,
+          ),
+      insertColumns: (columns) =>
+        db
+          .insert(boardColumns)
+          .values([...columns])
+          .pipe(Effect.asVoid, Effect.orDie),
+      insertColumn: (column) =>
+        db
+          .insert(boardColumns)
+          .values(column)
+          .returning({ id: boardColumns.id })
+          .pipe(
+            Effect.map(([row]) => row!.id as ColumnId),
+            Effect.orDie,
+          ),
+      updateColumn: (columnId, changes) =>
+        db
+          .update(boardColumns)
+          .set(changes)
+          .where(eq(boardColumns.id, columnId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      updateColumnPosition: (columnId, position) =>
+        db
+          .update(boardColumns)
+          .set({ position })
+          .where(eq(boardColumns.id, columnId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      deleteColumn: (columnId) =>
+        db
+          .delete(boardColumns)
+          .where(eq(boardColumns.id, columnId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      listColumnTasks: (columnId) =>
+        db
+          .select({ id: tasks.id, position: tasks.position, completedAt: tasks.completedAt })
+          .from(tasks)
+          .innerJoin(entities, eq(entities.id, tasks.id))
+          .where(and(eq(tasks.columnId, columnId), sql`${entities.deletedAt} is null`))
+          .orderBy(asc(sql`${tasks.position} collate "C"`))
+          .pipe(
+            Effect.map((rows) => rows.map((row) => ({ ...row, id: row.id as TaskId }))),
+            Effect.orDie,
+          ),
+      findLastTaskPosition: (columnId) =>
+        db
+          .select({ position: tasks.position })
+          .from(tasks)
+          .where(eq(tasks.columnId, columnId))
+          .orderBy(sql`${tasks.position} desc`)
+          .limit(1)
+          .pipe(
+            Effect.map(([last]) => last?.position),
+            Effect.orDie,
+          ),
+      updateTaskPlacement: (taskId, placement) =>
+        db
+          .update(tasks)
+          .set(placement)
+          .where(eq(tasks.id, taskId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      listBoardTasks: (boardId) =>
+        db
+          .select({ id: tasks.id, columnId: tasks.columnId })
+          .from(tasks)
+          .innerJoin(entities, eq(entities.id, tasks.id))
+          .where(and(eq(tasks.boardId, boardId), isNull(entities.deletedAt)))
+          .orderBy(asc(tasks.columnId), asc(sql`${tasks.position} collate "C"`))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ id: row.id as TaskId, columnId: row.columnId as ColumnId })),
+            ),
+            Effect.orDie,
+          ),
+      updateTaskPosition: (taskId, position) =>
+        db
+          .update(tasks)
+          .set({ position })
+          .where(eq(tasks.id, taskId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      findLabel: (labelId) =>
+        db
+          .select({
+            id: labels.id,
+            projectId: labels.projectId,
+            name: labels.name,
+            color: labels.color,
+          })
+          .from(labels)
+          .where(eq(labels.id, labelId))
+          .pipe(
+            Effect.map(([row]) =>
+              row === undefined
+                ? undefined
+                : { ...row, id: row.id as LabelId, projectId: row.projectId as ProjectId },
+            ),
+            Effect.orDie,
+          ),
+      insertLabel: (label) =>
+        db
+          .insert(labels)
+          .values(label)
+          .returning({ id: labels.id })
+          .pipe(
+            Effect.map(([row]) => row!.id as LabelId),
+            Effect.catch(uniqueViolation),
+          ),
+      updateLabel: (labelId, changes) =>
+        db
+          .update(labels)
+          .set(changes)
+          .where(eq(labels.id, labelId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      deleteLabel: (labelId) =>
+        db.delete(labels).where(eq(labels.id, labelId)).pipe(Effect.asVoid, Effect.orDie),
+    })
+  }),
+)
