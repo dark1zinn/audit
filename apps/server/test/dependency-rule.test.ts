@@ -117,12 +117,7 @@ const scopes: ReadonlyArray<Scope> = [
  * violation fails the test too, so it has to be removed.
  */
 const LEGACY: Record<string, ReadonlyArray<string>> = {
-  "apps/server/src/presentation/collab/collab.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-    "effect/sql",
-  ],
+  "apps/server/src/presentation/collab/collab.ts": ["@audit/infrastructure"],
   "apps/server/src/presentation/http/services.ts": ["@audit/infrastructure", "effect/sql"],
   "apps/server/src/presentation/jobs/workers.ts": ["@audit/infrastructure", "effect/sql"],
   "packages/application/src/admin/commands.ts": [
@@ -221,34 +216,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "drizzle-orm",
   ],
   "packages/application/src/dev/seed-demo.ts": ["effect/sql"],
-  "packages/application/src/docs/commands.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/docs/comments.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/docs/compaction.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/docs/content.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/docs/freshness.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/docs/queries.ts": ["@audit/db", "drizzle-orm"],
-  "packages/application/src/docs/read.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/docs/versions.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
   "packages/application/src/identity/accounts.ts": ["@audit/db", "@audit/infrastructure"],
   "packages/application/src/identity/commands.ts": [
     "@audit/db",

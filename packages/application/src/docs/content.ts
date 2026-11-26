@@ -4,19 +4,16 @@
  * The signatures are the contract the commands and HTTP handlers call. Saves go through
  * `saveDocContent`, a Command, so the collab server writes the same way every other feature does.
  */
-import { docs, docVersions, entities, trailEvents } from "@audit/db/schema"
 import type { DocChanged } from "@audit/domain/events"
 import type { ExportFormat, ImportMarkdownInput } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { NotFound } from "@audit/domain/errors"
-import { Db } from "@audit/infrastructure/database"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { jsonToMarkdown, markdownToJson } from "@audit/editor/markdown"
 import { extractMentions } from "@audit/editor/mentions"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, stateToJson } from "@audit/editor/ydoc"
-import { and, desc, eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { cleanRichDoc, droppedContent } from "../rich-text.ts"
@@ -27,12 +24,8 @@ import { syncReferences } from "../references.ts"
 import { CommandScope, emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
+import { type DocState, DocsReads, DocsStore } from "./ports.ts"
 import { snapshotDoc } from "./versions.ts"
-
-export interface DocState {
-  readonly ydoc: Uint8Array | null
-  readonly content: Record<string, unknown> | null
-}
 
 export interface ExportedDoc {
   readonly filename: string
@@ -48,16 +41,8 @@ const AUDIT_CHARS = 1000
 /** Loads the doc's Yjs state and JSON content. */
 export const loadDocState = (docId: DocId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ ydoc: docs.ydoc, content: docs.content })
-      .from(docs)
-      .where(eq(docs.id, docId))
-      .pipe(Effect.orDie)
-    return {
-      ydoc: row?.ydoc ?? null,
-      content: row?.content ?? null,
-    } satisfies DocState
+    const reads = yield* DocsReads
+    return yield* reads.findDocState(docId)
   })
 
 const SaveDocContentInput = Schema.Struct({
@@ -76,20 +61,8 @@ const auditChars = (meta: unknown): number => {
 /** The last `doc.edited` entry by this user on this doc, or null when there is none. */
 const lastAudit = (docId: DocId, userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [last] = yield* db
-      .select({ at: trailEvents.at, meta: trailEvents.meta })
-      .from(trailEvents)
-      .where(
-        and(
-          eq(trailEvents.action, "doc.edited"),
-          eq(trailEvents.entityId, docId),
-          eq(trailEvents.actorId, userId),
-        ),
-      )
-      .orderBy(desc(trailEvents.at))
-      .limit(1)
-      .pipe(Effect.orDie)
+    const store = yield* DocsStore
+    const last = yield* store.findLastEditAudit(docId, userId)
     if (last === undefined) return null
     return { at: last.at, chars: auditChars(last.meta) }
   })
@@ -111,7 +84,7 @@ export const saveDocContent = Command.make("doc.content.save", {
     Effect.gen(function* () {
       const docId = input.docId as DocId
       const userId = yield* currentUser("doc.content.save")
-      const db = yield* Db
+      const store = yield* DocsStore
       const doc = yield* loadDoc(docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       const raw = stateToJson(input.ydocState)
@@ -121,22 +94,14 @@ export const saveDocContent = Command.make("doc.content.save", {
       const repaired = droppedContent(raw, json)
       const text = jsonToText(json)
       const now = new Date()
-      yield* db
-        .update(docs)
-        .set({
-          ydoc: repaired ? jsonToState(json) : input.ydocState,
-          content: json as Record<string, unknown>,
-          contentText: text,
-          lastEditedBy: userId,
-          lastEditedAt: now,
-        })
-        .where(eq(docs.id, docId))
-        .pipe(Effect.orDie)
-      yield* db
-        .update(entities)
-        .set({ searchText: text, updatedAt: now })
-        .where(eq(entities.id, docId))
-        .pipe(Effect.orDie)
+      yield* store.updateDoc(docId, {
+        ydoc: repaired ? jsonToState(json) : input.ydocState,
+        content: json as Record<string, unknown>,
+        contentText: text,
+        lastEditedBy: userId,
+        lastEditedAt: now,
+      })
+      yield* store.updateSearchText(docId, text, now)
       yield* syncReferences(
         docId,
         "mention",
@@ -183,24 +148,14 @@ export const saveDocContent = Command.make("doc.content.save", {
  */
 export const restoreVersion = (versionId: DocVersionId, restoredBy: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        docId: docVersions.docId,
-        version: docVersions.version,
-        snapshot: docVersions.snapshot,
-        content: docVersions.content,
-      })
-      .from(docVersions)
-      .where(eq(docVersions.id, versionId))
-      .pipe(Effect.orDie)
+    const store = yield* DocsStore
+    const row = yield* store.findVersionSnapshot(versionId)
     if (row === undefined) return yield* new NotFound({ entity: "doc_version", id: versionId })
-    yield* replaceDocState(
-      row.docId as DocId,
-      { ydoc: row.snapshot, content: row.content },
-      restoredBy,
-      { action: "doc.version_restored", details: { version: row.version }, versionKind: "restore" },
-    )
+    yield* replaceDocState(row.docId, { ydoc: row.snapshot, content: row.content }, restoredBy, {
+      action: "doc.version_restored",
+      details: { version: row.version },
+      versionKind: "restore",
+    })
   })
 
 /**
@@ -210,7 +165,7 @@ export const restoreVersion = (versionId: DocVersionId, restoredBy: UserId) =>
  */
 export const replaceDocState = (
   docId: DocId,
-  state: Pick<typeof docs.$inferInsert, "ydoc" | "content">,
+  state: DocState,
   editedBy: UserId,
   change: {
     readonly action: string
@@ -219,23 +174,19 @@ export const replaceDocState = (
   },
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* DocsStore
     const doc = yield* loadDoc(docId)
     const json = isJsonNode(state.content)
       ? yield* cleanRichDoc(state.content, "content", "doc")
       : EMPTY_DOC
     const text = jsonToText(json)
-    yield* db
-      .update(docs)
-      .set({
-        ydoc: droppedContent(state.content, json) ? jsonToState(json) : state.ydoc,
-        content: json as Record<string, unknown>,
-        contentText: text,
-        lastEditedBy: editedBy,
-        lastEditedAt: new Date(),
-      })
-      .where(eq(docs.id, docId))
-      .pipe(Effect.orDie)
+    yield* store.updateDoc(docId, {
+      ydoc: droppedContent(state.content, json) ? jsonToState(json) : state.ydoc,
+      content: json as Record<string, unknown>,
+      contentText: text,
+      lastEditedBy: editedBy,
+      lastEditedAt: new Date(),
+    })
     const version = yield* touchEntity(docId, { searchText: text })
     yield* snapshotDoc(docId, change.versionKind, null, editedBy)
     yield* record({
@@ -267,13 +218,8 @@ const slugOf = (title: string) => {
 /** Renders the doc as Markdown or HTML. */
 export const exportDoc = (docId: DocId, format: ExportFormat) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ title: entities.title, content: docs.content })
-      .from(docs)
-      .innerJoin(entities, eq(entities.id, docs.id))
-      .where(eq(docs.id, docId))
-      .pipe(Effect.orDie)
+    const reads = yield* DocsReads
+    const row = yield* reads.findDocContent(docId)
     if (row === undefined) return yield* new NotFound({ entity: "doc", id: docId })
     const json: JsonNode = isJsonNode(row.content) ? row.content : EMPTY_DOC
     const slug = slugOf(row.title)
@@ -296,12 +242,8 @@ export const exportDoc = (docId: DocId, format: ExportFormat) =>
 /** Where a doc created under `parentId` lives: its project (null in the space) and parent doc. */
 const placementUnder = (parentId: EntityId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [parent] = yield* db
-      .select({ type: entities.type, projectId: entities.projectId })
-      .from(entities)
-      .where(eq(entities.id, parentId))
-      .pipe(Effect.orDie)
+    const store = yield* DocsStore
+    const parent = yield* store.findEntity(parentId)
     if (parent?.type === "project") {
       return { projectId: parentId as ProjectId, parentDocId: null }
     }
@@ -309,13 +251,13 @@ const placementUnder = (parentId: EntityId) =>
       const parentDoc = yield* loadDoc(parentId as DocId)
       return { projectId: parentDoc.projectId, parentDocId: parentDoc.id as DocId }
     }
-    return { projectId: (parent?.projectId ?? null) as ProjectId | null, parentDocId: null }
+    return { projectId: parent?.projectId ?? null, parentDocId: null }
   })
 
 /** Creates a doc under `parentId` from Markdown. Returns the new doc id. */
 export const importMarkdown = (input: ImportMarkdownInput, createdBy: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* DocsStore
     const json = yield* cleanRichDoc(markdownToJson(input.markdown), "markdown", "doc")
     const firstHeading = json.content?.find((node) => node.type === "heading")
     const headingText = jsonToText({ type: "doc", content: firstHeading ? [firstHeading] : [] })
@@ -329,19 +271,16 @@ export const importMarkdown = (input: ImportMarkdownInput, createdBy: UserId) =>
       parentId: input.parentId as EntityId,
       projectId: placement.projectId,
     })
-    yield* db
-      .insert(docs)
-      .values({
-        id,
-        parentDocId: placement.parentDocId,
-        projectId: placement.projectId,
-        position: yield* positionAmong(input.parentId as EntityId, undefined),
-        ydoc: jsonToState(json),
-        content: json as Record<string, unknown>,
-        contentText: text,
-        lastEditedBy: createdBy,
-        lastEditedAt: new Date(),
-      })
-      .pipe(Effect.orDie)
+    yield* store.insertDoc({
+      id,
+      parentDocId: placement.parentDocId,
+      projectId: placement.projectId,
+      position: yield* positionAmong(input.parentId as EntityId, undefined),
+      ydoc: jsonToState(json),
+      content: json as Record<string, unknown>,
+      contentText: text,
+      lastEditedBy: createdBy,
+      lastEditedAt: new Date(),
+    })
     return id
   })

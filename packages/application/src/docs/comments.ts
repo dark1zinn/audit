@@ -2,12 +2,9 @@
  * Anchored comment threads on a doc. Comments reuse the `comments` table with the doc as target.
  * Each comment is an entity so it gets versions, trail and soft delete like everything else.
  */
-import { comments, entities } from "@audit/db/schema"
 import { CreateDocCommentInput, DocComment, UpdateDocCommentInput } from "@audit/domain/docs/schema"
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
-import { CommentId, DocId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
-import { and, asc, eq, isNull } from "drizzle-orm"
+import { CommentId, DocId } from "@audit/domain/ids"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { Authz } from "../authz.ts"
@@ -23,74 +20,35 @@ import { plainText } from "../notifications/notify.ts"
 import { emit, record } from "../trail.ts"
 import { boundAnchor, cleanRichDoc } from "../rich-text.ts"
 import { assertWritable } from "../projects/read.ts"
+import { DocsReads, DocsStore } from "./ports.ts"
 import { loadDoc } from "./read.ts"
 
 /** Live comments on a doc, oldest first. */
 export const listDocComments = (docId: DocId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const reads = yield* DocsReads
     const authz = yield* Authz
     yield* authz.requireOn("doc.read", docId)
-    const rows = yield* db
-      .select({ id: comments.id })
-      .from(comments)
-      .innerJoin(entities, eq(entities.id, comments.id))
-      .where(and(eq(comments.targetId, docId), isNull(entities.deletedAt)))
-      .orderBy(asc(entities.createdAt))
-      .pipe(Effect.orDie)
-    return yield* Effect.forEach(rows, (row) => loadDocComment(row.id as CommentId))
+    const ids = yield* reads.listCommentIds(docId)
+    return yield* Effect.forEach(ids, (id) => loadDocComment(id))
   })
 
 /** One live comment with its entity version and timestamps. */
 const loadDocComment = (commentId: CommentId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        id: comments.id,
-        docId: comments.targetId,
-        authorId: comments.authorId,
-        anchor: comments.anchor,
-        body: comments.body,
-        bodyText: comments.bodyText,
-        parentCommentId: comments.parentCommentId,
-        resolvedAt: comments.resolvedAt,
-        editedAt: comments.editedAt,
-        createdAt: entities.createdAt,
-        version: entities.version,
-      })
-      .from(comments)
-      .innerJoin(entities, eq(entities.id, comments.id))
-      .where(and(eq(comments.id, commentId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
-    if (row === undefined) return yield* new NotFound({ entity: "comment", id: commentId })
-    return {
-      id: row.id as CommentId,
-      docId: row.docId as DocId,
-      authorId: row.authorId as UserId,
-      body: row.body,
-      bodyText: row.bodyText,
-      anchor: row.anchor,
-      parentCommentId: row.parentCommentId as CommentId | null,
-      resolvedAt: row.resolvedAt,
-      editedAt: row.editedAt,
-      createdAt: row.createdAt,
-      version: row.version,
-    } satisfies typeof DocComment.Type
+    const reads = yield* DocsReads
+    const comment = yield* reads.findComment(commentId)
+    if (comment === undefined) return yield* new NotFound({ entity: "comment", id: commentId })
+    return comment
   })
 
 /** The doc and author a comment belongs to, for authorization. */
 const commentTarget = (commentId: CommentId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ docId: comments.targetId, authorId: comments.authorId })
-      .from(comments)
-      .innerJoin(entities, eq(entities.id, comments.id))
-      .where(and(eq(comments.id, commentId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
-    if (row === undefined) return yield* new NotFound({ entity: "comment", id: commentId })
-    return { docId: row.docId as DocId, authorId: row.authorId as UserId }
+    const reads = yield* DocsReads
+    const target = yield* reads.findCommentTarget(commentId)
+    if (target === undefined) return yield* new NotFound({ entity: "comment", id: commentId })
+    return target
   })
 
 export const createDocComment = Command.make("doc.comment.create", {
@@ -103,16 +61,12 @@ export const createDocComment = Command.make("doc.comment.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* DocsStore
       const userId = yield* currentUser("doc.comment.create")
       const doc = yield* loadDoc(input.docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       if (input.parentCommentId !== undefined && input.parentCommentId !== null) {
-        const [parent] = yield* db
-          .select({ id: comments.id })
-          .from(comments)
-          .where(and(eq(comments.id, input.parentCommentId), eq(comments.targetId, input.docId)))
-          .pipe(Effect.orDie)
+        const parent = yield* store.findCommentOnDoc(input.docId, input.parentCommentId)
         if (parent === undefined) {
           return yield* new ValidationError({
             message: "Parent comment must be on this doc",
@@ -128,18 +82,15 @@ export const createDocComment = Command.make("doc.comment.create", {
         parentId: input.docId,
         projectId: doc.projectId,
       })) as CommentId
-      yield* db
-        .insert(comments)
-        .values({
-          id,
-          targetId: input.docId,
-          authorId: userId,
-          anchor: input.anchor ? yield* boundAnchor(input.anchor, "anchor") : null,
-          body,
-          bodyText: plainText(body),
-          parentCommentId: input.parentCommentId ?? null,
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertComment({
+        id,
+        docId: input.docId,
+        authorId: userId,
+        anchor: input.anchor ? yield* boundAnchor(input.anchor, "anchor") : null,
+        body,
+        bodyText: plainText(body),
+        parentCommentId: input.parentCommentId ?? null,
+      })
       yield* record({
         action: "doc.comment.create",
         entityId: id,
@@ -177,7 +128,7 @@ export const updateDocComment = Command.make("doc.comment.update", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* DocsStore
       const userId = yield* currentUser("doc.comment.update")
       const target = yield* commentTarget(input.commentId)
       const doc = yield* loadDoc(target.docId)
@@ -187,18 +138,16 @@ export const updateDocComment = Command.make("doc.comment.update", {
         input.body === undefined ? undefined : yield* cleanRichDoc(input.body, "body", "message")
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       if (body !== undefined) {
-        yield* db
-          .update(comments)
-          .set({ body, bodyText: plainText(body), editedAt: new Date() })
-          .where(eq(comments.id, input.commentId))
-          .pipe(Effect.orDie)
+        yield* store.updateComment(input.commentId, {
+          body,
+          bodyText: plainText(body),
+          editedAt: new Date(),
+        })
       }
       if (input.resolved !== undefined) {
-        yield* db
-          .update(comments)
-          .set({ resolvedAt: input.resolved ? new Date() : null })
-          .where(eq(comments.id, input.commentId))
-          .pipe(Effect.orDie)
+        yield* store.updateComment(input.commentId, {
+          resolvedAt: input.resolved ? new Date() : null,
+        })
       }
       const version = yield* touchEntity(
         input.commentId,

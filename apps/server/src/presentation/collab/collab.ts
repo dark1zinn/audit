@@ -10,13 +10,12 @@ import type { PersistencePorts } from "@audit/application/services"
 import { Authz } from "@audit/application/authz"
 import { EventBus } from "@audit/application/shared/event-bus"
 import { loadDocState, saveDocContent } from "@audit/application/docs/content"
+import { DocsReads } from "@audit/application/docs/ports"
 import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@audit/domain/actor"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
 import { DocChanged } from "@audit/domain/events"
 import type { DocId, UserId } from "@audit/domain/ids"
-import { docs, projects } from "@audit/db/schema"
-import { Secrets } from "@audit/application/shared/secrets"
-import { Db } from "@audit/infrastructure/database"
+import type { Db } from "@audit/infrastructure/database"
 import {
   Hocuspocus,
   type onAuthenticatePayload,
@@ -25,9 +24,7 @@ import {
   type WebSocketLike,
 } from "@hocuspocus/server"
 import type { ServerWebSocket } from "bun"
-import { eq } from "drizzle-orm"
 import { Cause, Effect, Exit, Fiber, type ManagedRuntime, Schema, Stream } from "effect"
-import type { SqlClient } from "effect/sql"
 import * as Y from "yjs"
 import { Sessions } from "@audit/application/identity/sessions"
 import { type SocketTracker, recheckSession, resolveSession } from "../realtime/socket-tracker.ts"
@@ -55,14 +52,8 @@ export interface CollabSocketData {
   closed?: boolean
 }
 
-export type CollabServices =
-  | Authz
-  | Db
-  | EventBus
-  | Secrets
-  | Sessions
-  | SqlClient.SqlClient
-  | PersistencePorts
+/** `Db` remains while `saveDocContent` reaches projects' `assertWritable`, not yet behind a port. */
+export type CollabServices = Authz | Db | EventBus | Sessions | PersistencePorts
 
 export interface CollabOptions {
   readonly runtime: ManagedRuntime.ManagedRuntime<CollabServices, unknown>
@@ -136,14 +127,8 @@ const docAccess = (userId: UserId, docId: DocId) =>
     const authz = yield* Authz
     const role = yield* authz.roleOn(userId, docId)
     if (role === null) return null
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ status: projects.status })
-      .from(docs)
-      .leftJoin(projects, eq(projects.id, docs.projectId))
-      .where(eq(docs.id, docId))
-      .limit(1)
-    const archived = row?.status === "archived"
+    const reads = yield* DocsReads
+    const archived = (yield* reads.findDocProjectStatus(docId)) === "archived"
     return { readOnly: archived || !(role === "editor" || role === "manager") }
   })
 

@@ -3,6 +3,7 @@
  */
 import { Layer } from "effect"
 import { AuthzLive } from "./authz.ts"
+import { DocsReadsLive, DocsStoreLive } from "./docs.ts"
 import { EntityStoreLive } from "./entities.ts"
 import { FileReadsLive, FileStoreLive } from "./files.ts"
 import { IdempotencyStoreLive } from "./idempotency.ts"
@@ -28,4 +29,6 @@ export const PersistenceLive = Layer.mergeAll(
   PeopleReadsLive,
   ProjectReadsLive,
   ProjectStoreLive,
+  DocsStoreLive,
+  DocsReadsLive,
 )

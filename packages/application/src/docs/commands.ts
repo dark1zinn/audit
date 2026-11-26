@@ -2,7 +2,6 @@
  * Doc writes: tree, settings, access grants, versions and import. Every write runs through
  * `Command.make`. Reads live in `docs/queries.ts`; doc comments in `docs/comments.ts`.
  */
-import { accessEntries, docs, docVersions, entities } from "@audit/db/schema"
 import {
   CreateDocInput,
   CreateVersionInput,
@@ -22,8 +21,6 @@ import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import { DocId, DocVersionId, EntityId, ProjectId } from "@audit/domain/ids"
 import type { ResourceAction } from "@audit/domain/permissions"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, inArray, isNull } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { Authz } from "../authz.ts"
@@ -36,18 +33,15 @@ import {
   touchEntity,
 } from "../entities.ts"
 import type { EntityChanges } from "../entities.ts"
-import {
-  resolvePrincipal,
-  type ResolvedPrincipal,
-  type ResolvedRole,
-} from "../projects/commands.ts"
+import { resolvePrincipal } from "../projects/commands.ts"
 import { assertWritable } from "../projects/read.ts"
 import { emit, record } from "../trail.ts"
 import { importMarkdown, replaceDocState, restoreVersion } from "./content.ts"
 import { markdownToJson } from "@audit/editor/markdown"
 import { jsonToState } from "@audit/editor/ydoc"
-import { loadDoc, positionAmong, subtreeIds, toNode } from "./read.ts"
-import { selectVersions, snapshotDoc, toVersion } from "./versions.ts"
+import { loadDoc, positionAmong, toNode } from "./read.ts"
+import { type DocPatch, DocsReads, DocsStore } from "./ports.ts"
+import { snapshotDoc, toVersion } from "./versions.ts"
 import type { DocChanged } from "@audit/domain/events"
 import { newId } from "../shared/ids.ts"
 
@@ -62,12 +56,9 @@ interface Scope {
 /** Resolves a doc's parent and checks the new placement is writable. */
 const scopeUnder = (parentId: EntityId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [parent] = yield* db
-      .select({ type: entities.type })
-      .from(entities)
-      .where(and(eq(entities.id, parentId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
+    const store = yield* DocsStore
+    const entity = yield* store.findEntity(parentId)
+    const parent = entity?.deletedAt === null ? entity : undefined
     if (parent?.type === "space") return { projectId: null, parentDocId: null } satisfies Scope
     if (parent?.type === "project") {
       const projectId = parentId as ProjectId
@@ -95,14 +86,10 @@ const onDoc = (action: ResourceAction) => (input: { readonly docId: DocId }) =>
 /** The creator may delete their own doc as an editor (`doc.delete_own`); others need manager. */
 const requireDocDelete = (input: { readonly docId: DocId }) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* DocsStore
     const authz = yield* Authz
     const userId = actorUserId(yield* CurrentActor)
-    const [row] = yield* db
-      .select({ createdBy: entities.createdBy })
-      .from(entities)
-      .where(eq(entities.id, input.docId))
-      .pipe(Effect.orDie)
+    const row = yield* store.findEntity(input.docId)
     if (
       userId !== null &&
       row?.createdBy === userId &&
@@ -120,10 +107,10 @@ const changeDoc = (args: {
   readonly action: string
   readonly kind: DocChangeKind
   readonly entity?: EntityChanges
-  readonly patch?: Partial<typeof docs.$inferInsert>
+  readonly patch?: DocPatch
 }) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* DocsStore
     const userId = yield* currentUser(args.action)
     const lock = yield* lockEntity(args.docId, "doc")
     yield* checkVersion(lock, args.version, { doc: args.docId })
@@ -131,7 +118,7 @@ const changeDoc = (args: {
     if (before.projectId !== null) yield* assertWritable(before.projectId)
     const version = yield* touchEntity(args.docId, args.entity ?? {})
     if (args.patch !== undefined && Object.keys(args.patch).length > 0) {
-      yield* db.update(docs).set(args.patch).where(eq(docs.id, args.docId)).pipe(Effect.orDie)
+      yield* store.updateDoc(args.docId, args.patch)
     }
     yield* record({
       action: args.action,
@@ -161,7 +148,7 @@ export const createDoc = Command.make("doc.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* DocsStore
       const userId = yield* currentUser("doc.create")
       const scope = yield* scopeUnder(input.parentId)
       const position = yield* positionAmong(input.parentId, input.afterId)
@@ -173,17 +160,14 @@ export const createDoc = Command.make("doc.create", {
         parentId: input.parentId,
         projectId: scope.projectId,
       })
-      yield* db
-        .insert(docs)
-        .values({
-          id,
-          parentDocId: scope.parentDocId,
-          projectId: scope.projectId,
-          position,
-          icon: input.icon ?? null,
-          ownerUserId: userId,
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertDoc({
+        id,
+        parentDocId: scope.parentDocId,
+        projectId: scope.projectId,
+        position,
+        icon: input.icon ?? null,
+        ownerUserId: userId,
+      })
       const doc = yield* loadDoc(id)
       yield* record({
         action: "doc.create",
@@ -276,13 +260,14 @@ export const moveDoc = Command.make("doc.move", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* DocsStore
       const userId = yield* currentUser("doc.move")
       const lock = yield* lockEntity(input.docId, "doc")
       yield* checkVersion(lock, input.version, { doc: input.docId })
       const before = yield* loadDoc(input.docId)
       if (before.projectId !== null) yield* assertWritable(before.projectId)
-      const below = yield* subtreeIds(input.docId)
+      const reads = yield* DocsReads
+      const below = yield* reads.listSubtreeIds(input.docId)
       if (below.some((id) => id === input.parentId)) {
         return yield* new ValidationError({
           message: "A doc cannot move into itself",
@@ -295,23 +280,14 @@ export const moveDoc = Command.make("doc.move", {
         parentId: input.parentId,
         projectId: scope.projectId,
       })
-      yield* db
-        .update(docs)
-        .set({ parentDocId: scope.parentDocId, projectId: scope.projectId, position })
-        .where(eq(docs.id, input.docId))
-        .pipe(Effect.orDie)
+      yield* store.updateDoc(input.docId, {
+        parentDocId: scope.parentDocId,
+        projectId: scope.projectId,
+        position,
+      })
       const descendants = below.filter((id) => id !== input.docId)
       if (descendants.length > 0) {
-        yield* db
-          .update(entities)
-          .set({ projectId: scope.projectId })
-          .where(inArray(entities.id, descendants))
-          .pipe(Effect.orDie)
-        yield* db
-          .update(docs)
-          .set({ projectId: scope.projectId })
-          .where(inArray(docs.id, descendants))
-          .pipe(Effect.orDie)
+        yield* store.updateProjectOf(descendants, scope.projectId)
       }
       yield* record({
         action: "doc.move",
@@ -343,7 +319,8 @@ export const deleteDoc = Command.make("doc.delete", {
       const lock = yield* lockEntity(input.docId, "doc")
       yield* checkVersion(lock, input.version, { doc: input.docId })
       const doc = yield* loadDoc(input.docId)
-      const ids = yield* subtreeIds(input.docId)
+      const reads = yield* DocsReads
+      const ids = yield* reads.listSubtreeIds(input.docId)
       yield* Effect.forEach(ids, (id) => softDeleteEntity(id), { discard: true })
       yield* record({
         action: "doc.delete",
@@ -420,44 +397,22 @@ export const verifyDoc = Command.make("doc.verify", {
     }),
 })
 
-/** Matches the access row for one principal on one doc. */
-const principalMatch = (docId: DocId, principal: ResolvedPrincipal | ResolvedRole) =>
-  principal.principalType === "role"
-    ? and(
-        eq(accessEntries.resourceId, docId),
-        eq(accessEntries.principalType, "role"),
-        eq(accessEntries.principalRole, principal.principalRole),
-      )
-    : and(
-        eq(accessEntries.resourceId, docId),
-        eq(accessEntries.principalType, principal.principalType),
-        eq(accessEntries.principalId, principal.principalId),
-      )
-
 export const grantDocAccess = Command.make("doc.access.grant", {
   input: Schema.Struct({ docId: DocId, ...DocAccessInput.fields }),
   output: DocNode,
   authorize: onDoc("doc.manage_access"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* DocsStore
       const userId = yield* currentUser("doc.access.grant")
       const principal = yield* resolvePrincipal(input)
-      yield* db
-        .delete(accessEntries)
-        .where(principalMatch(input.docId, principal))
-        .pipe(Effect.orDie)
-      yield* db
-        .insert(accessEntries)
-        .values({
-          resourceId: input.docId,
-          principalType: principal.principalType,
-          principalId: principal.principalId,
-          principalRole: principal.principalRole,
-          role: input.role,
-          grantedBy: userId,
-        })
-        .pipe(Effect.orDie)
+      yield* store.deleteAccess(input.docId, principal)
+      yield* store.insertAccess({
+        docId: input.docId,
+        principal,
+        role: input.role,
+        grantedBy: userId,
+      })
       const doc = yield* loadDoc(input.docId)
       yield* record({
         action: "doc.access.grant",
@@ -485,13 +440,10 @@ export const revokeDocAccess = Command.make("doc.access.revoke", {
   authorize: onDoc("doc.manage_access"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* DocsStore
       const userId = yield* currentUser("doc.access.revoke")
       const principal = yield* resolvePrincipal(input)
-      yield* db
-        .delete(accessEntries)
-        .where(principalMatch(input.docId, principal))
-        .pipe(Effect.orDie)
+      yield* store.deleteAccess(input.docId, principal)
       const doc = yield* loadDoc(input.docId)
       yield* record({
         action: "doc.access.revoke",
@@ -522,9 +474,8 @@ export const createDocVersion = Command.make("doc.version.create", {
       const userId = yield* currentUser("doc.version.create")
       const doc = yield* loadDoc(input.docId)
       const number = yield* snapshotDoc(input.docId, "named", input.label, userId)
-      const [row] = yield* selectVersions(
-        and(eq(docVersions.docId, input.docId), eq(docVersions.version, number)),
-      )
+      const reads = yield* DocsReads
+      const row = yield* reads.findVersionByNumber(input.docId, number)
       if (row === undefined) return yield* new NotFound({ entity: "doc_version", id: input.docId })
       yield* record({
         action: "doc.version.create",
@@ -555,9 +506,8 @@ export const restoreDocVersion = Command.make("doc.version.restore", {
       const userId = yield* currentUser("doc.version.restore")
       const doc = yield* loadDoc(input.docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
-      const [row] = yield* selectVersions(
-        and(eq(docVersions.id, input.versionId), eq(docVersions.docId, input.docId)),
-      )
+      const reads = yield* DocsReads
+      const row = yield* reads.findVersion(input.docId, input.versionId)
       if (row === undefined)
         return yield* new NotFound({ entity: "doc_version", id: input.versionId })
       yield* restoreVersion(input.versionId, userId)

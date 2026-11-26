@@ -1,4 +1,5 @@
 import type { IdempotencyStore } from "./command.ts"
+import type { DocsReads, DocsStore } from "./docs/ports.ts"
 import type { EntityStore } from "./entities.ts"
 import type { FileReads, FileStore } from "./files/ports.ts"
 import type { NotificationReads, NotificationStore } from "./notifications/ports.ts"
@@ -23,3 +24,5 @@ export type PersistencePorts =
   | PeopleReads
   | ProjectReads
   | ProjectStore
+  | DocsStore
+  | DocsReads
