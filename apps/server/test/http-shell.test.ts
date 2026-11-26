@@ -167,4 +167,10 @@ describe("HTTP shell", () => {
     })
     expect(response.status).toBe(413)
   })
+
+  test("a plain GET on the RPC endpoint is told to upgrade", async () => {
+    const response = await fetch(`${origin}/rpc`)
+    expect(response.status).toBe(426)
+    expect(response.headers.get("upgrade")).toBe("websocket")
+  })
 })

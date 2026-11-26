@@ -59,8 +59,8 @@ export const rpcLayer = RpcServer.layer(RealtimeRpcs.merge(AiRpcs)).pipe(
 )
 
 /**
- * `GET /rpc`: answers once the socket is upgraded (Bun ignores the response then), or 500 when the
- * upgrade effect ends first because the upgrade was refused.
+ * `GET /rpc`: answers once the socket is upgraded (Bun ignores the response then), or 426 when the
+ * upgrade effect ends first: the request was not a WebSocket handshake.
  */
 export const rpcRoute = <R>(
   app: Hono<AppEnv>,
@@ -83,6 +83,11 @@ export const rpcRoute = <R>(
       fiber.addObserver(() => resolve("ended"))
     })
     const outcome = await Promise.race([upgraded, ended])
-    return outcome === "upgraded" ? new Response(null) : new Response(null, { status: 500 })
+    return outcome === "upgraded"
+      ? new Response(null)
+      : new Response("Upgrade required", {
+          status: 426,
+          headers: { "content-type": "text/plain", upgrade: "websocket" },
+        })
   })
 }
