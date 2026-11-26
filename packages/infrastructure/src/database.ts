@@ -18,7 +18,7 @@ export type Database = PgDrizzle.EffectPgDatabase<typeof relations> & {
 }
 
 /** Drizzle over the same `PgClient` as `SqlClient`, so both share transactions. */
-export class Db extends Context.Service<Db, Database>()("@audit/platform/Db") {}
+export class Db extends Context.Service<Db, Database>()("@audit/infrastructure/Db") {}
 
 export const APP_ROLE = "audit_app"
 

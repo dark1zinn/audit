@@ -33,7 +33,7 @@ import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/er
 import { type EntityId, type UserId, UserId as UserIdSchema } from "@audit/domain/ids"
 import { PersonalExport, TransferOwnershipInput } from "@audit/domain/people/schema"
 import type { WorkspaceCapability } from "@audit/domain/permissions"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, inArray, notInArray, isNull } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"

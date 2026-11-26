@@ -27,7 +27,7 @@ import type {
 } from "@audit/domain/chat/schema"
 import { Forbidden, NotFound } from "@audit/domain/errors"
 import type { ChannelId, EntityId, MessageId, ProjectId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"

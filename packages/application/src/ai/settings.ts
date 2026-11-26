@@ -3,7 +3,7 @@ import { aiSettings } from "@audit/db/schema"
 import type { AiFeatureFlags, AiSettings, AiSettingsInput } from "@audit/domain/ai/schema"
 import type { AiProviderId } from "@audit/domain/ids"
 import type { WorkspaceRole } from "@audit/domain/roles"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { eq } from "drizzle-orm"
 import { Effect } from "effect"
 

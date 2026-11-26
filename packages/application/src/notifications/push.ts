@@ -10,7 +10,7 @@ import {
   isPublicAddress,
   normalizeHost,
   resolveHost,
-} from "@audit/platform/address"
+} from "@audit/infrastructure/address"
 
 export interface PushSubscription {
   readonly endpoint: string

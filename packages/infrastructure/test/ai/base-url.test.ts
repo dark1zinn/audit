@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { validateBaseUrl } from "@audit/ai/provider"
+import { validateBaseUrl } from "@audit/infrastructure/ai/provider"
 import { Effect, Exit } from "effect"
 
 const outcome = (raw: string, allowPrivate = false) =>

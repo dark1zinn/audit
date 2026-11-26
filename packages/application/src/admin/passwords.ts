@@ -5,7 +5,7 @@
 import { workspace } from "@audit/db/schema"
 import { ValidationError } from "@audit/domain/errors"
 import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/identity/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { createHash } from "node:crypto"
 import { Context, Data, Effect, Layer } from "effect"
 

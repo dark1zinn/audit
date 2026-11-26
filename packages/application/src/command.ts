@@ -5,7 +5,7 @@
 import { idempotencyKeys } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { ValidationError } from "@audit/domain/errors"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, gt } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import type { EffectDrizzleError, EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"

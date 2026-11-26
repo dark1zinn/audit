@@ -1,7 +1,7 @@
 /** Workspace AI administration reads: settings, provider accounts and token usage. */
 import { aiProviders } from "@audit/db/schema"
 import { ValidationError } from "@audit/domain/errors"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { asc } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"

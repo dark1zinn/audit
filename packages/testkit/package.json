@@ -11,7 +11,7 @@
     "@audit/application": "workspace:*",
     "@audit/db": "workspace:*",
     "@audit/domain": "workspace:*",
-    "@audit/platform": "workspace:*",
+    "@audit/infrastructure": "workspace:*",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.1.4"
   }

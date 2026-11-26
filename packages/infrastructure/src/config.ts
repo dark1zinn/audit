@@ -105,7 +105,7 @@ export const readAppConfig = Effect.gen(function* () {
 })
 
 export class AppConfig extends Context.Service<AppConfig, AppConfigShape>()(
-  "@audit/platform/AppConfig",
+  "@audit/infrastructure/AppConfig",
 ) {
   static readonly layer = Layer.effect(AppConfig, readAppConfig)
 }

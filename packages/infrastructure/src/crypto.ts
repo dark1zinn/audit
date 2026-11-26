@@ -81,7 +81,9 @@ export const makeSecrets = (secret: Redacted.Redacted<string>): SecretsShape => 
   }
 }
 
-export class Secrets extends Context.Service<Secrets, SecretsShape>()("@audit/platform/Secrets") {
+export class Secrets extends Context.Service<Secrets, SecretsShape>()(
+  "@audit/infrastructure/Secrets",
+) {
   static readonly layer = Layer.effect(
     Secrets,
     Effect.gen(function* () {

@@ -13,7 +13,7 @@ import {
   type WorkspaceCapability,
 } from "@audit/domain/permissions"
 import { type ResourceRole, roleAtLeast, type WorkspaceRole } from "@audit/domain/roles"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm"
 import { Context, Effect, Layer } from "effect"
 import { type RebuildScope, rebuildContainerAccess, roleOnEntity, visibleTo } from "./access.ts"

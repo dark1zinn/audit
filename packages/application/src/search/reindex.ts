@@ -10,8 +10,8 @@ import {
   trailEvents,
 } from "@audit/db/schema"
 import { ReindexResult, ReindexStatus } from "@audit/domain/search/schema"
-import { defineJob, Jobs } from "@audit/platform/jobs"
-import { Db } from "@audit/platform/database"
+import { defineJob, Jobs } from "@audit/infrastructure/jobs"
+import { Db } from "@audit/infrastructure/database"
 import { desc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"

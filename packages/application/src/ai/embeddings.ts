@@ -4,8 +4,8 @@
  */
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import type { AiProviderId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
-import type { Secrets } from "@audit/platform/crypto"
+import { Db } from "@audit/infrastructure/database"
+import type { Secrets } from "@audit/infrastructure/crypto"
 import { Effect } from "effect"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import { AiModels } from "./models.ts"

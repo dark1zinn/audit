@@ -14,7 +14,7 @@ import {
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
 import * as S from "@audit/domain/calendar/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { createHash } from "node:crypto"
 import { Effect, Schema } from "effect"

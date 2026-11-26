@@ -5,8 +5,8 @@
  */
 import { entities, eventAttendees, eventReminders, events, notifications } from "@audit/db/schema"
 import type { EventId, ProjectId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
-import { defineJob, Jobs } from "@audit/platform/jobs"
+import { Db } from "@audit/infrastructure/database"
+import { defineJob, Jobs } from "@audit/infrastructure/jobs"
 import { and, eq, isNull } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

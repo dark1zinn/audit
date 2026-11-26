@@ -19,9 +19,9 @@ import {
   ValidationError,
 } from "@audit/domain/errors"
 import { EntityId, FileId } from "@audit/domain/ids"
-import { BlobStore } from "@audit/platform/blob-store"
-import type { AppConfig } from "@audit/platform/config"
-import type { Db } from "@audit/platform/database"
+import { BlobStore } from "@audit/infrastructure/blob-store"
+import type { AppConfig } from "@audit/infrastructure/config"
+import type { Db } from "@audit/infrastructure/database"
 import { Context, Effect, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import type { SqlClient } from "effect/sql"

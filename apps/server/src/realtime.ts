@@ -14,7 +14,7 @@ import {
   RealtimeRpcs,
   type SubscribeInput,
 } from "@audit/domain/events"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { inArray } from "drizzle-orm"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
 import { Presence } from "./presence.ts"

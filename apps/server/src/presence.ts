@@ -10,7 +10,7 @@ import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import { Unauthorized } from "@audit/domain/errors"
 import type { PresenceState } from "@audit/domain/events"
 import type { EntityId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { eq } from "drizzle-orm"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
 

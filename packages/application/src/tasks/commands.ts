@@ -46,7 +46,7 @@ import {
   UpdateCommentInput,
   UpdateTaskInput,
 } from "@audit/domain/tasks/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { Effect, Schema } from "effect"
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { Authz } from "../authz.ts"
@@ -66,7 +66,7 @@ import {
 import { syncReferences } from "../references.ts"
 import { taskSearchText } from "../search/text.ts"
 import { record, emit, diff } from "../trail.ts"
-import { Jobs } from "@audit/platform/jobs"
+import { Jobs } from "@audit/infrastructure/jobs"
 import { taskRows, toCards } from "./cards.ts"
 import { extractMentions } from "@audit/editor/mentions"
 import { notify, notifyWatchers, plainText, watch } from "../notifications/notify.ts"

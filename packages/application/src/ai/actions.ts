@@ -4,7 +4,7 @@
  * signed-in person. Editor, chat, calendar and column summaries are text only. Board triage and
  * task breakdown store their suggestions as pending proposals; nothing is applied without approval.
  */
-import type { ProviderConfig } from "@audit/ai/provider"
+import type { ProviderConfig } from "@audit/infrastructure/ai/provider"
 import type { Actor, AiActor } from "@audit/domain/actor"
 import { CurrentActor } from "@audit/domain/actor"
 import type { AiActionInput, AiActionResult } from "@audit/domain/ai/schema"

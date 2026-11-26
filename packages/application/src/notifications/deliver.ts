@@ -5,7 +5,7 @@
  */
 import { notifications, pushSubscriptions, user as userTable } from "@audit/db/schema"
 import type { EntityId, NotificationId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { translate } from "@audit/i18n/server"
 import { eq } from "drizzle-orm"
 import { Effect } from "effect"

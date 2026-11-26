@@ -3,7 +3,7 @@
  * after their transactions commit. `trail_chain()` takes its own advisory lock, so only one chainer
  * runs at a time and chain order is the order the chainer saw the commits.
  */
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { sql } from "drizzle-orm"
 import { Effect, Queue, Stream } from "effect"
 import { EventBus } from "./event-bus.ts"

@@ -29,7 +29,7 @@ import {
   isPublicAddress,
   normalizeHost,
   resolveHost,
-} from "@audit/platform/address"
+} from "../address.ts"
 
 /** What a provider layer needs; the decrypted key only lives here, never in the domain view. */
 export interface ProviderConfig {

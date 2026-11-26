@@ -6,9 +6,9 @@
  */
 import * as Command from "@audit/application/command"
 import { record } from "@audit/application/trail"
-import type { AppConfigShape } from "@audit/platform/config"
+import type { AppConfigShape } from "@audit/infrastructure/config"
 import type { TrailHead } from "@audit/domain/trail/schema"
-import { migrationsFolder } from "@audit/platform/database"
+import { migrationsFolder } from "@audit/infrastructure/database"
 import { readMigrationFiles } from "drizzle-orm/migrator"
 import { Decrypter, Encrypter } from "age-encryption"
 import { SQL } from "bun"

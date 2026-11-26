@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { guardedHttp } from "@audit/ai/provider"
-import { outboundHttp } from "@audit/platform/http"
+import { guardedHttp } from "@audit/infrastructure/ai/provider"
+import { outboundHttp } from "@audit/infrastructure/http"
 import { Effect, Exit } from "effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"

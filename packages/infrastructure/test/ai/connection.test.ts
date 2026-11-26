@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { testConnection } from "@audit/ai/connection"
+import { testConnection } from "@audit/infrastructure/ai/connection"
 import { Effect, Redacted } from "effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"

@@ -30,7 +30,7 @@ import type {
   TaskFilter,
 } from "@audit/domain/tasks/schema"
 import { ListTasksQuery } from "@audit/domain/tasks/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"

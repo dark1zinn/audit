@@ -3,8 +3,8 @@
  * their messages (the foreign key cascades). The purge runs as a nightly job and records a trail
  * entry with how many conversations it removed.
  */
-import { Db } from "@audit/platform/database"
-import { defineJob } from "@audit/platform/jobs"
+import { Db } from "@audit/infrastructure/database"
+import { defineJob } from "@audit/infrastructure/jobs"
 import { sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

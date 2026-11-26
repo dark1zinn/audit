@@ -1,7 +1,7 @@
 import { entities, recentItems } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { RecordRecentInput } from "@audit/domain/search/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"

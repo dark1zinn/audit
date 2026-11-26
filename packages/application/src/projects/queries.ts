@@ -9,7 +9,7 @@ import {
 } from "@audit/db/schema"
 import type { BoardId, EntityId, LabelId, ProjectId } from "@audit/domain/ids"
 import type { AccessEntry, Label } from "@audit/domain/projects/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"

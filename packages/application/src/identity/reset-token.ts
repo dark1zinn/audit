@@ -1,4 +1,4 @@
-import { sha256Hex } from "@audit/platform/crypto"
+import { sha256Hex } from "@audit/infrastructure/crypto"
 
 /** Prefix Better Auth gives every password-reset verification row. */
 export const RESET_IDENTIFIER_PREFIX = "reset-password:"

@@ -3,7 +3,7 @@ import { boardColumns, boards, entities, tasks } from "@audit/db/schema"
 import { NotFound } from "@audit/domain/errors"
 import type { BoardId, ColumnId, ProjectId } from "@audit/domain/ids"
 import type { Board, BoardColumn } from "@audit/domain/projects/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, asc, eq, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 

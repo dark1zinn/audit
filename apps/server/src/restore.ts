@@ -3,8 +3,8 @@
  * then loads it into the configured database and file store and migrates it forward to this build.
  * Nothing is changed until every check passes.
  */
-import { migrateDatabase } from "@audit/platform/database"
-import type { AppConfigShape } from "@audit/platform/config"
+import { migrateDatabase } from "@audit/infrastructure/database"
+import type { AppConfigShape } from "@audit/infrastructure/config"
 import { SQL } from "bun"
 import { Effect, Redacted, Schema } from "effect"
 import * as Command from "@audit/application/command"

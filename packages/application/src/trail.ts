@@ -7,7 +7,7 @@ import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
 import type { EntityId, ProjectId } from "@audit/domain/ids"
 import type { TrailDiff } from "@audit/domain/trail/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { Context, Effect } from "effect"
 import { RequestMeta } from "./request.ts"
 

@@ -40,7 +40,7 @@ import {
   UpdateProjectInput,
   ProjectVisibility,
 } from "@audit/domain/projects/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, asc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"

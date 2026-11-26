@@ -2,11 +2,11 @@
 import type { Authz } from "../authz.ts"
 import type { EventBus } from "../event-bus.ts"
 import type { CurrentActor } from "@audit/domain/actor"
-import type { Db } from "@audit/platform/database"
-import type { Jobs } from "@audit/platform/jobs"
+import type { Db } from "@audit/infrastructure/database"
+import type { Jobs } from "@audit/infrastructure/jobs"
 import type { SqlClient } from "effect/sql"
 import type { AiModels } from "./models.ts"
-import type { Secrets } from "@audit/platform/crypto"
+import type { Secrets } from "@audit/infrastructure/crypto"
 
 export type ToolRequirements =
   | AiModels

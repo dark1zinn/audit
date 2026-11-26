@@ -9,7 +9,7 @@ import type {
   TrailPage,
   TrailVerification,
 } from "@audit/domain/trail/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, desc, eq, gte, lt, lte, type SQL, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "./authz.ts"

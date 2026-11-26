@@ -4,8 +4,8 @@
  * window, so a burst of edits becomes one sync that reads the latest content when it runs.
  */
 import type { DomainEvent } from "@audit/domain/events"
-import { Db } from "@audit/platform/database"
-import { Jobs } from "@audit/platform/jobs"
+import { Db } from "@audit/infrastructure/database"
+import { Jobs } from "@audit/infrastructure/jobs"
 import { sql } from "drizzle-orm"
 import { Effect, Stream } from "effect"
 import { EventBus } from "../event-bus.ts"

@@ -10,7 +10,7 @@ import type { AiChatStreamMessage, AiSettings } from "@audit/domain/ai/schema"
 import { AiMessageId, AiProposalId } from "@audit/domain/ids"
 import { Forbidden, NotFound } from "@audit/domain/errors"
 import type { AiConversationId, AiProviderId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { eq } from "drizzle-orm"
 import { Effect, Schema, Stream } from "effect"
 import * as LanguageModel from "effect/ai/LanguageModel"
@@ -22,7 +22,7 @@ import { AiModels } from "./models.ts"
 import type { ToolRequirements } from "./requirements.ts"
 import { findTool, toolkit } from "./tools.ts"
 import { checkBudget, recordUsage } from "./usage.ts"
-import type { ProviderConfig } from "@audit/ai/provider"
+import type { ProviderConfig } from "@audit/infrastructure/ai/provider"
 
 const MAX_STEPS = 6
 

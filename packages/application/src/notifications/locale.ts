@@ -1,7 +1,7 @@
 import { userProfiles, workspace } from "@audit/db/schema"
 import { Locale } from "@audit/domain/identity/schema"
 import type { UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 

@@ -73,7 +73,7 @@ export const makeBlobStore = (config: StorageConfig): BlobStoreShape =>
   config.driver === "local" ? localStore(config.root) : s3Store(config)
 
 export class BlobStore extends Context.Service<BlobStore, BlobStoreShape>()(
-  "@audit/platform/BlobStore",
+  "@audit/infrastructure/BlobStore",
 ) {
   static readonly layer = Layer.effect(
     BlobStore,

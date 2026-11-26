@@ -10,7 +10,7 @@ import { defaultBoardId } from "@audit/application/projects/read"
 import { createTask } from "@audit/application/tasks/commands"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { BoardId, DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import {
   addPerson,

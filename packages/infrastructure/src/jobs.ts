@@ -48,7 +48,7 @@ export interface JobsShape {
   ) => Effect.Effect<void>
 }
 
-export class Jobs extends Context.Service<Jobs, JobsShape>()("@audit/platform/Jobs") {}
+export class Jobs extends Context.Service<Jobs, JobsShape>()("@audit/infrastructure/Jobs") {}
 
 const encode = <J extends JobDefinition>(job: J, data: JobData<J>): object =>
   Schema.encodeUnknownSync(job.schema as Schema.Codec<unknown, unknown>)(data) as object

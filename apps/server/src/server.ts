@@ -25,12 +25,17 @@ import type { UserId } from "@audit/domain/ids"
 import { RealtimeRpcs } from "@audit/domain/events"
 import { RpcAuthentication } from "@audit/domain/http"
 import { Unauthorized } from "@audit/domain/errors"
-import { type AppConfigShape, AppConfig } from "@audit/platform/config"
-import { BlobStore } from "@audit/platform/blob-store"
-import { Secrets } from "@audit/platform/crypto"
-import { APP_ROLE, databaseLayer, migrateDatabase, migrationStatus } from "@audit/platform/database"
-import { pgBossLayer } from "@audit/platform/jobs"
-import { outboundHttp } from "@audit/platform/http"
+import { type AppConfigShape, AppConfig } from "@audit/infrastructure/config"
+import { BlobStore } from "@audit/infrastructure/blob-store"
+import { Secrets } from "@audit/infrastructure/crypto"
+import {
+  APP_ROLE,
+  databaseLayer,
+  migrateDatabase,
+  migrationStatus,
+} from "@audit/infrastructure/database"
+import { pgBossLayer } from "@audit/infrastructure/jobs"
+import { outboundHttp } from "@audit/infrastructure/http"
 import { Context, Effect, Fiber, Layer, ManagedRuntime, Option, Redacted } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"

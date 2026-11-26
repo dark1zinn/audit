@@ -4,8 +4,8 @@
  */
 import { entities, projects, taskAssignees, tasks } from "@audit/db/schema"
 import type { ProjectId, TaskId, UserId } from "@audit/domain/ids"
-import { defineJob } from "@audit/platform/jobs"
-import { Db } from "@audit/platform/database"
+import { defineJob } from "@audit/infrastructure/jobs"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, gt, isNull, lte } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

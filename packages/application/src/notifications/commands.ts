@@ -20,7 +20,7 @@ import {
   UpdateNotificationPrefInput,
   UpdateQuietHoursInput,
 } from "@audit/domain/notifications/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNull } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

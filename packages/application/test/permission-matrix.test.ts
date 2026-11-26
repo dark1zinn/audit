@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Authz } from "@audit/application/authz"
 import type { EntityId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { type ResourceAction, minimumRole } from "@audit/domain/permissions"
 import { type ResourceRole, maxRole, roleAtLeast } from "@audit/domain/roles"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"

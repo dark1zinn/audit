@@ -4,9 +4,9 @@
  */
 import { files } from "@audit/db/schema"
 import type { FileId } from "@audit/domain/ids"
-import { defineJob } from "@audit/platform/jobs"
-import { BlobStore } from "@audit/platform/blob-store"
-import { Db } from "@audit/platform/database"
+import { defineJob } from "@audit/infrastructure/jobs"
+import { BlobStore } from "@audit/infrastructure/blob-store"
+import { Db } from "@audit/infrastructure/database"
 import { and, isNotNull, lt } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { markOrphanedFiles, purgeFile } from "./commands.ts"

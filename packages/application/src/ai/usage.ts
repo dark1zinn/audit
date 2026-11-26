@@ -3,7 +3,7 @@ import { aiProviders, aiUsage, user } from "@audit/db/schema"
 import { Forbidden, RateLimited } from "@audit/domain/errors"
 import type { AiUsageReport, AiUsageRow, AiSettings } from "@audit/domain/ai/schema"
 import type { AiProviderId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, count, eq, gte, lt, sql } from "drizzle-orm"
 import { Effect } from "effect"
 

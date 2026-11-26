@@ -4,7 +4,7 @@
 import { docs, docVersions } from "@audit/db/schema"
 import type { DocVersion, DocVersionContent, VersionKind } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { type SQL, desc, eq, sql } from "drizzle-orm"
 import { Effect } from "effect"
 

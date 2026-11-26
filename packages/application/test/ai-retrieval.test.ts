@@ -22,8 +22,8 @@ import {
   references,
   trailEvents,
 } from "@audit/db/schema"
-import { Db } from "@audit/platform/database"
-import { type FakeReply, fakeLanguageModel, fakeVector } from "@audit/ai/fake"
+import { Db } from "@audit/infrastructure/database"
+import { type FakeReply, fakeLanguageModel, fakeVector } from "@audit/infrastructure/ai/fake"
 import { jsonToState } from "@audit/editor/ydoc"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"

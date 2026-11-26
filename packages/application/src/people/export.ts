@@ -19,7 +19,7 @@ import {
 import { NotFound } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
 import type { PersonalExport } from "@audit/domain/people/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"

@@ -1,4 +1,4 @@
-# @audit/platform
+# @audit/infrastructure
 
 ## 1.0.0
 

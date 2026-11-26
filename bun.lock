@@ -26,7 +26,7 @@
         "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
-        "@audit/platform": "workspace:*",
+        "@audit/infrastructure": "workspace:*",
         "@better-auth/passkey": "1.7.26",
         "@effect/platform-bun": "4.1.4",
         "@effect/sql-pg": "4.1.4",
@@ -105,29 +105,15 @@
         "workbox-precaching": "7.4.1",
       },
     },
-    "packages/ai": {
-      "name": "@audit/ai",
-      "version": "1.0.0",
-      "dependencies": {
-        "@audit/domain": "workspace:*",
-        "@audit/platform": "workspace:*",
-        "@effect/ai-anthropic": "4.1.4",
-        "@effect/ai-openai": "4.1.4",
-        "@effect/ai-openai-compat": "4.1.4",
-        "@effect/ai-openrouter": "4.1.4",
-        "effect": "4.1.4",
-      },
-    },
     "packages/application": {
       "name": "@audit/application",
       "version": "1.0.0",
       "dependencies": {
-        "@audit/ai": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
         "@audit/editor": "workspace:*",
         "@audit/i18n": "workspace:*",
-        "@audit/platform": "workspace:*",
+        "@audit/infrastructure": "workspace:*",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.4",
         "file-type": "22.3.0",
@@ -184,12 +170,16 @@
         "@lingui/format-po": "6.12.0",
       },
     },
-    "packages/platform": {
-      "name": "@audit/platform",
+    "packages/infrastructure": {
+      "name": "@audit/infrastructure",
       "version": "1.0.0",
       "dependencies": {
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
+        "@effect/ai-anthropic": "4.1.4",
+        "@effect/ai-openai": "4.1.4",
+        "@effect/ai-openai-compat": "4.1.4",
+        "@effect/ai-openrouter": "4.1.4",
         "@effect/sql-pg": "4.1.4",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.4",
@@ -203,7 +193,7 @@
         "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
-        "@audit/platform": "workspace:*",
+        "@audit/infrastructure": "workspace:*",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.4",
       },
@@ -240,8 +230,6 @@
   "packages": {
     "@apideck/better-ajv-errors": ["@apideck/better-ajv-errors@0.3.7", "", { "dependencies": { "jsonpointer": "^5.0.1", "leven": "^3.1.0" }, "peerDependencies": { "ajv": ">=8" } }, "sha512-TajUJwGWbDwkCx/CZi7tRE8PVB7simCvKJfHUsSdvps+aTM/PDPP4gkLmKnc+x3CE//y9i/nj74GqdL/hwk7Iw=="],
 
-    "@audit/ai": ["@audit/ai@workspace:packages/ai"],
-
     "@audit/application": ["@audit/application@workspace:packages/application"],
 
     "@audit/db": ["@audit/db@workspace:packages/db"],
@@ -252,7 +240,7 @@
 
     "@audit/i18n": ["@audit/i18n@workspace:packages/i18n"],
 
-    "@audit/platform": ["@audit/platform@workspace:packages/platform"],
+    "@audit/infrastructure": ["@audit/infrastructure@workspace:packages/infrastructure"],
 
     "@audit/server": ["@audit/server@workspace:apps/server"],
 

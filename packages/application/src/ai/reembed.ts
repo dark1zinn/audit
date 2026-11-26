@@ -3,8 +3,8 @@
  * column is retyped to the new dimension, and each indexable entity is re-synced. Chunk text is
  * rebuilt by the sync, so full-text retrieval keeps working while vectors are back-filled.
  */
-import { Db } from "@audit/platform/database"
-import { defineJob, Jobs } from "@audit/platform/jobs"
+import { Db } from "@audit/infrastructure/database"
+import { defineJob, Jobs } from "@audit/infrastructure/jobs"
 import { sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

@@ -3,8 +3,8 @@
  * command needs `ai.configure` (owners and admins). Trail details never carry a key, only whether
  * one is set.
  */
-import { testConnection } from "@audit/ai/connection"
-import { guardedHttp, supportsEmbeddings, validateBaseUrl } from "@audit/ai/provider"
+import { testConnection } from "@audit/infrastructure/ai/connection"
+import { guardedHttp, supportsEmbeddings, validateBaseUrl } from "@audit/infrastructure/ai/provider"
 import { aiProviders } from "@audit/db/schema"
 import { ValidationError, NotFound } from "@audit/domain/errors"
 import {
@@ -16,9 +16,9 @@ import {
 } from "@audit/domain/ai/schema"
 import type { AiProviderKind } from "@audit/domain/ai/schema"
 import { AiProviderId } from "@audit/domain/ids"
-import { AppConfig } from "@audit/platform/config"
-import { Db } from "@audit/platform/database"
-import { Jobs } from "@audit/platform/jobs"
+import { AppConfig } from "@audit/infrastructure/config"
+import { Db } from "@audit/infrastructure/database"
+import { Jobs } from "@audit/infrastructure/jobs"
 import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { HttpClient } from "effect/http/HttpClient"

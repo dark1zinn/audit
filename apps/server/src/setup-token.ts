@@ -3,8 +3,8 @@
  * SETUP_TOKEN from the environment or one generated and logged at start. It is destroyed after use.
  */
 import { setupStatus } from "@audit/application/identity/queries"
-import { AppConfig } from "@audit/platform/config"
-import { generateToken } from "@audit/platform/crypto"
+import { AppConfig } from "@audit/infrastructure/config"
+import { generateToken } from "@audit/infrastructure/crypto"
 import { Context, Effect, Layer, Option, Redacted } from "effect"
 import { timingSafeEqual } from "node:crypto"
 

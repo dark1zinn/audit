@@ -7,7 +7,7 @@
 import * as queries from "@audit/application/search/queries"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { UserId } from "@audit/domain/ids"
-import { readAppConfig } from "@audit/platform/config"
+import { readAppConfig } from "@audit/infrastructure/config"
 import { Data, Effect, Layer, ManagedRuntime } from "effect"
 import { SqlClient } from "effect/sql"
 import { makeRandom } from "./seed-demo.ts"

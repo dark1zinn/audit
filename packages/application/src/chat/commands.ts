@@ -44,7 +44,7 @@ import type {
 } from "@audit/domain/ids"
 import { ChannelId as ChannelIdSchema, MessageId as MessageIdSchema } from "@audit/domain/ids"
 import { extractMentions } from "@audit/editor/mentions"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"

@@ -22,8 +22,8 @@ import {
   tasks,
   trailEvents,
 } from "@audit/db/schema"
-import { Db } from "@audit/platform/database"
-import { fakeEmbeddingModel } from "@audit/ai/fake"
+import { Db } from "@audit/infrastructure/database"
+import { fakeEmbeddingModel } from "@audit/infrastructure/ai/fake"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { and, eq } from "drizzle-orm"

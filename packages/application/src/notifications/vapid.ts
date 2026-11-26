@@ -4,9 +4,9 @@
  * The store is conditional, so concurrent first uses converge on one key pair.
  */
 import { workspace } from "@audit/db/schema"
-import { AppConfig } from "@audit/platform/config"
-import { type Sealed, Secrets } from "@audit/platform/crypto"
-import { Db } from "@audit/platform/database"
+import { AppConfig } from "@audit/infrastructure/config"
+import { type Sealed, Secrets } from "@audit/infrastructure/crypto"
+import { Db } from "@audit/infrastructure/database"
 import { eq, sql } from "drizzle-orm"
 import { Effect, Option, Redacted } from "effect"
 import type { VapidConfig } from "./push.ts"

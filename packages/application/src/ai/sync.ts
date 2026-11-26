@@ -9,8 +9,8 @@
  *
  * Unchanged chunks keep their vector and are never sent to the model again.
  */
-import { Db } from "@audit/platform/database"
-import { defineJob } from "@audit/platform/jobs"
+import { Db } from "@audit/infrastructure/database"
+import { defineJob } from "@audit/infrastructure/jobs"
 import { sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

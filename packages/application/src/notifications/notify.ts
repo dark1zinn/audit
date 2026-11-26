@@ -12,8 +12,8 @@ import {
   watchers,
 } from "@audit/db/schema"
 import type { EntityId, NotificationId, ProjectId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
-import { defineJob, Jobs } from "@audit/platform/jobs"
+import { Db } from "@audit/infrastructure/database"
+import { defineJob, Jobs } from "@audit/infrastructure/jobs"
 import { and, desc, eq, gte, isNull } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"

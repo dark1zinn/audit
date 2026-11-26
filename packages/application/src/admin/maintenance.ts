@@ -8,8 +8,8 @@ import {
   MaintenanceQueued,
   type MaintenanceStatus,
 } from "@audit/domain/admin/schema"
-import { Db } from "@audit/platform/database"
-import { Jobs } from "@audit/platform/jobs"
+import { Db } from "@audit/infrastructure/database"
+import { Jobs } from "@audit/infrastructure/jobs"
 import { desc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { reembedJob } from "../ai/reembed.ts"

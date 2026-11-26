@@ -7,7 +7,7 @@ import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import type { EntityType } from "@audit/domain/entity"
 import { Conflict, NotFound } from "@audit/domain/errors"
 import type { EntityId, ProjectId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 

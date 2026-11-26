@@ -22,7 +22,7 @@ import {
   type WorkspaceSettings,
 } from "@audit/domain/identity/schema"
 import type { ResourceRole } from "@audit/domain/roles"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, count, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"

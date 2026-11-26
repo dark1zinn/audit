@@ -4,7 +4,7 @@
  */
 import { childrenOf, isJsonNode } from "@audit/editor/json"
 import { jsonToText } from "@audit/editor/text"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { sql } from "drizzle-orm"
 import { Effect } from "effect"
 import {

@@ -2,7 +2,7 @@
 import { notificationPrefs, notifications, pushSubscriptions, userProfiles } from "@audit/db/schema"
 import type { EntityId, NotificationId, UserId } from "@audit/domain/ids"
 import type { Notification, NotificationSettings } from "@audit/domain/notifications/schema"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { visibleTo } from "../access.ts"

@@ -7,7 +7,7 @@ import type { DocNode } from "@audit/domain/docs/schema"
 import { NotFound } from "@audit/domain/errors"
 import type { DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { keyBetween } from "@audit/domain/ordering"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { type SQL, and, asc, eq, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
 

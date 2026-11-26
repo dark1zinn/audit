@@ -17,7 +17,7 @@ import {
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { AiConversationId, type UserId } from "@audit/domain/ids"
-import { Db } from "@audit/platform/database"
+import { Db } from "@audit/infrastructure/database"
 import { and, desc, eq, gte, sql } from "drizzle-orm"
 import { Effect, Schema, Stream } from "effect"
 import { Authz } from "../authz.ts"
