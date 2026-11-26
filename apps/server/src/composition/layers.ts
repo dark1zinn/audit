@@ -1,7 +1,6 @@
 /**
  * Infrastructure layers shared by every entry point: the server, the CLI and the search benchmark.
  */
-import { PasswordBreaches } from "@audit/application/admin/passwords"
 import { aiProviderGatewayLayer } from "@audit/infrastructure/ai/gateway"
 import { liveAiModels } from "@audit/infrastructure/ai/models"
 import { Authz } from "@audit/application/authz"
@@ -12,6 +11,7 @@ import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
+import { hibpPasswordBreaches } from "@audit/infrastructure/passwords/hibp"
 import { vapidConfig } from "@audit/infrastructure/push/vapid"
 import { webPushTransport } from "@audit/infrastructure/push/web-push"
 import { disabledMailer } from "@audit/infrastructure/mail/disabled"
@@ -45,7 +45,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
     inProcessEventBusLayer,
     blobStoreLayer,
     mediaProcessorLayer,
-    PasswordBreaches.live,
+    hibpPasswordBreaches,
     outboundHttp,
     liveAiModels.pipe(Layer.provide(outboundHttp)),
     aiProviderGatewayLayer.pipe(Layer.provide(outboundHttp)),

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { assertNotBreached, PasswordBreaches } from "@audit/application/admin/passwords"
+import { assertNotBreached } from "@audit/application/admin/passwords"
+import { hibpPasswordBreaches } from "@audit/infrastructure/passwords/hibp"
 import { Effect } from "effect"
 
 /** SHA-1 of "password" is 5BAA61E4…; the range API is queried by the first five characters. */
@@ -27,7 +28,7 @@ const refusal = (password: string, enabled: boolean) =>
   assertNotBreached(password, enabled).pipe(
     Effect.as<string | null>(null),
     Effect.catch((error) => Effect.succeed(error.message)),
-    Effect.provide(PasswordBreaches.live),
+    Effect.provide(hibpPasswordBreaches),
     Effect.runPromise,
   )
 
