@@ -4,7 +4,7 @@
 import { mkdir, rm } from "node:fs/promises"
 import { dirname, join, normalize } from "node:path"
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
-import { AppConfig, type StorageConfig } from "./config.ts"
+import { AppConfig, type StorageConfig } from "@audit/application/shared/config"
 
 export class BlobStoreError extends Schema.TaggedError<BlobStoreError>()("BlobStoreError", {
   operation: Schema.String,

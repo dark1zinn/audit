@@ -16,7 +16,7 @@ import {
 } from "@audit/domain/ai/schema"
 import type { AiProviderKind } from "@audit/domain/ai/schema"
 import { AiProviderId } from "@audit/domain/ids"
-import { AppConfig } from "@audit/infrastructure/config"
+import { AppConfig } from "@audit/application/shared/config"
 import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "@audit/infrastructure/jobs"
 import { eq } from "drizzle-orm"

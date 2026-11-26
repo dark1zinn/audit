@@ -4,7 +4,7 @@
  * Nothing is changed until every check passes.
  */
 import { migrateDatabase } from "../database.ts"
-import type { AppConfigShape } from "../config.ts"
+import type { AppConfigShape } from "@audit/application/shared/config"
 import { SQL } from "bun"
 import { Effect, Redacted, Schema } from "effect"
 import * as Command from "@audit/application/command"

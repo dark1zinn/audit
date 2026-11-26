@@ -13,7 +13,7 @@ import {
   type WorkspaceSettings,
 } from "@audit/domain/identity/schema"
 import { Uuid } from "@audit/domain/ids"
-import { AppConfig } from "@audit/infrastructure/config"
+import { AppConfig } from "@audit/application/shared/config"
 import { generateToken, sha256Hex } from "../shared/tokens.ts"
 import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "@audit/infrastructure/jobs"

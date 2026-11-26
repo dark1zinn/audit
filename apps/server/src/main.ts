@@ -9,7 +9,7 @@ import { sendResetPasswordEmail } from "@audit/application/notifications/account
 import { trailChainer } from "@audit/application/trail-chain"
 import { loadTrailKey } from "@audit/application/trail-key"
 import type { UserId } from "@audit/domain/ids"
-import type { AppConfigShape } from "@audit/infrastructure/config"
+import type { AppConfigShape } from "@audit/application/shared/config"
 import { migrateDatabase, migrationStatus } from "@audit/infrastructure/database"
 import type { ServerWebSocket } from "bun"
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect"

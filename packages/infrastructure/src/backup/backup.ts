@@ -6,7 +6,7 @@
  */
 import * as Command from "@audit/application/command"
 import { record } from "@audit/application/trail"
-import type { AppConfigShape } from "../config.ts"
+import type { AppConfigShape } from "@audit/application/shared/config"
 import type { TrailHead } from "@audit/domain/trail/schema"
 import { migrationsFolder } from "../database.ts"
 import { readMigrationFiles } from "drizzle-orm/migrator"

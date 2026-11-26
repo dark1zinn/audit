@@ -3,7 +3,7 @@
  * encrypted at rest (AI provider keys).
  */
 import { Context, Effect, Layer, Redacted } from "effect"
-import { AppConfig } from "./config.ts"
+import { AppConfig } from "@audit/application/shared/config"
 
 export interface Sealed {
   readonly ciphertext: string
