@@ -30,6 +30,9 @@ const workspaceEvents: Partial<Record<DomainEvent["_tag"], true>> = {
   ProfileUpdated: true,
 }
 
+/** Event kinds announcing a soft deletion, after which `entity.read` fails for everyone. */
+const deletionKinds: Partial<Record<string, true>> = { deleted: true, comment_deleted: true }
+
 interface Subscription {
   readonly workspace: boolean
   /** The subscriber's user id, used for `inbox` routing. */
@@ -107,7 +110,10 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
           } satisfies Subscription
         })
 
-      /** Notifications are already restricted to their recipient by `inScope`. */
+      /**
+       * Notifications are already restricted to their recipient by `inScope`. A deletion goes to
+       * those who could read the entity before it was deleted.
+       */
       const visible = (event: DomainEvent) =>
         event._tag === "NotificationChanged" || event._tag === "ReadStateChanged"
           ? Effect.succeed(true)
@@ -115,7 +121,9 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
             ? authz.can("channel.read", event.channelId)
             : event.entityId === null
               ? Effect.succeed(true)
-              : authz.can("entity.read", event.entityId)
+              : "kind" in event && deletionKinds[event.kind] === true
+                ? authz.couldRead(event.entityId)
+                : authz.can("entity.read", event.entityId)
 
       const deliver = (subscription: Subscription) => (item: Sequenced) =>
         inScope(subscription, item.event)

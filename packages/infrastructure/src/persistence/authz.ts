@@ -47,11 +47,16 @@ export const AuthzLive = Layer.effect(
         Effect.orDie,
       )
 
-    const entityExists = (entityId: EntityId) =>
+    /** `includeDeleted`: soft-deleted entities count as existing. */
+    const entityExists = (entityId: EntityId, includeDeleted = false) =>
       db
         .select({ id: entities.id })
         .from(entities)
-        .where(and(eq(entities.id, entityId), isNull(entities.deletedAt)))
+        .where(
+          includeDeleted
+            ? eq(entities.id, entityId)
+            : and(eq(entities.id, entityId), isNull(entities.deletedAt)),
+        )
         .pipe(
           Effect.map((rows) => rows.length > 0),
           Effect.orDie,
@@ -116,6 +121,13 @@ export const AuthzLive = Layer.effect(
           Effect.as(true),
           Effect.orElseSucceed(() => false),
         ),
+      couldRead: (entityId) =>
+        Effect.gen(function* () {
+          // `roleOn` ignores `deletedAt`, so the grants that applied before deletion still count.
+          const userId = actorUserId(yield* CurrentActor)
+          if (userId !== null && (yield* roleOn(userId, entityId)) === null) return false
+          return yield* entityExists(entityId, true)
+        }),
       rebuild: (scope) =>
         Effect.forEach(rebuildContainerAccess(scope), (statement) => db.execute(statement), {
           discard: true,

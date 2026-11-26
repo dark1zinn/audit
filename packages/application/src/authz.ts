@@ -33,6 +33,11 @@ export interface AuthzShape {
     action: ResourceAction,
     entityId: EntityId,
   ) => Effect.Effect<boolean, never, CurrentActor>
+  /**
+   * Like `can("entity.read", …)`, but a soft-deleted entity counts: whether the actor could read
+   * it before it was deleted. Only for telling people about a deletion.
+   */
+  readonly couldRead: (entityId: EntityId) => Effect.Effect<boolean, never, CurrentActor>
   /** Rebuilds materialised container access; run in the transaction that changed grants. */
   readonly rebuild: (scope: RebuildScope) => Effect.Effect<void>
 }
