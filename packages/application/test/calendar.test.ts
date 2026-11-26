@@ -16,6 +16,7 @@ import type { CalendarId, EventId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { renderIcs, type IcsEvent } from "@audit/application/calendar/ics"
+import { Cause, Exit, Option } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -867,11 +868,11 @@ describe("calendar deletion", () => {
   })
 })
 
+const responses = (occ: { attendees: ReadonlyArray<{ principalId: string; response: string }> }) =>
+  Object.fromEntries(occ.attendees.map((a) => [a.principalId, a.response]))
+
 describe("RSVPs survive event edits", () => {
   const range = { from: "2027-05-01T00:00:00Z", to: "2027-06-01T00:00:00Z" }
-  const responses = (occ: {
-    attendees: ReadonlyArray<{ principalId: string; response: string }>
-  }) => Object.fromEntries(occ.attendees.map((a) => [a.principalId, a.response]))
 
   test("a title-only edit that resends the attendees keeps their responses", async () => {
     const cal = await newCalendar("RSVP keep")
@@ -958,5 +959,46 @@ describe("RSVPs survive event edits", () => {
     const later = (await listAs(owner, range)).find((o) => o.title === "Split RSVP later")!
     expect(later.eventId).not.toBe(third.eventId)
     expect(responses(later)).toEqual({ [carol.userId]: "tentative" })
+  })
+})
+
+describe("RSVP to a hidden event", () => {
+  test("answers the same NotFound as a missing event", async () => {
+    const hiddenCal = await runAs(
+      database,
+      carol.actor,
+    )(createCalendar.execute({ name: "Carol private", color: "#336699" }))
+    const hidden = await runAs(
+      database,
+      carol.actor,
+    )(
+      createEvent.execute(
+        seriesInput({
+          calendarId: hiddenCal.id,
+          title: "Carol only",
+          startsAt: new Date("2027-07-01T10:00:00Z"),
+          endsAt: new Date("2027-07-01T11:00:00Z"),
+          timezone: "UTC",
+          rrule: null,
+        }),
+      ),
+    )
+    const failure = async (eventId: string) => {
+      const exit = await exitAs(
+        database,
+        owner.actor,
+      )(rsvp.execute({ eventId: eventId as EventId, response: "accepted" }))
+      if (!Exit.isFailure(exit)) throw new Error("expected a failure")
+      const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause))
+      return { ...(error as object) }
+    }
+    const missingId = "0190a000-0000-7000-8000-000000000000"
+    const hiddenFailure = JSON.stringify(await failure(hidden.eventId)).replaceAll(
+      hidden.eventId,
+      "<id>",
+    )
+    const missingFailure = JSON.stringify(await failure(missingId)).replaceAll(missingId, "<id>")
+    expect(hiddenFailure).toContain("NotFound")
+    expect(hiddenFailure).toBe(missingFailure)
   })
 })

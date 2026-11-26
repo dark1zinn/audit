@@ -5,7 +5,15 @@
  * reminders belong to the series.
  */
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
-import type { CalendarId, EntityId, EventId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
+import {
+  type CalendarId,
+  type EntityId,
+  type EventId,
+  EventId as EventIdSchema,
+  type ProjectId,
+  type TeamId,
+  type UserId,
+} from "@audit/domain/ids"
 import type { ResourceAction } from "@audit/domain/permissions"
 import * as S from "@audit/domain/calendar/schema"
 import { createHash, randomBytes } from "node:crypto"
@@ -927,15 +935,16 @@ export const deleteEvent = Command.make("event.delete", {
 })
 
 export const rsvp = Command.make("event.rsvp", {
-  input: Schema.Struct({ eventId: Schema.String, response: S.RsvpInput.fields.response }),
+  input: Schema.Struct({ eventId: EventIdSchema, response: S.RsvpInput.fields.response }),
   output: Schema.Void,
-  // Invitees may respond without a calendar grant; `run` enforces that the caller is invited.
-  authorize: () => Effect.void,
-  run: ({ eventId: rawId, response }) =>
+  // Invitees can see the event through their attendee grant, so a hidden event answers NotFound
+  // like a missing one; `run` enforces that the caller is invited.
+  authorize: (input) => requireOn("event.read", input.eventId),
+  run: ({ eventId, response }) =>
     Effect.gen(function* () {
       const store = yield* CalendarStore
       const userId = yield* currentUser("event.rsvp")
-      const row = yield* loadEventRow(rawId as EventId)
+      const row = yield* loadEventRow(eventId)
       const seriesId = (row.recurrenceParentId ?? row.id) as EventId
       const attendee = yield* store.findUserAttendee(seriesId, userId)
       if (!attendee)
