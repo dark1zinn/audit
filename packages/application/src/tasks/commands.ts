@@ -205,7 +205,10 @@ const placeInColumn = (
     if (index < 0) {
       return yield* invalid("afterTaskId must be a live task in the target column", "afterTaskId")
     }
-    return keyBetween(siblings[index]!.position, siblings[index + 1]?.position ?? null)
+    // Siblings sharing the anchor's key (left by an older bug) cannot bound it: place after them.
+    const after = siblings[index]!.position
+    const next = siblings.slice(index + 1).find((s) => s.position !== after)
+    return keyBetween(after, next?.position ?? null)
   })
 
 /** Enqueues a board rebalance when a key grew too long. */

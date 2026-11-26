@@ -2,13 +2,15 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import {
   archiveProject,
   createProject,
+  deleteColumn,
   unarchiveProject,
 } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { loadBoard } from "@audit/application/projects/board-read"
 import { createTask, moveTask, updateTask } from "@audit/application/tasks/commands"
 import { backlinks } from "@audit/application/references"
-import type { EntityId, ProjectId, TaskId } from "@audit/domain/ids"
+import type { ColumnId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
+import { keysBetween } from "@audit/domain/ordering"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, exitAs, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Exit, Option } from "effect"
@@ -170,5 +172,78 @@ describe("task description mentions", () => {
       }),
     )
     expect(await runAs(database, owner.actor)(backlinks(target.id as EntityId))).toEqual([])
+  })
+})
+
+interface TaskPosition {
+  readonly id: string
+  readonly position: string
+}
+
+/** Positions of the column's tasks in byte order, as the board shows them. */
+const columnPositions = async (columnId: string): Promise<ReadonlyArray<TaskPosition>> => {
+  const rows = await database.superuser`
+    select id, position from tasks where column_id = ${columnId} order by position collate "C"`
+  return rows.map((row: TaskPosition) => ({ id: row.id, position: row.position }))
+}
+
+describe("task positions", () => {
+  test("deleting a column appends its tasks after the target's last task in byte order", async () => {
+    const { boardId } = await newProject("LPOS")
+    const board = await runAs(database, owner.actor)(loadBoard(boardId))
+    const [source, target] = board.columns
+    const create = (title: string, columnId: string) =>
+      runAs(
+        database,
+        owner.actor,
+      )(createTask.execute({ boardId, title, columnId: columnId as ColumnId }))
+    const upper = await create("Upper", target!.id)
+    const lower = await create("Lower", target!.id)
+    const moving = await create("Moving", source!.id)
+    // 'V' < 'l' in byte order, but a linguistic collation sorts 'l' first.
+    const after = keysBetween("V", null, 1)[0]!
+    await database.superuser`update tasks set position = 'V' where id = ${upper.id}`
+    await database.superuser`update tasks set position = ${after} where id = ${lower.id}`
+
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      deleteColumn.execute({
+        columnId: source!.id as ColumnId,
+        moveTasksTo: target!.id as ColumnId,
+      }),
+    )
+
+    const positions = await columnPositions(target!.id)
+    expect(positions.map((row) => row.id)).toEqual([upper.id, lower.id, moving.id])
+    expect(new Set(positions.map((row) => row.position)).size).toBe(3)
+  })
+
+  test("placing after a task that shares its key with a neighbour", async () => {
+    const { boardId } = await newProject("SPOS")
+    const create = (title: string) =>
+      runAs(database, owner.actor)(createTask.execute({ boardId, title }))
+    const first = await create("First")
+    const twin = await create("Twin")
+    const last = await create("Last")
+    const moving = await create("Moving")
+    await database.superuser`update tasks set position = (select position from tasks where id = ${first.id})
+      where id = ${twin.id}`
+
+    const moved = await exitAs(
+      database,
+      owner.actor,
+    )(
+      moveTask.execute({
+        taskId: moving.id as TaskId,
+        columnId: first.columnId as ColumnId,
+        afterTaskId: first.id as TaskId,
+      }),
+    )
+    expect(failureTag(moved)).toBe("success")
+    const ids = (await columnPositions(first.columnId)).map((row) => row.id)
+    expect(ids.indexOf(moving.id)).toBe(2)
+    expect(ids.at(-1)).toBe(last.id)
   })
 })

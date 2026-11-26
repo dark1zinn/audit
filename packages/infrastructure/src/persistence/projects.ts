@@ -544,7 +544,7 @@ export const ProjectStoreLive = Layer.effect(
           .select({ position: tasks.position })
           .from(tasks)
           .where(eq(tasks.columnId, columnId))
-          .orderBy(sql`${tasks.position} desc`)
+          .orderBy(sql`${tasks.position} collate "C" desc`)
           .limit(1)
           .pipe(
             Effect.map(([last]) => last?.position),
