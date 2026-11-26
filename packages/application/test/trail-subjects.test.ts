@@ -10,6 +10,16 @@ import {
   rsvp,
   updateEvent,
 } from "@audit/application/calendar/commands"
+import {
+  addReaction,
+  createChannel,
+  joinChannel,
+  leaveChannel,
+  postMessage,
+  removeReaction,
+} from "@audit/application/chat/commands"
+import { createDoc } from "@audit/application/docs/commands"
+import { createDocComment, updateDocComment } from "@audit/application/docs/comments"
 import { loadBoard } from "@audit/application/projects/board-read"
 import {
   createLabel,
@@ -32,8 +42,9 @@ import {
   updateComment,
 } from "@audit/application/tasks/commands"
 import type { EventInput } from "@audit/domain/calendar/schema"
-import type { BoardId, CalendarId, ProjectId } from "@audit/domain/ids"
-import type { CurrentActor } from "@audit/domain/actor"
+import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
+import type { BoardId, CalendarId, EntityId, ProjectId } from "@audit/domain/ids"
+import type { Actor, CurrentActor } from "@audit/domain/actor"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import type { Effect } from "effect"
@@ -53,12 +64,15 @@ let member: Person
 let projectId: ProjectId
 let boardId: BoardId
 
-/** Runs `effect` as the owner and returns the trail rows it wrote, oldest first. */
-const trailOf = async <A, E>(effect: Effect.Effect<A, E, TestServices | CurrentActor>) => {
+/** Runs `effect` (as the owner by default) and returns the trail rows it wrote, oldest first. */
+const trailOf = async <A, E>(
+  effect: Effect.Effect<A, E, TestServices | CurrentActor>,
+  actor: Actor = owner.actor,
+) => {
   const [{ seq }] = await database.superuser<
     [{ seq: number }]
   >`select coalesce(max(seq), 0)::int as seq from trail_events`
-  const result = await runAs(database, owner.actor)(effect)
+  const result = await runAs(database, actor)(effect)
   const rows = await database.superuser<Array<TrailRowView>>`
     select action, entity_id as "entityId", entity_type as "entityType",
       project_id as "projectId", diff, meta->'details' as details
@@ -438,6 +452,90 @@ describe("calendar changes name their subject", () => {
         projectId,
         diff: null,
         details: { imported: 1 },
+      },
+    ])
+  })
+})
+
+describe("chat changes name their subject", () => {
+  test("joining, reacting and leaving record the channel or the message", async () => {
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(createChannel.execute({ name: "trail-room", kind: "public" }))
+    const joined = await trailOf(joinChannel.execute({ channelId: channel.id }), member.actor)
+    expect(joined.rows).toEqual([
+      {
+        action: "channel.joined",
+        entityId: channel.id,
+        entityType: "channel",
+        projectId: null,
+        diff: null,
+        details: null,
+      },
+    ])
+    const message = await runAs(
+      database,
+      owner.actor,
+    )(postMessage.execute({ channelId: channel.id, body: body("Hello") }))
+    const reaction = { messageId: message.id, emoji: "👍" }
+    const reacted = await trailOf(addReaction.execute(reaction), member.actor)
+    expect(reacted.rows).toEqual([
+      {
+        action: "message.reacted",
+        entityId: message.id,
+        entityType: "message",
+        projectId: null,
+        diff: null,
+        details: { channelId: channel.id, emoji: "👍" },
+      },
+    ])
+    const unreacted = await trailOf(removeReaction.execute(reaction), member.actor)
+    expect(unreacted.rows).toEqual([
+      {
+        action: "message.unreacted",
+        entityId: message.id,
+        entityType: "message",
+        projectId: null,
+        diff: null,
+        details: { channelId: channel.id, emoji: "👍" },
+      },
+    ])
+    const left = await trailOf(leaveChannel.execute({ channelId: channel.id }), member.actor)
+    expect(left.rows).toEqual([
+      {
+        action: "channel.left",
+        entityId: channel.id,
+        entityType: "channel",
+        projectId: null,
+        diff: null,
+        details: null,
+      },
+    ])
+  })
+})
+
+describe("doc changes name their subject", () => {
+  test("editing and resolving a doc comment records the comment", async () => {
+    const doc = await runAs(
+      database,
+      owner.actor,
+    )(createDoc.execute({ parentId: WORKSPACE_SPACE_ID as EntityId, title: "Notes" }))
+    const comment = await runAs(
+      database,
+      owner.actor,
+    )(createDocComment.execute({ docId: doc.id, body: body("First") }))
+    const edited = await trailOf(
+      updateDocComment.execute({ commentId: comment.id, body: body("Second"), resolved: true }),
+    )
+    expect(edited.rows).toEqual([
+      {
+        action: "doc.comment.update",
+        entityId: comment.id,
+        entityType: "comment",
+        projectId: null,
+        diff: null,
+        details: { docId: doc.id, edited: true, resolved: true },
       },
     ])
   })

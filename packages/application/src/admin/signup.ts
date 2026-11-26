@@ -106,7 +106,7 @@ export const approveSignup = Command.make("signup.approve", {
       const request = yield* store.deleteLiveSignupRequest(id)
       if (request === undefined) return yield* Effect.fail(new NotFound({ entity: "signup", id }))
       const { url } = yield* createInvite.execute({ email: request.email, role: "member" })
-      yield* record({ action: "signup.approve" })
+      yield* record({ action: "signup.approve", details: { signupId: id, email: request.email } })
       return { url }
     }),
 })
@@ -120,6 +120,6 @@ export const rejectSignup = Command.make("signup.reject", {
       const store = yield* AdminStore
       const removed = yield* store.deleteSignupRequest(id)
       if (!removed) return yield* Effect.fail(new NotFound({ entity: "signup", id }))
-      yield* record({ action: "signup.reject" })
+      yield* record({ action: "signup.reject", details: { signupId: id } })
     }),
 })

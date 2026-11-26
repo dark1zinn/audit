@@ -153,6 +153,17 @@ export const updateDocComment = Command.make("doc.comment.update", {
         input.commentId,
         body !== undefined ? { searchText: plainText(body) } : {},
       )
+      yield* record({
+        action: "doc.comment.update",
+        entityId: input.commentId,
+        entityType: "comment",
+        projectId: doc.projectId,
+        details: {
+          docId: target.docId,
+          ...(body === undefined ? {} : { edited: true }),
+          ...(input.resolved === undefined ? {} : { resolved: input.resolved }),
+        },
+      })
       yield* emit({
         _tag: "DocChanged",
         kind: "comment_updated",

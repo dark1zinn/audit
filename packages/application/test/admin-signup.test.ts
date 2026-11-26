@@ -41,6 +41,13 @@ beforeAll(async () => {
 
 afterAll(() => database.drop())
 
+/** The details of every trail row with `action`: which request an admin decided. */
+const trailDetails = async (action: string) =>
+  (
+    await database.superuser<Array<{ details: unknown }>>`
+      select meta->'details' as details from trail_events where action = ${action} order by seq`
+  ).map((row) => row.details)
+
 const openSignup = () =>
   runAs(
     database,
@@ -149,6 +156,9 @@ describe("sign-up invites and approval", () => {
     expect(await pendingCount("approve@example.test")).toBe(0)
     expect(await liveInviteCount("approve@example.test")).toBe(1)
     expect(await accountCount("approve@example.test")).toBe(0)
+    expect(await trailDetails("signup.approve")).toEqual([
+      { signupId: request!.id, email: "approve@example.test" },
+    ])
   })
 
   test("only admins decide sign-ups, and a rejected request opens nothing", async () => {
@@ -169,5 +179,6 @@ describe("sign-up invites and approval", () => {
     expect(await pendingCount("reject@example.test")).toBe(0)
     expect(await liveInviteCount("reject@example.test")).toBe(0)
     expect(await accountCount("reject@example.test")).toBe(0)
+    expect(await trailDetails("signup.reject")).toEqual([{ signupId: request!.id }])
   })
 })

@@ -353,6 +353,11 @@ export const joinChannel = Command.make("channel.join", {
       }
       if ((yield* memberRow(input.channelId, userId)) === undefined) {
         yield* channelStore.insertMember(input.channelId, userId, "member")
+        yield* record({
+          action: "channel.joined",
+          entityId: entityOf(input.channelId),
+          entityType: "channel",
+        })
         yield* emitChannel(channel, userId, "membership_changed")
       }
       return yield* channelSummary(input.channelId, userId)
@@ -377,6 +382,11 @@ export const leaveChannel = Command.make("channel.leave", {
         yield* channelStore.deleteMember(input.channelId, userId)
         if (channel.kind !== "public") yield* channelStore.deleteUserGrant(input.channelId, userId)
         yield* authz.rebuild({ containerId: entityOf(input.channelId) })
+        yield* record({
+          action: "channel.left",
+          entityId: entityOf(input.channelId),
+          entityType: "channel",
+        })
         yield* emitChannel(channel, userId, "membership_changed")
       }
       return yield* channelSummary(input.channelId, userId)
@@ -937,6 +947,12 @@ export const addReaction = Command.make("message.react", {
       const emoji = input.emoji.trim()
       if (emoji === "" || emoji.length > EMOJI_MAX) return yield* invalid("Pick an emoji", "emoji")
       yield* messageStore.insertReaction(input.messageId, userId, emoji)
+      yield* record({
+        action: "message.reacted",
+        entityId: entityOf(input.messageId),
+        entityType: "message",
+        details: { channelId: message.channelId, emoji },
+      })
       yield* reactionEvent(message, channel, userId, input.messageId)
       return yield* loadMessage(input.messageId, userId)
     }),
@@ -956,7 +972,14 @@ export const removeReaction = Command.make("message.unreact", {
       const userId = yield* currentUser("message.unreact")
       const message = yield* messageRow(input.messageId)
       const channel = yield* channelRow(message.channelId as ChannelId)
-      yield* messageStore.deleteReaction(input.messageId, userId, input.emoji.trim())
+      const emoji = input.emoji.trim()
+      yield* messageStore.deleteReaction(input.messageId, userId, emoji)
+      yield* record({
+        action: "message.unreacted",
+        entityId: entityOf(input.messageId),
+        entityType: "message",
+        details: { channelId: message.channelId, emoji },
+      })
       yield* reactionEvent(message, channel, userId, input.messageId)
       return yield* loadMessage(input.messageId, userId)
     }),
