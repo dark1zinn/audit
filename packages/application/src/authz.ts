@@ -63,7 +63,7 @@ export interface AccessStoreShape {
     entityId: EntityId,
     options: { readonly includeDeleted: boolean },
   ) => Effect.Effect<boolean>
-  /** The declared workspace settings, defaults filled in for keys never stored. */
+  /** The declared workspace settings; keys never stored or no longer valid read as defaults. */
   readonly workspaceSettings: () => Effect.Effect<WorkspaceSettings>
   /** Rebuilds materialised container access; run in the transaction that changed grants. */
   readonly rebuild: (scope: RebuildScope) => Effect.Effect<void>

@@ -19,7 +19,26 @@ export const visibilityCondition = (actor: Actor, idColumn: SQL): SQL => {
   return userId === null ? sql`true` : visibleTo(userId, idColumn)
 }
 
-const decodeSettings = Schema.decodeUnknownEffect(WorkspaceSettings)
+/**
+ * Stored settings field by field: a key that is missing or no longer valid (written before a
+ * constraint existed, renamed since) reads as its default instead of failing every check that
+ * consults the settings. Internal entries (`vapid`) are dropped.
+ */
+const readSettings = (stored: unknown): WorkspaceSettings => {
+  const raw = (typeof stored === "object" && stored !== null ? stored : {}) as Record<
+    string,
+    unknown
+  >
+  const fields: Record<string, Schema.Top> = WorkspaceSettings.fields
+  return Object.fromEntries(
+    Object.entries(defaultWorkspaceSettings).map(([key, fallback]) => {
+      const value = raw[key]
+      const field = fields[key]
+      const valid = value !== undefined && field !== undefined && Schema.is(field)(value)
+      return [key, valid ? value : fallback]
+    }),
+  ) as WorkspaceSettings
+}
 
 export const AccessStoreLive = Layer.effect(
   AccessStore,
@@ -60,14 +79,7 @@ export const AccessStoreLive = Layer.effect(
           .select({ settings: workspace.settings })
           .from(workspace)
           .pipe(
-            Effect.flatMap(([row]) => {
-              const stored = row?.settings
-              // Stored settings predate keys added since; internal entries (`vapid`) are dropped.
-              return decodeSettings({
-                ...defaultWorkspaceSettings,
-                ...(typeof stored === "object" && stored !== null ? stored : {}),
-              })
-            }),
+            Effect.map(([row]) => readSettings(row?.settings)),
             Effect.orDie,
           ),
       rebuild: (scope) =>

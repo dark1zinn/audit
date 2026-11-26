@@ -257,6 +257,30 @@ describe("invites", () => {
     expect(failureTag(grantsStillDenied)).toBe("success")
   })
 
+  test("stored settings that no longer validate still answer the invite check", async () => {
+    const [before] = await database.superuser`select settings from workspace`
+    const store = (settings: Record<string, unknown>) =>
+      database.superuser`update workspace set settings = ${database.superuser.json(settings as never)}`
+    try {
+      // A setting out of today's range must not turn every member invite into a defect.
+      await store({ ...before.settings, membersCanInvite: true, sessionDays: 9999 })
+      const allowed = await exitAs(
+        database,
+        member.actor,
+      )(identity.createInvite.execute({ role: "guest" }))
+      expect(failureTag(allowed)).toBe("success")
+      // A value of the wrong type reads as the default: members may not invite.
+      await store({ ...before.settings, membersCanInvite: "yes" })
+      const denied = await exitAs(
+        database,
+        member.actor,
+      )(identity.createInvite.execute({ role: "guest" }))
+      expect(failureTag(denied)).toBe("Forbidden")
+    } finally {
+      await store(before.settings)
+    }
+  })
+
   test("accepting joins the invite's teams", async () => {
     const teamId = await runAs(
       database,
