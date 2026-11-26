@@ -6,13 +6,11 @@
 import { Authz } from "../authz.ts"
 import { EventBus } from "../shared/event-bus.ts"
 import { IdGenerator } from "../shared/ids.ts"
-import { projects } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
 import type { Hello, RealtimeMessage, SubscribeInput } from "@audit/domain/realtime"
-import { Db } from "@audit/infrastructure/database"
-import { inArray } from "drizzle-orm"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
+import { RealtimeReads } from "./ports.ts"
 
 const BUFFER_MS = 5 * 60_000
 
@@ -71,7 +69,7 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
     Effect.gen(function* () {
       const bus = yield* EventBus
       const authz = yield* Authz
-      const db = yield* Db
+      const reads = yield* RealtimeReads
       /** A fresh id per process start: resuming across restarts always resyncs. */
       const bootId = (yield* IdGenerator).uuidV7()
       const buffer: Array<Sequenced> = []
@@ -95,19 +93,12 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
       const resolveScopes = (scopes: ReadonlyArray<string>, userId: string | null) =>
         Effect.gen(function* () {
           const keys = scopes.filter((s) => s.startsWith("project:")).map((s) => s.slice(8))
-          const rows =
-            keys.length === 0
-              ? []
-              : yield* db
-                  .select({ id: projects.id })
-                  .from(projects)
-                  .where(inArray(projects.key, keys))
-                  .pipe(Effect.orDie)
+          const projectIds = keys.length === 0 ? [] : yield* reads.listProjectIdsByKeys(keys)
           return {
             workspace: scopes.includes("workspace"),
             userId,
             inbox: scopes.includes("inbox"),
-            projectIds: new Set(rows.map((r) => r.id)),
+            projectIds: new Set<string>(projectIds),
             entityIds: new Set(
               scopes
                 .filter((s) => s.startsWith("entity:") || s.startsWith("channel:"))

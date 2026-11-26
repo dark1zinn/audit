@@ -1,20 +1,3 @@
-import {
-  accessEntries,
-  invites,
-  projects,
-  pushSubscriptions,
-  session,
-  teamMembers,
-  teams,
-  twoFactor,
-  notificationPrefs,
-  user,
-  userProfiles,
-  verification,
-  workspace,
-  workspaceMembers,
-  entities,
-} from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { type InviteId, TeamId, type UserId, UserId as UserIdSchema } from "@audit/domain/ids"
@@ -38,21 +21,19 @@ import { InviteId as InviteIdSchema } from "@audit/domain/ids"
 import type { WorkspaceCapability } from "@audit/domain/permissions"
 import { AppConfig } from "../shared/config.ts"
 import { generateToken, sha256Hex } from "../shared/tokens.ts"
-import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "../shared/jobs.ts"
-import { and, eq, inArray, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { notify } from "../notifications/notify.ts"
 import { inviteMailJob } from "../notifications/account-mail.ts"
 import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
-import { isUniqueViolation } from "@audit/infrastructure/persistence/errors"
 import { diff, emit, record } from "../trail.ts"
 import { createAccount, normalizeEmail } from "./accounts.ts"
 import { inviteStatus, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
 import { newId } from "../shared/ids.ts"
+import { IdentityStore } from "./ports.ts"
 
 const requireCapability = (capability: WorkspaceCapability) =>
   Effect.gen(function* () {
@@ -80,18 +61,8 @@ const memberEvent = (userId: UserId, actorId: UserId | null) =>
 
 const loadMember = (userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [member] = yield* db
-      .select({
-        role: workspaceMembers.role,
-        deactivatedAt: userProfiles.deactivatedAt,
-        email: user.email,
-      })
-      .from(workspaceMembers)
-      .innerJoin(userProfiles, eq(userProfiles.userId, workspaceMembers.userId))
-      .innerJoin(user, eq(user.id, workspaceMembers.userId))
-      .where(eq(workspaceMembers.userId, userId))
-      .for("update")
+    const store = yield* IdentityStore
+    const member = yield* store.lockMember(userId)
     if (member === undefined) return yield* new NotFound({ entity: "member", id: userId })
     return member
   })
@@ -117,13 +88,12 @@ export const completeSetup = Command.make("workspace.setup", {
   authorize: () => Effect.void,
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
-      yield* db.execute(sql`select pg_advisory_xact_lock(hashtext('audit:setup'))`)
-      const [existing] = yield* db.select({ id: workspace.id }).from(workspace)
-      if (existing !== undefined) {
+      const store = yield* IdentityStore
+      yield* store.lockSetup()
+      if (yield* store.workspaceExists()) {
         return yield* new Conflict({ message: "The workspace is already set up" })
       }
-      yield* db.insert(workspace).values({
+      yield* store.insertWorkspace({
         name: input.workspaceName,
         settings: { ...defaultWorkspaceSettings, defaultLocale: input.locale ?? "en" },
       })
@@ -153,47 +123,38 @@ export const createInvite = Command.make("invite.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const config = yield* AppConfig
       const createdBy = yield* currentUserId
       const teamIds = input.teamIds ?? []
       const projectGrants = input.projectGrants ?? []
       if (teamIds.length > 0) {
-        const found = yield* db
-          .select({ id: teams.id })
-          .from(teams)
-          .where(inArray(teams.id, teamIds))
+        const found = yield* store.listExistingTeams(teamIds)
         if (found.length !== new Set(teamIds).size) {
           return yield* new NotFound({ entity: "team", id: teamIds.join(",") })
         }
       }
       if (projectGrants.length > 0) {
         const ids = projectGrants.map((g) => g.projectId)
-        const found = yield* db
-          .select({ id: projects.id })
-          .from(projects)
-          .where(inArray(projects.id, ids))
+        const found = yield* store.listExistingProjects(ids)
         if (found.length !== new Set(ids).size) {
           return yield* new NotFound({ entity: "project", id: ids.join(",") })
         }
       }
       const token = generateToken()
       const expiresAt = new Date(Date.now() + (input.expiresInHours ?? 7 * DAY_HOURS) * 3_600_000)
-      const [row] = yield* db
-        .insert(invites)
-        .values({
-          tokenHash: sha256Hex(token),
-          email: input.email === undefined ? null : normalizeEmail(input.email),
-          role: input.role,
-          teamIds: [...teamIds],
-          projectGrants: [...projectGrants],
-          expiresAt,
-          maxUses: input.maxUses ?? 1,
-          createdBy,
-          note: input.note ?? null,
-        })
-        .returning()
-      const invite = toInvite(row!, new Date())
+      const row = yield* store.insertInvite({
+        tokenHash: sha256Hex(token),
+        email: input.email === undefined ? null : normalizeEmail(input.email),
+        role: input.role,
+        teamIds,
+        projectGrants,
+        expiresAt,
+        maxUses: input.maxUses ?? 1,
+        createdBy,
+        note: input.note ?? null,
+      })
+      const invite = toInvite(row, new Date())
       yield* record({
         action: "invite.created",
         details: {
@@ -228,14 +189,14 @@ export const revokeInvite = Command.make("invite.revoke", {
   authorize: () => requireCapability("invites.create"),
   run: (inviteId: InviteId) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const actorId = yield* currentUserId
       const authz = yield* Authz
-      const [row] = yield* db.select().from(invites).where(eq(invites.id, inviteId)).for("update")
+      const row = yield* store.lockInvite(inviteId)
       if (row === undefined) return yield* new NotFound({ entity: "invite", id: inviteId })
       if (row.createdBy !== actorId) yield* authz.requireCapability("invites.manage")
       if (row.revokedAt !== null) return
-      yield* db.update(invites).set({ revokedAt: new Date() }).where(eq(invites.id, inviteId))
+      yield* store.revokeInvite(inviteId, new Date())
       yield* record({ action: "invite.revoked", details: { inviteId } })
       yield* emit({
         _tag: "InvitesChanged",
@@ -254,13 +215,9 @@ export const acceptInvite = Command.make("invite.accept", {
   authorize: () => Effect.void,
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const authz = yield* Authz
-      const [row] = yield* db
-        .select()
-        .from(invites)
-        .where(eq(invites.tokenHash, sha256Hex(input.token)))
-        .for("update")
+      const row = yield* store.lockInviteByTokenHash(sha256Hex(input.token))
       if (row === undefined || inviteStatus(row, new Date()) !== "active") {
         return yield* new NotFound({ entity: "invite", id: "token" })
       }
@@ -275,32 +232,22 @@ export const acceptInvite = Command.make("invite.accept", {
         email: input.email,
         password: input.password,
         role: row.role,
-        invitedBy: row.createdBy as UserId | null,
+        invitedBy: row.createdBy,
         ...(input.locale === undefined ? {} : { locale: input.locale }),
         ...(input.timezone === undefined ? {} : { timezone: input.timezone }),
       })
       if (row.teamIds.length > 0) {
-        yield* db
-          .insert(teamMembers)
-          .values(row.teamIds.map((teamId) => ({ teamId, userId, role: "member" as const })))
-          .onConflictDoNothing()
+        yield* store.addTeamMemberships(userId, row.teamIds)
       }
       for (const grant of row.projectGrants) {
-        yield* db
-          .insert(accessEntries)
-          .values({
-            resourceId: grant.projectId,
-            principalType: "user",
-            principalId: userId,
-            role: grant.role,
-            grantedBy: row.createdBy,
-          })
-          .onConflictDoNothing()
+        yield* store.grantProjectAccess({
+          userId,
+          projectId: grant.projectId,
+          role: grant.role,
+          grantedBy: row.createdBy,
+        })
       }
-      yield* db
-        .update(invites)
-        .set({ useCount: sql`${invites.useCount} + 1` })
-        .where(eq(invites.id, row.id))
+      yield* store.incrementInviteUse(row.id)
       yield* authz.rebuild({ userId })
       yield* record({
         action: "invite.accepted",
@@ -315,23 +262,10 @@ export const acceptInvite = Command.make("invite.accept", {
         actorId: userId,
         version: null,
       })
-      const admins = yield* db
-        .select({ userId: workspaceMembers.userId })
-        .from(workspaceMembers)
-        .innerJoin(
-          notificationPrefs,
-          and(
-            eq(notificationPrefs.userId, workspaceMembers.userId),
-            eq(notificationPrefs.kind, "invite_accepted"),
-            eq(notificationPrefs.channel, "in_app"),
-            eq(notificationPrefs.enabled, true),
-          ),
-        )
-        .where(inArray(workspaceMembers.role, ["owner", "admin"]))
-        .pipe(Effect.orDie)
+      const admins = yield* store.listInviteAcceptedRecipients()
       for (const admin of admins) {
         yield* notify({
-          userId: admin.userId as UserId,
+          userId: admin,
           kind: "invite_accepted",
           entityId: userId,
           projectId: null,
@@ -352,16 +286,13 @@ export const changeRole = Command.make("member.role_changed", {
   authorize: () => requireCapability("members.manage"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const authz = yield* Authz
       const member = yield* loadMember(input.userId)
       yield* guardManageable(member, input.userId, "member.role_changed")
       const actor = yield* CurrentActor
       if (member.role === input.role) return
-      yield* db
-        .update(workspaceMembers)
-        .set({ role: input.role })
-        .where(eq(workspaceMembers.userId, input.userId))
+      yield* store.updateMemberRole(input.userId, input.role)
       yield* authz.rebuild({ userId: input.userId })
       yield* record({
         action: "member.role_changed",
@@ -375,8 +306,8 @@ export const changeRole = Command.make("member.role_changed", {
 
 const revokeAllSessions = (userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db.delete(session).where(eq(session.userId, userId))
+    const store = yield* IdentityStore
+    yield* store.deleteSessions(userId)
   })
 
 export const deactivateMember = Command.make("member.deactivated", {
@@ -385,15 +316,12 @@ export const deactivateMember = Command.make("member.deactivated", {
   authorize: () => requireCapability("members.manage"),
   run: (userId) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const member = yield* loadMember(userId)
       yield* guardManageable(member, userId, "member.deactivated")
       if (member.deactivatedAt !== null) return
-      yield* db
-        .update(userProfiles)
-        .set({ deactivatedAt: new Date(), icalTokenHash: null })
-        .where(eq(userProfiles.userId, userId))
-      yield* db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
+      yield* store.deactivateProfile(userId, new Date())
+      yield* store.deletePushSubscriptions(userId)
       yield* revokeAllSessions(userId)
       yield* record({ action: "member.deactivated", entityId: userId, entityType: "user" })
       yield* memberEvent(userId, actorUserId(yield* CurrentActor))
@@ -406,13 +334,10 @@ export const reactivateMember = Command.make("member.reactivated", {
   authorize: () => requireCapability("members.manage"),
   run: (userId) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const member = yield* loadMember(userId)
       if (member.deactivatedAt === null) return
-      yield* db
-        .update(userProfiles)
-        .set({ deactivatedAt: null })
-        .where(eq(userProfiles.userId, userId))
+      yield* store.reactivateProfile(userId)
       yield* record({ action: "member.reactivated", entityId: userId, entityType: "user" })
       yield* memberEvent(userId, actorUserId(yield* CurrentActor))
     }),
@@ -440,11 +365,10 @@ export const resetTwoFactor = Command.make("member.two_factor_reset", {
   authorize: () => requireCapability("members.manage"),
   run: (userId) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const member = yield* loadMember(userId)
       yield* guardManageable(member, userId, "member.two_factor_reset")
-      yield* db.delete(twoFactor).where(eq(twoFactor.userId, userId))
-      yield* db.update(user).set({ twoFactorEnabled: false }).where(eq(user.id, userId))
+      yield* store.deleteTwoFactor(userId)
       yield* revokeAllSessions(userId)
       yield* record({ action: "member.two_factor_reset", entityId: userId, entityType: "user" })
       yield* memberEvent(userId, actorUserId(yield* CurrentActor))
@@ -460,15 +384,13 @@ export const createPasswordResetLink = Command.make("member.password_reset_link_
   authorize: () => requireCapability("members.manage"),
   run: (userId) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const config = yield* AppConfig
       const member = yield* loadMember(userId)
       yield* guardManageable(member, userId, "member.password_reset_link_created")
       const token = generateToken(24)
       const expiresAt = new Date(Date.now() + RESET_LINK_HOURS * 3_600_000)
-      yield* db
-        .insert(verification)
-        .values({ identifier: resetIdentifier(token), value: userId, expiresAt })
+      yield* store.insertResetToken({ identifier: resetIdentifier(token), userId, expiresAt })
       yield* record({
         action: "member.password_reset_link_created",
         entityId: userId,
@@ -489,7 +411,7 @@ export const updateProfile = Command.make("profile.updated", {
   authorize: () => Effect.void,
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const userId = yield* currentUserId
       if (
         input.timezone !== undefined &&
@@ -497,17 +419,13 @@ export const updateProfile = Command.make("profile.updated", {
       ) {
         return yield* new ValidationError({ message: "Unknown time zone", field: "timezone" })
       }
-      const [before] = yield* db.select().from(userProfiles).where(eq(userProfiles.userId, userId))
+      const before = yield* store.findProfile(userId)
       if (before === undefined) return yield* new NotFound({ entity: "member", id: userId })
       const changes = diff(before, input, ["displayName", "title", "timezone", "locale"])
       if (Object.keys(changes).length === 0) return
-      yield* db.update(userProfiles).set(input).where(eq(userProfiles.userId, userId))
+      yield* store.updateProfile(userId, input)
       if (input.displayName !== undefined) {
-        yield* db.update(user).set({ name: input.displayName }).where(eq(user.id, userId))
-        yield* db
-          .update(entities)
-          .set({ title: input.displayName, updatedAt: new Date() })
-          .where(eq(entities.id, userId))
+        yield* store.renameUser(userId, input.displayName)
       }
       yield* record({
         action: "profile.updated",
@@ -532,8 +450,8 @@ export const updateWorkspace = Command.make("workspace.updated", {
   authorize: () => requireCapability("workspace.settings"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
-      const [before] = yield* db.select().from(workspace).for("update")
+      const store = yield* IdentityStore
+      const before = yield* store.lockWorkspace()
       if (before === undefined) return yield* new NotFound({ entity: "workspace", id: "1" })
       const changes = diff(
         {
@@ -553,17 +471,13 @@ export const updateWorkspace = Command.make("workspace.updated", {
         "vapid" in before.settings
           ? before.settings.vapid
           : undefined
-      yield* db
-        .update(workspace)
-        .set({
-          ...input,
-          ...(input.settings === undefined ? {} : { settings: { ...input.settings, vapid } }),
-          updatedAt: new Date(),
-        })
-        .where(eq(workspace.id, 1))
+      yield* store.updateWorkspace({
+        ...input,
+        ...(input.settings === undefined ? {} : { settings: { ...input.settings, vapid } }),
+      })
       if (input.searchConfig !== undefined && input.searchConfig !== before.searchConfig) {
         // Recompute every search vector with the new text-search configuration.
-        yield* db.execute(sql`update entities set search_text = search_text`)
+        yield* store.refreshSearchVectors()
       }
       yield* record({ action: "workspace.updated", diff: changes })
       yield* emit({
@@ -597,14 +511,12 @@ export const createTeam = Command.make("team.created", {
   authorize: () => requireCapability("teams.manage"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const createdBy = yield* currentUserId
       const teamId = yield* newId<TeamId>()
-      yield* db.insert(entities).values({ id: teamId, type: "team", title: input.name, createdBy })
-      yield* db
-        .insert(teams)
-        .values({ id: teamId, name: input.name, slug: input.slug, kind: "workspace" })
-        .pipe(Effect.catchIf(isUniqueViolation, slugClash))
+      yield* store
+        .insertTeam({ id: teamId, name: input.name, slug: input.slug, createdBy })
+        .pipe(Effect.catchTag("UniqueViolation", slugClash))
       yield* record({
         action: "team.created",
         entityId: teamId,
@@ -622,26 +534,15 @@ export const updateTeam = Command.make("team.updated", {
   authorize: () => requireCapability("teams.manage"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
-      const [before] = yield* db
-        .select()
-        .from(teams)
-        .where(eq(teams.id, input.teamId))
-        .for("update")
+      const store = yield* IdentityStore
+      const before = yield* store.lockTeam(input.teamId)
       if (before === undefined) return yield* new NotFound({ entity: "team", id: input.teamId })
       const { teamId, ...changes } = input
       const changed = diff(before, changes, ["name", "slug"])
       if (Object.keys(changed).length === 0) return
-      yield* db
-        .update(teams)
-        .set(changes)
-        .where(eq(teams.id, teamId))
-        .pipe(Effect.catchIf(isUniqueViolation, slugClash))
+      yield* store.updateTeam(teamId, changes).pipe(Effect.catchTag("UniqueViolation", slugClash))
       if (changes.name !== undefined) {
-        yield* db
-          .update(entities)
-          .set({ title: changes.name, updatedAt: new Date() })
-          .where(eq(entities.id, teamId))
+        yield* store.renameTeamEntity(teamId, changes.name)
       }
       yield* record({ action: "team.updated", entityId: teamId, entityType: "team", diff: changed })
       yield* teamsEvent
@@ -662,13 +563,9 @@ const authorizeTeamMembership = (teamId: TeamId) =>
   Effect.gen(function* () {
     if (yield* canManageTeams) return
     const userId = yield* currentUserId
-    const db = yield* Db
-    const [lead] = yield* db
-      .select({ role: teamMembers.role })
-      .from(teamMembers)
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
-      .pipe(Effect.orDie)
-    if (lead?.role !== "lead") {
+    const store = yield* IdentityStore
+    const role = yield* store.findTeamRole(teamId, userId)
+    if (role !== "lead") {
       return yield* new Forbidden({
         action: "team.members",
         message: "Only team leads and admins can change members",
@@ -682,53 +579,34 @@ export const setTeamMember = Command.make("team.member_set", {
   authorize: (input) => authorizeTeamMembership(input.teamId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const authz = yield* Authz
       const manager = yield* canManageTeams
-      const [team] = yield* db
-        .select({ id: teams.id })
-        .from(teams)
-        .where(eq(teams.id, input.teamId))
-      if (team === undefined) return yield* new NotFound({ entity: "team", id: input.teamId })
-      const [member] = yield* db
-        .select({ userId: workspaceMembers.userId, role: workspaceMembers.role })
-        .from(workspaceMembers)
-        .where(eq(workspaceMembers.userId, input.userId))
-      if (member === undefined) return yield* new NotFound({ entity: "member", id: input.userId })
-      const [before] = yield* db
-        .select({ role: teamMembers.role })
-        .from(teamMembers)
-        .where(and(eq(teamMembers.teamId, input.teamId), eq(teamMembers.userId, input.userId)))
-      if (before?.role === input.role) return
-      const [grant] = yield* db
-        .select({ id: accessEntries.id })
-        .from(accessEntries)
-        .where(
-          and(eq(accessEntries.principalType, "team"), eq(accessEntries.principalId, input.teamId)),
-        )
-        .limit(1)
-        .pipe(Effect.orDie)
-      const addsGuest = before === undefined && member.role === "guest"
-      const promotes = input.role === "lead" && before?.role !== "lead"
-      if (!manager && grant !== undefined && (addsGuest || promotes)) {
+      if (!(yield* store.teamExists(input.teamId))) {
+        return yield* new NotFound({ entity: "team", id: input.teamId })
+      }
+      const memberRole = yield* store.findMemberRole(input.userId)
+      if (memberRole === undefined) {
+        return yield* new NotFound({ entity: "member", id: input.userId })
+      }
+      const before = yield* store.findTeamRole(input.teamId, input.userId)
+      if (before === input.role) return
+      const holdsGrants = yield* store.teamHoldsGrants(input.teamId)
+      const addsGuest = before === undefined && memberRole === "guest"
+      const promotes = input.role === "lead" && before !== "lead"
+      if (!manager && holdsGrants && (addsGuest || promotes)) {
         return yield* new Forbidden({
           action: "team.members",
           message: "Only admins can add guests or leads to a team that holds grants",
         })
       }
-      yield* db
-        .insert(teamMembers)
-        .values(input)
-        .onConflictDoUpdate({
-          target: [teamMembers.teamId, teamMembers.userId],
-          set: { role: input.role },
-        })
+      yield* store.upsertTeamMember(input)
       yield* authz.rebuild({ userId: input.userId })
       yield* record({
         action: before === undefined ? "team.member_added" : "team.member_role_changed",
         entityId: input.teamId,
         entityType: "team",
-        diff: { [input.userId]: [before?.role ?? null, input.role] },
+        diff: { [input.userId]: [before ?? null, input.role] },
       })
       yield* teamsEvent
     }),
@@ -740,20 +618,18 @@ export const removeTeamMember = Command.make("team.member_removed", {
   authorize: (input) => authorizeTeamMembership(input.teamId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const authz = yield* Authz
-      const removed = yield* db
-        .delete(teamMembers)
-        .where(and(eq(teamMembers.teamId, input.teamId), eq(teamMembers.userId, input.userId)))
-        .returning({ role: teamMembers.role })
-      if (removed.length === 0)
+      const removed = yield* store.deleteTeamMember(input.teamId, input.userId)
+      if (removed === undefined) {
         return yield* new NotFound({ entity: "team member", id: input.userId })
+      }
       yield* authz.rebuild({ userId: input.userId })
       yield* record({
         action: "team.member_removed",
         entityId: input.teamId,
         entityType: "team",
-        diff: { [input.userId]: [removed[0]!.role, null] },
+        diff: { [input.userId]: [removed, null] },
       })
       yield* teamsEvent
     }),

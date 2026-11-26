@@ -2,21 +2,12 @@
  * Turns a Better Auth session cookie into the `CurrentActor`, enforcing membership, deactivation,
  * the idle timeout and the workspace 2FA policy.
  */
-import {
-  session as sessionTable,
-  user,
-  userProfiles,
-  workspace,
-  workspaceMembers,
-} from "@audit/db/schema"
 import type { Actor } from "@audit/domain/actor"
 import { Unauthorized } from "@audit/domain/errors"
 import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/identity/schema"
 import type { UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
-import { eq } from "drizzle-orm"
 import { Context, Effect, Layer } from "effect"
-import { AuthSessionLookup } from "./ports.ts"
+import { AuthSessionLookup, IdentityReads, IdentityStore } from "./ports.ts"
 
 export interface ResolvedSession {
   readonly actor: Extract<Actor, { _tag: "user" }>
@@ -44,35 +35,16 @@ const DAY_MS = 86_400_000
 export const sessionsLayer = Layer.effect(
   Sessions,
   Effect.gen(function* () {
-    const db = yield* Db
+    const reads = yield* IdentityReads
+    const store = yield* IdentityStore
     const auth = yield* AuthSessionLookup
 
-    const member = (userId: UserId) =>
-      db
-        .select({
-          role: workspaceMembers.role,
-          deactivatedAt: userProfiles.deactivatedAt,
-          twoFactorEnabled: user.twoFactorEnabled,
-        })
-        .from(workspaceMembers)
-        .innerJoin(userProfiles, eq(userProfiles.userId, workspaceMembers.userId))
-        .innerJoin(user, eq(user.id, workspaceMembers.userId))
-        .where(eq(workspaceMembers.userId, userId))
-        .pipe(
-          Effect.map((rows) => rows[0]),
-          Effect.orDie,
-        )
+    const member = reads.findSessionMember
 
-    const settings = db
-      .select({ settings: workspace.settings })
-      .from(workspace)
-      .pipe(
-        Effect.map((rows): WorkspaceSettings => ({
-          ...defaultWorkspaceSettings,
-          ...(rows[0]?.settings as Partial<WorkspaceSettings> | undefined),
-        })),
-        Effect.orDie,
-      )
+    const settings = Effect.map(reads.findWorkspaceSettings(), (stored): WorkspaceSettings => ({
+      ...defaultWorkspaceSettings,
+      ...(stored as Partial<WorkspaceSettings> | undefined),
+    }))
 
     const unauthorized = (message: string) => Effect.fail(new Unauthorized({ message }))
 
@@ -90,10 +62,7 @@ export const sessionsLayer = Layer.effect(
         // rolling lifetime and the idle timeout count from that refresh; the shorter one applies.
         const lifetimeDays = Math.min(policy.sessionDays, policy.idleDays)
         if (Date.now() - found.updatedAt.getTime() > lifetimeDays * DAY_MS) {
-          yield* db
-            .delete(sessionTable)
-            .where(eq(sessionTable.id, found.sessionId))
-            .pipe(Effect.orDie)
+          yield* store.deleteSession(found.sessionId)
           return yield* unauthorized("The session expired after inactivity")
         }
         const needsTwoFactor =

@@ -1,5 +1,16 @@
-import type { UserId } from "@audit/domain/ids"
+import type { FileId, InviteId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
+import type {
+  Locale,
+  ProjectGrant,
+  SignupPolicy,
+  Team,
+  TeamMember,
+  UpdateProfileInput,
+  Workspace,
+} from "@audit/domain/identity/schema"
+import type { TeamRole, WorkspaceRole } from "@audit/domain/roles"
 import { Context, type Effect } from "effect"
+import type { UniqueViolation } from "../shared/persistence.ts"
 
 /** The credential session behind a request, as the authentication provider stores it. */
 export interface AuthSession {
@@ -31,4 +42,251 @@ export interface PasswordHasherShape {
 
 export class PasswordHasher extends Context.Service<PasswordHasher, PasswordHasherShape>()(
   "@audit/application/PasswordHasher",
+) {}
+
+// --- Records -----------------------------------------------------------------
+
+/** A stored invite. Only the token's SHA-256 is kept. */
+export interface InviteRecord {
+  readonly id: InviteId
+  readonly tokenHash: string
+  readonly email: string | null
+  readonly role: "member" | "guest"
+  readonly teamIds: ReadonlyArray<TeamId>
+  readonly projectGrants: ReadonlyArray<ProjectGrant>
+  readonly expiresAt: Date
+  readonly maxUses: number
+  readonly useCount: number
+  readonly revokedAt: Date | null
+  readonly createdBy: UserId | null
+  readonly note: string | null
+  readonly createdAt: Date
+}
+
+export interface NewInvite {
+  readonly tokenHash: string
+  readonly email: string | null
+  readonly role: "member" | "guest"
+  readonly teamIds: ReadonlyArray<TeamId>
+  readonly projectGrants: ReadonlyArray<ProjectGrant>
+  readonly expiresAt: Date
+  readonly maxUses: number
+  readonly createdBy: UserId
+  readonly note: string | null
+}
+
+/** The workspace row as stored; `settings` and `signupPolicy` are raw JSON. */
+export interface WorkspaceRecord {
+  readonly name: string
+  readonly logoFileId: FileId | null
+  readonly settings: unknown
+  readonly signupPolicy: unknown
+  readonly searchConfig: string
+}
+
+export interface WorkspaceChanges {
+  readonly name?: string
+  /** Raw settings JSON, internal entries (such as `vapid`) included. */
+  readonly settings?: unknown
+  readonly signupPolicy?: SignupPolicy
+  readonly searchConfig?: Workspace["searchConfig"]
+}
+
+/** The Better Auth user, its credential, its entity, profile and membership. */
+export interface AccountInsert {
+  readonly userId: UserId
+  readonly name: string
+  /** Already normalized. */
+  readonly email: string
+  readonly passwordHash: string
+  readonly timezone: string
+  readonly locale: Locale | null
+  readonly role: WorkspaceRole
+  readonly invitedBy: UserId | null
+}
+
+export interface LockedMember {
+  readonly role: WorkspaceRole
+  readonly deactivatedAt: Date | null
+  readonly email: string
+}
+
+/** A type alias, not an interface, so the trail's `diff` accepts it as a record. */
+export type ProfileRecord = {
+  readonly displayName: string
+  readonly title: string | null
+  readonly timezone: string
+  readonly locale: string | null
+}
+
+/** A type alias, not an interface, so the trail's `diff` accepts it as a record. */
+export type TeamRecord = {
+  readonly name: string
+  readonly slug: string
+}
+
+export interface NewTeam {
+  readonly id: TeamId
+  readonly name: string
+  readonly slug: string
+  readonly createdBy: UserId
+}
+
+export interface AccountRecord {
+  readonly email: string
+  readonly twoFactorEnabled: boolean | null
+  readonly displayName: string
+  readonly title: string | null
+  readonly timezone: string
+  readonly locale: string | null
+  readonly role: WorkspaceRole
+}
+
+export interface MemberRecord {
+  readonly userId: UserId
+  readonly email: string
+  readonly twoFactorEnabled: boolean | null
+  readonly displayName: string
+  readonly title: string | null
+  readonly lastSeenAt: Date | null
+  readonly deactivatedAt: Date | null
+  readonly role: WorkspaceRole
+  readonly joinedAt: Date
+}
+
+export interface SessionMember {
+  readonly role: WorkspaceRole
+  readonly deactivatedAt: Date | null
+  readonly twoFactorEnabled: boolean | null
+}
+
+// --- Ports -------------------------------------------------------------------
+
+export interface IdentityStoreShape {
+  /**
+   * Serializes first-run setup. Must run inside `Transactions.withTransaction`; takes a
+   * transaction-scoped advisory lock.
+   */
+  readonly lockSetup: () => Effect.Effect<void>
+  readonly workspaceExists: () => Effect.Effect<boolean>
+  readonly insertWorkspace: (workspace: {
+    readonly name: string
+    readonly settings: unknown
+  }) => Effect.Effect<void>
+  /**
+   * Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`. `undefined` when the
+   * workspace is not set up.
+   */
+  readonly lockWorkspace: () => Effect.Effect<WorkspaceRecord | undefined>
+  /** Applies the changes and stamps `updatedAt`. */
+  readonly updateWorkspace: (changes: WorkspaceChanges) => Effect.Effect<void>
+  /** Recomputes every entity's search vector (after a text-search configuration change). */
+  readonly refreshSearchVectors: () => Effect.Effect<void>
+
+  /** Fails with `UniqueViolation` only when the email is already taken. */
+  readonly insertAccount: (account: AccountInsert) => Effect.Effect<void, UniqueViolation>
+  /** Normalized email lookup. */
+  readonly findUserByEmail: (
+    email: string,
+  ) => Effect.Effect<{ readonly id: UserId; readonly email: string } | undefined>
+  readonly findMemberRole: (userId: UserId) => Effect.Effect<WorkspaceRole | undefined>
+  /** Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`. */
+  readonly lockMember: (userId: UserId) => Effect.Effect<LockedMember | undefined>
+  readonly updateMemberRole: (userId: UserId, role: WorkspaceRole) => Effect.Effect<void>
+  /** Sets `deactivatedAt` and drops the iCal feed token. */
+  readonly deactivateProfile: (userId: UserId, at: Date) => Effect.Effect<void>
+  readonly reactivateProfile: (userId: UserId) => Effect.Effect<void>
+  readonly deletePushSubscriptions: (userId: UserId) => Effect.Effect<void>
+  /** Every session of the user. */
+  readonly deleteSessions: (userId: UserId) => Effect.Effect<void>
+  readonly deleteSession: (sessionId: string) => Effect.Effect<void>
+  /** Drops the TOTP secret and clears `twoFactorEnabled`. */
+  readonly deleteTwoFactor: (userId: UserId) => Effect.Effect<void>
+  /** A Better Auth password-reset verification row. */
+  readonly insertResetToken: (token: {
+    readonly identifier: string
+    readonly userId: string
+    readonly expiresAt: Date
+  }) => Effect.Effect<void>
+  readonly findProfile: (userId: UserId) => Effect.Effect<ProfileRecord | undefined>
+  readonly updateProfile: (userId: UserId, changes: UpdateProfileInput) => Effect.Effect<void>
+  /** Renames the auth user and the user's entity. */
+  readonly renameUser: (userId: UserId, name: string) => Effect.Effect<void>
+
+  /** The ids among `ids` that exist. */
+  readonly listExistingTeams: (ids: ReadonlyArray<TeamId>) => Effect.Effect<ReadonlyArray<TeamId>>
+  /** The ids among `ids` that exist. */
+  readonly listExistingProjects: (
+    ids: ReadonlyArray<ProjectId>,
+  ) => Effect.Effect<ReadonlyArray<ProjectId>>
+  readonly insertInvite: (invite: NewInvite) => Effect.Effect<InviteRecord>
+  /** Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`. */
+  readonly lockInvite: (id: InviteId) => Effect.Effect<InviteRecord | undefined>
+  /** Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`. */
+  readonly lockInviteByTokenHash: (tokenHash: string) => Effect.Effect<InviteRecord | undefined>
+  readonly revokeInvite: (id: InviteId, at: Date) => Effect.Effect<void>
+  readonly incrementInviteUse: (id: InviteId) => Effect.Effect<void>
+  /** Adds the user to each team as a member; existing memberships stay. */
+  readonly addTeamMemberships: (
+    userId: UserId,
+    teamIds: ReadonlyArray<TeamId>,
+  ) => Effect.Effect<void>
+  /** A direct user grant on a project; an existing identical grant stays. */
+  readonly grantProjectAccess: (grant: {
+    readonly userId: UserId
+    readonly projectId: ProjectId
+    readonly role: ProjectGrant["role"]
+    readonly grantedBy: UserId | null
+  }) => Effect.Effect<void>
+  /** Owners and admins with in-app `invite_accepted` notifications enabled. */
+  readonly listInviteAcceptedRecipients: () => Effect.Effect<ReadonlyArray<UserId>>
+
+  /** Also creates the team's entity. Fails with `UniqueViolation` when the slug is taken. */
+  readonly insertTeam: (team: NewTeam) => Effect.Effect<void, UniqueViolation>
+  /** Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`. */
+  readonly lockTeam: (teamId: TeamId) => Effect.Effect<TeamRecord | undefined>
+  /** Fails with `UniqueViolation` when the slug is taken. */
+  readonly updateTeam: (
+    teamId: TeamId,
+    changes: { readonly name?: string; readonly slug?: string },
+  ) => Effect.Effect<void, UniqueViolation>
+  readonly renameTeamEntity: (teamId: TeamId, name: string) => Effect.Effect<void>
+  readonly teamExists: (teamId: TeamId) => Effect.Effect<boolean>
+  readonly findTeamRole: (teamId: TeamId, userId: UserId) => Effect.Effect<TeamRole | undefined>
+  /** Whether any access entry names the team as its principal. */
+  readonly teamHoldsGrants: (teamId: TeamId) => Effect.Effect<boolean>
+  readonly upsertTeamMember: (member: {
+    readonly teamId: TeamId
+    readonly userId: UserId
+    readonly role: TeamRole
+  }) => Effect.Effect<void>
+  /** The removed membership's role, or `undefined` when there was none. */
+  readonly deleteTeamMember: (teamId: TeamId, userId: UserId) => Effect.Effect<TeamRole | undefined>
+}
+
+export class IdentityStore extends Context.Service<IdentityStore, IdentityStoreShape>()(
+  "@audit/application/IdentityStore",
+) {}
+
+export interface IdentityReadsShape {
+  readonly findWorkspace: () => Effect.Effect<WorkspaceRecord | undefined>
+  /** The raw settings JSON, or `undefined` when the workspace is not set up. */
+  readonly findWorkspaceSettings: () => Effect.Effect<unknown>
+  /** The signed-in person's account, profile and membership. */
+  readonly findAccount: (userId: UserId) => Effect.Effect<AccountRecord | undefined>
+  readonly findSessionMember: (userId: UserId) => Effect.Effect<SessionMember | undefined>
+  /** Ordered by display name. */
+  readonly listMembers: () => Effect.Effect<ReadonlyArray<MemberRecord>>
+  /** Newest first. */
+  readonly listInvites: () => Effect.Effect<ReadonlyArray<InviteRecord>>
+  readonly findInviteByTokenHash: (tokenHash: string) => Effect.Effect<InviteRecord | undefined>
+  /** Ordered by name, with member counts. */
+  readonly listTeams: () => Effect.Effect<ReadonlyArray<Team>>
+  readonly teamExists: (teamId: TeamId) => Effect.Effect<boolean>
+  /** Ordered by display name. */
+  readonly listTeamMembers: (teamId: TeamId) => Effect.Effect<ReadonlyArray<TeamMember>>
+}
+
+export class IdentityReads extends Context.Service<IdentityReads, IdentityReadsShape>()(
+  "@audit/application/IdentityReads",
 ) {}

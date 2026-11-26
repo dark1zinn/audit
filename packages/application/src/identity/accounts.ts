@@ -2,18 +2,15 @@
  * Account creation shared by first-run setup and invite acceptance. Writes the Better Auth user and
  * credential rows directly, so the account, its membership and its grants commit together.
  */
-import { account, entities, user, userProfiles, workspaceMembers } from "@audit/db/schema"
 import { Conflict } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
 import type { Locale } from "@audit/domain/identity/schema"
 import type { WorkspaceRole } from "@audit/domain/roles"
-import { Db } from "@audit/infrastructure/database"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
-import { isUniqueViolation } from "@audit/infrastructure/persistence/errors"
 import { emit, record } from "../trail.ts"
 import { newId } from "../shared/ids.ts"
-import { PasswordHasher } from "./ports.ts"
+import { IdentityStore, PasswordHasher } from "./ports.ts"
 
 export type NewAccount = {
   readonly name: string
@@ -28,7 +25,7 @@ export const normalizeEmail = (email: string) => email.trim().toLowerCase()
 
 export const createAccount = (input: NewAccount) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* IdentityStore
     const email = normalizeEmail(input.email)
     const userId = yield* newId<UserId>()
     const passwordHash =
@@ -36,30 +33,22 @@ export const createAccount = (input: NewAccount) =>
         ? input.passwordHash
         : yield* (yield* PasswordHasher).hash(input.password)
 
-    yield* db
-      .insert(user)
-      .values({ id: userId, name: input.name, email, emailVerified: true })
+    yield* store
+      .insertAccount({
+        userId,
+        name: input.name,
+        email,
+        passwordHash,
+        timezone: input.timezone ?? "UTC",
+        locale: input.locale ?? null,
+        role: input.role,
+        invitedBy: input.invitedBy,
+      })
       .pipe(
-        Effect.catchIf(isUniqueViolation, () =>
+        Effect.catchTag("UniqueViolation", () =>
           Effect.fail(new Conflict({ message: "An account with this email already exists" })),
         ),
       )
-    yield* db.insert(account).values({
-      accountId: userId,
-      providerId: "credential",
-      userId,
-      password: passwordHash,
-    })
-    yield* db.insert(entities).values({ id: userId, type: "user", title: input.name })
-    yield* db.insert(userProfiles).values({
-      userId,
-      displayName: input.name,
-      timezone: input.timezone ?? "UTC",
-      locale: input.locale ?? null,
-    })
-    yield* db
-      .insert(workspaceMembers)
-      .values({ userId, role: input.role, invitedBy: input.invitedBy })
     // Role-based grants (workspace space, workspace-visible projects) apply from the first request.
     const authz = yield* Authz
     yield* authz.rebuild({ userId })

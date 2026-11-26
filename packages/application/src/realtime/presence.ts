@@ -5,14 +5,12 @@
  * per second per user; `update` reports whether the update was accepted.
  */
 import { Authz } from "../authz.ts"
-import { projects, userProfiles } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import { Unauthorized } from "@audit/domain/errors"
 import type { PresenceState } from "@audit/domain/realtime"
 import type { EntityId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
-import { eq } from "drizzle-orm"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
+import { RealtimeReads } from "./ports.ts"
 
 const THROTTLE_MS = 1000
 const TYPING_TTL_MS = 5000
@@ -41,7 +39,7 @@ export class Presence extends Context.Service<Presence, PresenceShape>()(
     Presence,
     Effect.gen(function* () {
       const authz = yield* Authz
-      const db = yield* Db
+      const reads = yield* RealtimeReads
       const changes = yield* Effect.acquireRelease(
         PubSub.unbounded<PresenceState>(),
         PubSub.shutdown,
@@ -66,12 +64,8 @@ export class Presence extends Context.Service<Presence, PresenceShape>()(
           if (scope === "workspace") return
           if (scope.startsWith("project:")) {
             const key = scope.slice("project:".length)
-            const [row] = yield* db
-              .select({ id: projects.id })
-              .from(projects)
-              .where(eq(projects.key, key))
-              .pipe(Effect.orDie)
-            if (row === undefined || !(yield* authz.can("project.read", row.id as EntityId))) {
+            const projectId = yield* reads.findProjectIdByKey(key)
+            if (projectId === undefined || !(yield* authz.can("project.read", projectId))) {
               return yield* denied
             }
             return
@@ -83,16 +77,6 @@ export class Presence extends Context.Service<Presence, PresenceShape>()(
           }
           return yield* denied
         })
-
-      const displayName = (userId: UserId) =>
-        db
-          .select({ name: userProfiles.displayName })
-          .from(userProfiles)
-          .where(eq(userProfiles.userId, userId))
-          .pipe(
-            Effect.map((rows) => rows[0]?.name ?? ""),
-            Effect.orDie,
-          )
 
       const leave = (scope: string, userId: UserId) =>
         Effect.gen(function* () {
@@ -113,7 +97,7 @@ export class Presence extends Context.Service<Presence, PresenceShape>()(
               const userId = actorUserId(yield* CurrentActor)
               if (userId === null) return yield* new Unauthorized({ message: "Not signed in" })
               yield* authorize(scope)
-              const name = yield* displayName(userId)
+              const name = (yield* reads.findDisplayName(userId)) ?? ""
 
               const members = scopes.get(scope) ?? new Map<UserId, Entry>()
               scopes.set(scope, members)

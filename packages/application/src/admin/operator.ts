@@ -8,16 +8,14 @@ import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { createAccount, normalizeEmail } from "../identity/accounts.ts"
 import * as identity from "../identity/commands.ts"
+import { IdentityStore } from "../identity/ports.ts"
 import { resetIdentifier } from "../identity/reset-token.ts"
 import { reindexSearch } from "../search/reindex.ts"
 import { record } from "../trail.ts"
 import type { UserId } from "@audit/domain/ids"
 import { PasswordResetLink } from "@audit/domain/identity/schema"
-import { user, verification, workspace, workspaceMembers } from "@audit/db/schema"
 import { generateToken } from "../shared/tokens.ts"
 import { AppConfig } from "../shared/config.ts"
-import { Db } from "@audit/infrastructure/database"
-import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 
 const RESET_LINK_HOURS = 24
@@ -32,13 +30,11 @@ const issueResetLink = Command.make("member.password_reset_link_created", {
   authorize: () => Effect.void,
   run: (userId) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const config = yield* AppConfig
       const token = generateToken(24)
       const expiresAt = new Date(Date.now() + RESET_LINK_HOURS * 3_600_000)
-      yield* db
-        .insert(verification)
-        .values({ identifier: resetIdentifier(token), value: userId, expiresAt })
+      yield* store.insertResetToken({ identifier: resetIdentifier(token), userId, expiresAt })
       yield* record({
         action: "member.password_reset_link_created",
         entityId: userId as UserId,
@@ -67,23 +63,17 @@ const promoteToOwner = Command.make("member.role_changed", {
   authorize: () => Effect.void,
   run: (userId) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* IdentityStore
       const authz = yield* Authz
-      const [member] = yield* db
-        .select({ role: workspaceMembers.role })
-        .from(workspaceMembers)
-        .where(eq(workspaceMembers.userId, userId as UserId))
-      if (member === undefined || member.role === "owner") return
-      yield* db
-        .update(workspaceMembers)
-        .set({ role: "owner" })
-        .where(eq(workspaceMembers.userId, userId as UserId))
+      const role = yield* store.findMemberRole(userId as UserId)
+      if (role === undefined || role === "owner") return
+      yield* store.updateMemberRole(userId as UserId, "owner")
       yield* authz.rebuild({ userId: userId as UserId })
       yield* record({
         action: "member.role_changed",
         entityId: userId as UserId,
         entityType: "user",
-        diff: { role: [member.role, "owner"] },
+        diff: { role: [role, "owner"] },
         details: { via: "cli" },
       })
     }),
@@ -91,12 +81,8 @@ const promoteToOwner = Command.make("member.role_changed", {
 
 const accountByEmail = (email: string) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ id: user.id, email: user.email })
-      .from(user)
-      .where(eq(user.email, normalizeEmail(email)))
-    return row
+    const store = yield* IdentityStore
+    return yield* store.findUserByEmail(normalizeEmail(email))
   })
 
 export type OwnerStatus = "setup" | "created" | "promoted" | "unchanged"
@@ -118,12 +104,11 @@ export const createOwner = (input: {
   readonly workspaceName: string
 }) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* IdentityStore
     const email = normalizeEmail(input.email)
-    const [existing] = yield* db.select({ id: workspace.id }).from(workspace).limit(1)
     let userId: string
     let status: OwnerStatus
-    if (existing === undefined) {
+    if (!(yield* store.workspaceExists())) {
       userId = yield* identity.completeSetup.executeUnknown({
         token: "cli",
         workspaceName: input.workspaceName,
@@ -143,13 +128,10 @@ export const createOwner = (input: {
         status = "created"
       } else {
         userId = account.id
-        const [member] = yield* db
-          .select({ role: workspaceMembers.role })
-          .from(workspaceMembers)
-          .where(eq(workspaceMembers.userId, account.id as UserId))
-        status = member?.role === "owner" ? "unchanged" : "promoted"
+        const role = yield* store.findMemberRole(account.id)
+        status = role === "owner" ? "unchanged" : "promoted"
         // Reactivating an active member is a no-op, so a deactivated owner-to-be comes back too.
-        yield* identity.reactivateMember.execute(account.id as UserId)
+        yield* identity.reactivateMember.execute(account.id)
         yield* promoteToOwner.execute(account.id)
       }
     }

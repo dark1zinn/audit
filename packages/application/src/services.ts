@@ -5,6 +5,8 @@ import type { FileReads, FileStore } from "./files/ports.ts"
 import type { NotificationReads, NotificationStore } from "./notifications/ports.ts"
 import type { PeopleReads, PeopleStore } from "./people/ports.ts"
 import type { ProjectReads, ProjectStore } from "./projects/ports.ts"
+import type { IdentityReads, IdentityStore } from "./identity/ports.ts"
+import type { RealtimeReads } from "./realtime/ports.ts"
 import type { ReferenceStore } from "./references.ts"
 import type { Transactions } from "./shared/transactions.ts"
 import type { TrailStore } from "./trail.ts"
@@ -30,3 +32,6 @@ export type PersistencePorts =
   | ChannelStore
   | MessageStore
   | ChatReads
+  | IdentityStore
+  | IdentityReads
+  | RealtimeReads

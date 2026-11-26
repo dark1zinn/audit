@@ -130,11 +130,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/admin/operator.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
   "packages/application/src/admin/passwords.ts": ["@audit/db", "@audit/infrastructure"],
   "packages/application/src/admin/queries.ts": [
     "@audit/db",
@@ -200,32 +195,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   ],
   "packages/application/src/calendar/rows.ts": ["@audit/db"],
   "packages/application/src/dev/seed-demo.ts": ["effect/sql"],
-  "packages/application/src/identity/accounts.ts": ["@audit/db", "@audit/infrastructure"],
-  "packages/application/src/identity/commands.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/identity/queries.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/identity/sessions.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/realtime/presence.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/realtime/realtime.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
   "packages/application/src/search/queries.ts": ["@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/search/recent.ts": [
     "@audit/db",
