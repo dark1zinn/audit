@@ -9,6 +9,7 @@ import {
   moveTask,
   updateTask,
 } from "@audit/application/tasks/commands"
+import { taskDetail } from "@audit/application/tasks/queries"
 import type { BoardId, ColumnId, ProjectId, TaskId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
@@ -199,5 +200,113 @@ describe("task commands by resource role", () => {
       }),
     )
     expect(refused._tag).toBe("Failure")
+  })
+})
+
+/** A task on the board, restricted so only owners, admins and `grants` can see it. */
+const restrictedTask = async (
+  title: string,
+  grants: ReadonlyArray<[Person, "viewer" | "editor"]> = [],
+) => {
+  const task = await create(owner, title)
+  await database.superuser`update entities set restricted = true where id = ${task.id}`
+  for (const [person, role] of grants) {
+    await database.superuser`insert into access_entries (resource_id, principal_type, principal_id, role)
+      values (${task.id}, 'user', ${person.userId}, ${role})`
+  }
+  return task.id as TaskId
+}
+
+/** The failure without its `id`, to compare errors about different ids. */
+const failureWithoutId = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit)
+    ? Cause.findErrorOption(exit.cause).pipe(
+        Option.map((error) => {
+          const { id: _id, ...rest } = error as { readonly id?: unknown }
+          return JSON.stringify(rest)
+        }),
+        Option.getOrElse(() => "defect"),
+      )
+    : "success"
+
+describe("setting a task's parent", () => {
+  test("an invisible parent and a missing parent fail the same way", async () => {
+    const secret = await restrictedTask("Hidden parent")
+    const missing = crypto.randomUUID() as TaskId
+    const own = await create(people.editor, "Editor's task")
+    const reparent = (parentId: TaskId) =>
+      exitAs(
+        database,
+        people.editor.actor,
+      )(updateTask.execute({ taskId: own.id as TaskId, parentId }))
+    const createUnder = (parentId: TaskId) =>
+      exitAs(
+        database,
+        people.editor.actor,
+      )(createTask.execute({ boardId, title: "Child", parentId }))
+
+    for (const attempt of [reparent, createUnder]) {
+      const hidden = await attempt(secret)
+      const absent = await attempt(missing)
+      expect(failureTag(hidden)).toBe("NotFound")
+      expect(failureTag(absent)).toBe("NotFound")
+      expect(failureWithoutId(hidden)).toBe(failureWithoutId(absent))
+    }
+    const parent = await runAs(database, owner.actor)(taskDetail(own.id as TaskId))
+    expect(parent.parentId as string | null).toBe(boardId)
+  })
+
+  test("the destination parent needs editor", async () => {
+    const viewOnly = await restrictedTask("View-only parent", [[people.editor, "viewer"]])
+    const own = await create(people.editor, "Editor's movable task")
+    const reparent = await exitAs(
+      database,
+      people.editor.actor,
+    )(updateTask.execute({ taskId: own.id as TaskId, parentId: viewOnly }))
+    expect(failureTag(reparent)).toBe("Forbidden")
+    const createUnder = await exitAs(
+      database,
+      people.editor.actor,
+    )(createTask.execute({ boardId, title: "Child", parentId: viewOnly }))
+    expect(failureTag(createUnder)).toBe("Forbidden")
+
+    const editable = await restrictedTask("Editable parent", [[people.editor, "editor"]])
+    const moved = await runAs(
+      database,
+      people.editor.actor,
+    )(updateTask.execute({ taskId: own.id as TaskId, parentId: editable }))
+    expect(moved.parentId).toBe(editable)
+  })
+
+  test("moving out of a restricted parent needs editor on that parent", async () => {
+    const parent = await restrictedTask("Restricted parent", [[people.editor, "viewer"]])
+    const child = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Granted subtask", parentId: parent }))
+    await database.superuser`insert into access_entries (resource_id, principal_type, principal_id, role)
+      values (${child.id}, 'user', ${people.editor.userId}, 'editor')`
+
+    const renamed = await runAs(
+      database,
+      people.editor.actor,
+    )(updateTask.execute({ taskId: child.id as TaskId, title: "Renamed subtask" }))
+    expect(renamed.parentId).toBe(parent)
+
+    const out = await exitAs(
+      database,
+      people.editor.actor,
+    )(updateTask.execute({ taskId: child.id as TaskId, parentId: null }))
+    expect(failureTag(out)).toBe("Forbidden")
+    const still = await runAs(database, owner.actor)(taskDetail(child.id as TaskId))
+    expect(still.parentId).toBe(parent)
+
+    await database.superuser`update access_entries set role = 'editor'
+      where resource_id = ${parent} and principal_id = ${people.editor.userId}`
+    const moved = await runAs(
+      database,
+      people.editor.actor,
+    )(updateTask.execute({ taskId: child.id as TaskId, parentId: null }))
+    expect(moved.parentId as string | null).toBe(boardId)
   })
 })

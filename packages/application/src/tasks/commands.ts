@@ -145,10 +145,20 @@ const liveDescendants = (rootId: TaskId) =>
     return found
   })
 
-/** Rejects a parent that is not a task on the same board, or that would create a cycle. */
-const requireParent = (parentId: TaskId, boardId: BoardId, self: TaskId | null) =>
+/**
+ * Rejects a parent the caller cannot see (`NotFound`, as for a missing one) or may not `action`
+ * on, one that is not a task on the same board, or one that would create a cycle.
+ */
+const requireParent = (
+  parentId: TaskId,
+  boardId: BoardId,
+  self: TaskId | null,
+  action: "task.create" | "task.update",
+) =>
   Effect.gen(function* () {
     const store = yield* TaskStore
+    const authz = yield* Authz
+    yield* authz.requireOn(action, parentId)
     const parentBoard = yield* store.findLiveTaskBoard(parentId)
     if (parentBoard === undefined || parentBoard !== boardId) {
       return yield* invalid("Parent must be a task on this board", "parentId")
@@ -157,6 +167,25 @@ const requireParent = (parentId: TaskId, boardId: BoardId, self: TaskId | null) 
     for (let depth = 0; current !== null && current !== boardId && depth < 100; depth++) {
       if (current === self) return yield* invalid("A task cannot be its own ancestor", "parentId")
       current = yield* store.findEntityParent(current)
+    }
+  })
+
+/**
+ * A task's parent decides who can see it, so moving it needs editor on the parent it leaves (when
+ * that is a task) and on where it lands: the new parent task, or the board for the top level.
+ */
+const requireReparent = (state: TaskState, parentId: TaskId | null) =>
+  Effect.gen(function* () {
+    const next = parentId ?? state.boardId
+    if (next === state.parentId) return
+    const authz = yield* Authz
+    if (state.parentId !== null && state.parentId !== state.boardId) {
+      yield* authz.requireOn("task.update", state.parentId)
+    }
+    if (parentId === null) {
+      yield* authz.requireOn("task.create", state.boardId)
+    } else {
+      yield* requireParent(parentId, state.boardId, state.id, "task.update")
     }
   })
 
@@ -375,7 +404,7 @@ export const createTask = Command.make("task.create", {
       if (columnId === undefined) return yield* invalid("Board has no columns", "columnId")
       const category = yield* columnOnBoard(columnId, input.boardId)
       if (input.parentId !== undefined && input.parentId !== null) {
-        yield* requireParent(input.parentId, input.boardId, null)
+        yield* requireParent(input.parentId, input.boardId, null, "task.create")
       }
 
       const position = yield* placeInColumn(columnId as ColumnId, undefined, null)
@@ -455,8 +484,8 @@ export const updateTask = Command.make("task.update", {
       yield* checkVersion(lock, input.version, { task: input.taskId })
       yield* assertWritable(state.projectId)
 
-      if (input.parentId !== undefined && input.parentId !== null) {
-        yield* requireParent(input.parentId, state.boardId, input.taskId)
+      if (input.parentId !== undefined) {
+        yield* requireReparent(state, input.parentId)
       }
       const description = input.description
         ? yield* cleanRichDoc(input.description, "description", "doc")
