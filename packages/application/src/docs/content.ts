@@ -13,7 +13,7 @@ import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { jsonToMarkdown } from "@audit/editor/markdown"
 import { extractMentions } from "@audit/editor/mentions"
 import { jsonToText } from "@audit/editor/text"
-import { EMPTY_DOC, jsonToState, readState } from "@audit/editor/ydoc"
+import { EMPTY_DOC, jsonToState, readState, replaceContent } from "@audit/editor/ydoc"
 import { createHash } from "node:crypto"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
@@ -25,7 +25,7 @@ import { syncReferences } from "../references.ts"
 import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
-import { type DocState, DocsReads, DocsStore } from "./ports.ts"
+import { DocsReads, DocsStore } from "./ports.ts"
 import { snapshotDoc } from "./versions.ts"
 
 export interface ExportedDoc {
@@ -107,7 +107,7 @@ export const saveDocContent = Command.make("doc.content.save", {
       const text = jsonToText(json)
       const now = new Date()
       yield* store.updateDoc(docId, {
-        ydoc: repaired ? jsonToState(json) : input.ydocState,
+        ydoc: repaired ? replaceContent(input.ydocState, json) : input.ydocState,
         content: json as Record<string, unknown>,
         contentText: text,
         lastEditedBy: userId,
@@ -153,7 +153,7 @@ export const restoreVersion = (versionId: DocVersionId, restoredBy: UserId) =>
     const store = yield* DocsStore
     const row = yield* store.findVersionSnapshot(versionId)
     if (row === undefined) return yield* new NotFound({ entity: "doc_version", id: versionId })
-    yield* replaceDocState(row.docId, { ydoc: row.snapshot, content: row.content }, restoredBy, {
+    yield* replaceDocState(row.docId, row.content, restoredBy, {
       action: "doc.version_restored",
       details: { version: row.version },
       versionKind: "restore",
@@ -161,13 +161,15 @@ export const restoreVersion = (versionId: DocVersionId, restoredBy: UserId) =>
   })
 
 /**
- * The one path that replaces a doc's content: stores the Yjs state and its JSON, snapshots the
- * result, records the trail entry, and emits one `restored` DocChanged so live sessions reload.
- * Version restore and approved AI edits both write through here.
+ * The one path that replaces a doc's content: stores `content` as a change on top of the doc's
+ * Yjs history (`replaceContent`), snapshots the result, records the trail entry, and emits one
+ * `restored` DocChanged so live sessions take the new content. Keeping the history means a client
+ * that reconnects with an older copy merges the replacement rather than duplicating its text.
+ * Version restore and approved AI edits all write through here.
  */
 export const replaceDocState = (
   docId: DocId,
-  state: DocState,
+  content: unknown,
   editedBy: UserId,
   change: {
     readonly action: string
@@ -177,13 +179,13 @@ export const replaceDocState = (
 ) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
+    const reads = yield* DocsReads
     const doc = yield* loadDoc(docId)
-    const json = isJsonNode(state.content)
-      ? yield* cleanRichDoc(state.content, "content", "doc")
-      : EMPTY_DOC
+    const json = isJsonNode(content) ? yield* cleanRichDoc(content, "content", "doc") : EMPTY_DOC
     const text = jsonToText(json)
+    const current = yield* reads.findDocState(docId)
     yield* store.updateDoc(docId, {
-      ydoc: droppedContent(state.content, json) ? jsonToState(json) : state.ydoc,
+      ydoc: replaceContent(current.ydoc, json),
       content: json as Record<string, unknown>,
       contentText: text,
       lastEditedBy: editedBy,

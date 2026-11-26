@@ -1,11 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createDoc, createDocVersion } from "@audit/application/docs/commands"
+import { compactDocs } from "@audit/application/docs/compaction"
+import { applyDocEdit, createDoc, createDocVersion } from "@audit/application/docs/commands"
+import { saveDocContent } from "@audit/application/docs/content"
+import { LiveDocuments } from "@audit/application/docs/live-documents"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { DocId, EntityId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace, PASSWORD } from "@audit/testkit/fixtures"
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider"
+import { Effect } from "effect"
 import * as Y from "yjs"
 import { type RunningServer, startServer } from "../src/main.ts"
 import { CLOSE_ACCESS_CHANGED } from "../src/presentation/realtime/socket-tracker.ts"
@@ -155,6 +159,20 @@ afterAll(async () => {
   await running?.stop()
   await db?.drop()
 })
+
+/** A doc no session has open, holding `state`, as `owner` saved it. */
+const docHolding = async (title: string, state: Uint8Array) => {
+  const created = await runAs(
+    db,
+    owner.actor,
+  )(createDoc.execute({ parentId: WORKSPACE_SPACE_ID as EntityId, title }))
+  const id = created.id as DocId
+  await db.superuser`insert into access_entries (resource_id, principal_type, principal_id, role, granted_by) values (${id}, 'user', ${editor.userId}, 'editor', ${owner.userId})`
+  await runAs(db, owner.actor)(saveDocContent.execute({ docId: id, ydocState: state }))
+  return id
+}
+
+const occurrences = (document: Y.Doc, value: string) => text(document).split(value).length - 1
 
 describe("collab", () => {
   test(
@@ -364,6 +382,87 @@ describe("collab", () => {
       socket.addEventListener("close", (event) => closed.resolve(event.code))
       socket.addEventListener("open", () => socket.send(new Uint8Array(9 * 1024 * 1024)))
       expect(await closed.promise).toBe(1009)
+    },
+    TIMEOUT,
+  )
+
+  test(
+    "a tab holding the doc from before a restore merges the restore instead of undoing it",
+    async () => {
+      const tab = new Y.Doc()
+      append(tab, "alpha")
+      const id = await docHolding("Restored offline", Y.encodeStateAsUpdate(tab))
+      const version = await runAs(
+        db,
+        owner.actor,
+      )(createDocVersion.execute({ docId: id, label: "alpha only" }))
+      append(tab, "beta")
+      await runAs(
+        db,
+        owner.actor,
+      )(saveDocContent.execute({ docId: id, ydocState: Y.encodeStateAsUpdate(tab) }))
+      const response = await fetch(`${origin}/api/docs/${id}/versions/${version.id}/restore`, {
+        method: "POST",
+        headers: { cookie: ownerCookie, origin },
+      })
+      expect(response.status).toBe(200)
+
+      // The tab reconnects with its copy, which still holds "beta".
+      const client = connect(editorCookie, tab, id)
+      expect((await client.outcome).ok).toBe(true)
+      await waitFor(() => !text(tab).includes("beta"), "the restore to reach the tab")
+      expect(occurrences(tab, "alpha")).toBe(1)
+    },
+    TIMEOUT,
+  )
+
+  test(
+    "a tab holding the doc from before an approved AI edit takes the edit without duplicating text",
+    async () => {
+      const tab = new Y.Doc()
+      append(tab, "alpha")
+      const id = await docHolding("Edited offline", Y.encodeStateAsUpdate(tab))
+      await runAs(db, owner.actor)(applyDocEdit.execute({ docId: id, markdown: "gamma" }))
+
+      const client = connect(editorCookie, tab, id)
+      expect((await client.outcome).ok).toBe(true)
+      await waitFor(() => text(tab).includes("gamma"), "the edit to reach the tab")
+      expect(occurrences(tab, "alpha")).toBe(0)
+      expect(occurrences(tab, "gamma")).toBe(1)
+    },
+    TIMEOUT,
+  )
+
+  test(
+    "a tab holding the doc from before compaction is refused instead of merging its copy",
+    async () => {
+      // Typing backwards leaves one Yjs item per character, so a rebuilt state is smaller.
+      const tab = new Y.Doc()
+      append(tab, "")
+      const line = (tab.getXmlFragment(FIELD).get(0) as Y.XmlElement).get(0) as Y.XmlText
+      for (const char of "compacted text ".repeat(20)) line.insert(0, char)
+      const id = await docHolding("Compacted", Y.encodeStateAsUpdate(tab))
+      const result = await runAs(
+        db,
+        owner.actor,
+      )(
+        compactDocs
+          .execute({ thresholdBytes: 0 })
+          .pipe(Effect.provideService(LiveDocuments, { isOpen: (open) => open !== id })),
+      )
+      expect(result.count).toBe(1)
+
+      const stale = connect(editorCookie, tab, id)
+      const closed = Promise.withResolvers<number>()
+      stale.provider.on("close", ({ event }: { event: { code: number } }) =>
+        closed.resolve(event.code),
+      )
+      expect(await closed.promise).toBe(CHANGES_NOT_SAVED)
+      stale.socket.destroy()
+
+      const fresh = connect(editorCookie, new Y.Doc(), id)
+      expect((await fresh.outcome).ok).toBe(true)
+      await waitFor(() => text(fresh.doc) === text(tab), "the fresh tab to sync")
     },
     TIMEOUT,
   )

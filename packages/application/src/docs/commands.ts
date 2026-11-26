@@ -32,7 +32,6 @@ import { assertWritable } from "../projects/read.ts"
 import { emit, record } from "../trail.ts"
 import { contentFingerprint, importMarkdown, replaceDocState, restoreVersion } from "./content.ts"
 import { markdownDoc } from "../rich-text.ts"
-import { jsonToState } from "@audit/editor/ydoc"
 import { loadDoc, positionAmong, toNode } from "./read.ts"
 import { type DocPatch, DocsReads, DocsStore } from "./ports.ts"
 import { snapshotDoc, toVersion } from "./versions.ts"
@@ -553,12 +552,11 @@ export const applyDocEdit = Command.make("doc.edit.apply", {
             message: "The document changed after this edit was proposed",
           })
       }
-      yield* replaceDocState(
-        input.docId,
-        { ydoc: jsonToState(json), content: json as Record<string, unknown> },
-        userId,
-        { action: "doc.ai_edit_applied", details: {}, versionKind: "auto" },
-      )
+      yield* replaceDocState(input.docId, json, userId, {
+        action: "doc.ai_edit_applied",
+        details: {},
+        versionKind: "auto",
+      })
       return toNode(yield* loadDoc(input.docId))
     }),
 })

@@ -17,6 +17,7 @@ import { DocChanged } from "@audit/domain/events"
 import type { DocId, UserId } from "@audit/domain/ids"
 import {
   Hocuspocus,
+  type beforeSyncPayload,
   type onAuthenticatePayload,
   type onLoadDocumentPayload,
   type onStoreDocumentPayload,
@@ -89,6 +90,23 @@ const isRefusal = (error: unknown): boolean => {
 }
 
 const rejected = (reason: string): Error => Object.assign(new Error(reason), { reason })
+
+/** Yjs sync message announcing a client's state vector (y-protocols `messageYjsSyncStep1`). */
+const SYNC_STEP_1 = 0
+
+/**
+ * Whether a client's state vector shares no history with the document: both hold edits, but from
+ * disjoint sets of Yjs clients. That client holds a copy from before the doc's state was rebuilt
+ * (compaction) and merging it would duplicate the whole text. A client that ever synced with the
+ * current state has its creator's id; a new one has an empty vector.
+ */
+const foreignHistory = (clientVector: Uint8Array, document: Y.Doc): boolean => {
+  const client = Y.decodeStateVector(clientVector)
+  const server = Y.decodeStateVector(Y.encodeStateVector(document))
+  if (client.size === 0 || server.size === 0) return false
+  for (const id of client.keys()) if (server.has(id)) return false
+  return true
+}
 
 /** The doc id in a `doc:<uuid>` document name. */
 const docIdOf = (documentName: string): DocId => {
@@ -204,6 +222,14 @@ export const createCollab = (options: CollabOptions): Collab => {
       const state = await runtime.runPromise(loadDocState(docIdOf(data.documentName)))
       // Returning a Uint8Array makes Hocuspocus apply it to the in-memory document.
       return state.ydoc ?? undefined
+    },
+
+    async beforeSync(data: beforeSyncPayload) {
+      if (data.type !== SYNC_STEP_1 || !foreignHistory(data.payload, data.document)) return
+      // The client must drop its copy and reload; the close code tells it its changes were not
+      // saved. Throwing stops Hocuspocus from applying anything this client sends next.
+      socketsByRequest.get(data.connection.request)?.ws?.close(CHANGES_NOT_SAVED, "stale-document")
+      throw rejected("stale-document")
     },
 
     async onStoreDocument(data: onStoreDocumentPayload) {

@@ -8,7 +8,6 @@ import type { DomainEvent } from "@audit/domain/events"
 import { Conflict, NotFound } from "@audit/domain/errors"
 import type { CommentId, DocId, UserId } from "@audit/domain/ids"
 import { defineJob, Jobs } from "../shared/jobs.ts"
-import { jsonToState } from "@audit/editor/ydoc"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { Effect, Schema, Stream } from "effect"
 import { Authz } from "../authz.ts"
@@ -16,7 +15,8 @@ import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity } from "../entities.ts"
 import { EventBus } from "../shared/event-bus.ts"
-import { saveDocContent } from "../docs/content.ts"
+import { replaceDocState } from "../docs/content.ts"
+import { assertWritable } from "../projects/read.ts"
 import { record } from "../trail.ts"
 import { generateStructured } from "./generate.ts"
 import { AiUpkeepStore } from "./ports.ts"
@@ -285,21 +285,17 @@ export const acceptDocSuggestion = Command.make("doc.upkeep.accept", {
           message: "The text has changed since this suggestion; dismiss it instead",
         })
       }
-      yield* saveDocContent.execute({
-        docId: suggestion.docId,
-        ydocState: jsonToState(updated),
+      if (doc.projectId !== null) yield* assertWritable(doc.projectId)
+      // Through the doc's own history and pushed into live sessions, like any content replacement.
+      yield* replaceDocState(suggestion.docId, updated, userId, {
+        action: "doc.ai_edit_accepted",
+        details: { commentId: id, quote, replacement },
+        versionKind: "auto",
       })
       yield* store.resolveSuggestion(id, {
         ...suggestion.ai,
         status: "accepted",
         acceptedBy: userId,
-      })
-      yield* record({
-        action: "doc.ai_edit_accepted",
-        entityId: suggestion.docId,
-        entityType: "doc",
-        projectId: doc.projectId,
-        details: { commentId: id, quote, replacement },
       })
     }),
 })

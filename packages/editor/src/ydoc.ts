@@ -46,5 +46,27 @@ export const readState = (state: Uint8Array): { json: JsonNode; otherRoots: stri
   return { json: ydocToJson(ydoc), otherRoots }
 }
 
-/** Yjs state from Tiptap JSON. Used by the server when it writes content without a live session. */
+/** A fresh Yjs state from Tiptap JSON, for a new doc. Existing docs change through `replaceContent`. */
 export const jsonToState = (json: JsonNode): Uint8Array => ydocToState(jsonToYdoc(json))
+
+/**
+ * The state `current` becomes when its document is replaced by `json`: the same Yjs history with
+ * the fragment's content swapped. A client holding an older copy of the doc then merges the
+ * replacement instead of keeping its own copy of the text beside it. Without a current state, a
+ * fresh one.
+ */
+export const replaceContent = (current: Uint8Array | null, json: JsonNode): Uint8Array => {
+  if (current === null || current.byteLength === 0) return jsonToState(json)
+  const ydoc = new Y.Doc()
+  Y.applyUpdate(ydoc, current)
+  const target = ydoc.getXmlFragment(FIELD)
+  const nodes = jsonToYdoc(json)
+    .getXmlFragment(FIELD)
+    .toArray()
+    .flatMap((node) => (node instanceof Y.XmlHook ? [] : [node.clone()]))
+  ydoc.transact(() => {
+    target.delete(0, target.length)
+    target.insert(0, nodes)
+  })
+  return ydocToState(ydoc)
+}
