@@ -15,7 +15,7 @@ import type { AppConfigShape } from "@audit/infrastructure/config"
 import { sha256Hex } from "@audit/infrastructure/crypto"
 import { RESET_IDENTIFIER_PREFIX, resetIdentifier } from "@audit/application/identity/reset-token"
 import { Redacted } from "effect"
-import { CLIENT_IP_HEADER } from "./client-ip.ts"
+import { CLIENT_IP_HEADER } from "./presentation/http/middleware/client-ip.ts"
 import { makeSignInLockout } from "./signin-lockout.ts"
 import { makeResetRequestLimit } from "./reset-request-limit.ts"
 import type { TrailWriter } from "./trail-writer.ts"
@@ -152,7 +152,7 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
       useSecureCookies: secure,
       defaultCookieAttributes: { httpOnly: true, secure, sameSite: "lax" },
       database: { generateId: () => Bun.randomUUIDv7() },
-      // The Bun shell sets this header from the socket or the trusted proxy (see server.ts).
+      // The client-ip middleware sets this header from the socket or the trusted proxy.
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
     rateLimit: {

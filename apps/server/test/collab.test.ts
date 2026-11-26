@@ -7,7 +7,7 @@ import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace, PASSWORD } from "@audit/testkit/fixtures"
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider"
 import * as Y from "yjs"
-import { type RunningServer, startServer } from "../src/server.ts"
+import { type RunningServer, startServer } from "../src/main.ts"
 
 const FIELD = "default"
 const TIMEOUT = 30_000

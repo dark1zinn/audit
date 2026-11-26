@@ -11,7 +11,7 @@ import { readAppConfig } from "@audit/infrastructure/config"
 import { Data, Effect, Layer, ManagedRuntime } from "effect"
 import { SqlClient } from "effect/sql"
 import { makeRandom } from "./seed-demo.ts"
-import { makeCoreLayer } from "./server.ts"
+import { makeInfrastructureLayer } from "./composition/layers.ts"
 
 /** The database has no workspace member to run the benchmark as. */
 export class NoMember extends Data.TaggedError("NoMember")<{ readonly message: string }> {}
@@ -107,7 +107,7 @@ const program = Effect.gen(function* () {
 })
 
 const config = await Effect.runPromise(readAppConfig)
-const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
 try {
   const { searchSamples, quickSamples } = await runtime.runPromise(program)
   summarize("search", searchSamples)

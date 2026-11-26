@@ -1,0 +1,60 @@
+/**
+ * Infrastructure layers shared by every entry point: the server, the CLI and the search benchmark.
+ */
+import { PasswordBreaches } from "@audit/application/admin/passwords"
+import { liveAiModels } from "@audit/application/ai/models"
+import { Authz } from "@audit/application/authz"
+import { EventBus } from "@audit/application/event-bus"
+import { Mailer } from "@audit/application/notifications/mail"
+import { PushTransport } from "@audit/application/notifications/push"
+import { vapidConfig } from "@audit/application/notifications/vapid"
+import { BlobStore } from "@audit/infrastructure/blob-store"
+import { AppConfig, type AppConfigShape } from "@audit/infrastructure/config"
+import { Secrets } from "@audit/infrastructure/crypto"
+import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
+import { outboundHttp } from "@audit/infrastructure/http"
+import { pgBossLayer } from "@audit/infrastructure/jobs"
+import { Layer, Option, Redacted } from "effect"
+import { jobDefinitions } from "../jobs.ts"
+import { observabilityLayer } from "../observability.ts"
+
+/** Web push always has keys (env or generated per workspace); email stays off until SMTP is set. */
+const notificationTransports = (config: AppConfigShape) =>
+  Layer.mergeAll(
+    PushTransport.live(vapidConfig).pipe(Layer.provide(Secrets.layer)),
+    Option.match(Option.all({ smtp: config.smtpUrl, from: config.mailFrom }), {
+      onNone: () => Mailer.disabled,
+      onSome: ({ smtp, from }) => Mailer.smtp(Redacted.value(smtp), from),
+    }),
+  )
+
+/** Infrastructure shared by every entry point; built once per process. */
+export const makeInfrastructureLayer = (config: AppConfigShape) => {
+  const base = Layer.mergeAll(
+    Layer.succeed(AppConfig, config),
+    databaseLayer({ url: config.databaseUrl, role: APP_ROLE }),
+    observabilityLayer(config),
+  )
+  const services = Layer.mergeAll(
+    Authz.layer,
+    EventBus.layer,
+    BlobStore.layer,
+    PasswordBreaches.live,
+    outboundHttp,
+    liveAiModels.pipe(Layer.provide(outboundHttp)),
+    Secrets.layer,
+    notificationTransports(config),
+    pgBossLayer({
+      url: config.databaseUrl,
+      setupUrl: config.databaseMigratorUrl,
+      jobs: jobDefinitions,
+    }),
+  )
+  return services.pipe(Layer.provideMerge(base))
+}
+
+/** Database and secrets only: enough to chain the trail without starting the job runner. */
+export const makeTrailLayer = (config: AppConfigShape) =>
+  Layer.mergeAll(databaseLayer({ url: config.databaseUrl, role: APP_ROLE }), Secrets.layer).pipe(
+    Layer.provide(Layer.succeed(AppConfig, config)),
+  )

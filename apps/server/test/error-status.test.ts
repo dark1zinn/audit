@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { PASSWORD, setupWorkspace, type Person } from "@audit/testkit/fixtures"
-import { type RunningServer, startServer } from "../src/server.ts"
+import { type RunningServer, startServer } from "../src/main.ts"
 
 let db: TestDatabase
 let running: RunningServer

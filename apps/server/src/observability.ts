@@ -6,7 +6,7 @@
  *   OTEL_EXPORTER_OTLP_ENDPOINT  when set, logs, metrics and traces are also exported over OTLP/HTTP
  *   AUDIT_VERSION  reported as the OpenTelemetry service version
  */
-import { Config, Context, Effect, Layer, Logger, LogLevel, Option, References } from "effect"
+import { Config, Effect, Layer, Logger, LogLevel, Option, References } from "effect"
 import { FetchHttpClient } from "effect/http"
 import * as Otlp from "effect/observability/Otlp"
 import type { AppConfigShape } from "@audit/infrastructure/config"
@@ -54,15 +54,6 @@ export const loggingLayer = (config: AppConfigShape) =>
     }),
   )
 
-/**
- * The same console logger as a context for web handlers. Loggers set by a layer do not reach
- * request fibers that `HttpRouter.toWebHandler` creates, so each handler call carries them.
- */
-export const consoleContext = (config: AppConfigShape): Context.Context<never> =>
-  Context.make(Logger.CurrentLoggers, new Set([Effect.runSync(logger)])).pipe(
-    Context.add(References.MinimumLogLevel, parseLogLevel(config.logLevel)),
-  ) as Context.Context<never>
-
 /** OTLP export of logs, metrics and traces when an endpoint is configured; console logging stays on. */
 export const otelLayer = (config: AppConfigShape) =>
   Option.match(config.otelEndpoint, {
@@ -78,13 +69,3 @@ export const otelLayer = (config: AppConfigShape) =>
 /** Every telemetry layer the runtime needs, built once per process. */
 export const observabilityLayer = (config: AppConfigShape) =>
   Layer.mergeAll(loggingLayer(config), otelLayer(config))
-
-/** Accepts the caller's `x-request-id` when it is a sane token; otherwise mints one. */
-export const requestIdFrom = (header: string | null): string =>
-  header !== null && /^[A-Za-z0-9._-]{1,128}$/.test(header) ? header : crypto.randomUUID()
-
-export const withRequestId = (request: Request, requestId: string): Request => {
-  const headers = new Headers(request.headers)
-  headers.set("x-request-id", requestId)
-  return new Request(request, { headers })
-}

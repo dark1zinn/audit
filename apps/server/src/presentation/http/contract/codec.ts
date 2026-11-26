@@ -1,7 +1,7 @@
 /**
  * Decodes requests and encodes responses with the schemas the contract stores on each endpoint, the
- * way `HttpApiBuilder` does: a request that does not decode is a 400 with an empty body, a declared
- * error answers its status with its JSON encoding, and anything else is a defect.
+ * way Effect's own HttpApi server does: a request that does not decode is a 400 with an empty body,
+ * a declared error answers its status with its JSON encoding, and anything else is a defect.
  */
 import { Unauthorized } from "@audit/contracts/errors"
 import { Data, Effect, Schema, SchemaAST } from "effect"

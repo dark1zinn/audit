@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
-import { type RunningServer, startServer } from "../src/server.ts"
+import { type RunningServer, startServer } from "../src/main.ts"
 
 const opened: Array<{ database: TestDatabase; running: RunningServer }> = []
 

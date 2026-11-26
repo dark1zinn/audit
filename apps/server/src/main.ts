@@ -1,0 +1,190 @@
+/**
+ * The one process: builds the runtimes, wires the Hono app (see `presentation/http/app.ts` for the
+ * routes) and serves it with `Bun.serve`, which also dispatches WebSocket events.
+ */
+import { assertPasswordAllowed } from "@audit/application/admin/passwords"
+import { Authz } from "@audit/application/authz"
+import { LiveDocuments } from "@audit/application/docs/live-documents"
+import { sendResetPasswordEmail } from "@audit/application/notifications/account-mail"
+import { trailChainer } from "@audit/application/trail-chain"
+import { loadTrailKey } from "@audit/application/trail-key"
+import type { UserId } from "@audit/domain/ids"
+import type { AppConfigShape } from "@audit/infrastructure/config"
+import { migrateDatabase, migrationStatus } from "@audit/infrastructure/database"
+import type { ServerWebSocket } from "bun"
+import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
+import { type AuthHandle, makeAuth } from "./auth.ts"
+import { type CollabSocketData, createCollab } from "./collab.ts"
+import { makeInfrastructureLayer } from "./composition/layers.ts"
+import { jobWorkersLayer } from "./jobs.ts"
+import { Presence } from "./presence.ts"
+import { createHttpApp } from "./presentation/http/app.ts"
+import { RpcUpgrade, rpcLayer } from "./presentation/realtime/rpc.ts"
+import { type RpcSocketData, rpcSocketHandlers } from "./presentation/realtime/websocket.ts"
+import type { SocketData } from "./presentation/socket-data.ts"
+import { rateLimiterLayer } from "./rate-limit.ts"
+import { Realtime } from "./realtime.ts"
+import { sessionsLayer } from "./sessions.ts"
+import { SetupToken } from "./setup-token.ts"
+import { createSocketTracker, recheckSession, resolveSession } from "./socket-tracker.ts"
+import { makeTrailWriter } from "./trail-writer.ts"
+
+const isRpcSocket = (ws: ServerWebSocket<SocketData>): ws is ServerWebSocket<RpcSocketData> =>
+  ws.data.kind === "rpc"
+
+const isCollabSocket = (ws: ServerWebSocket<SocketData>): ws is ServerWebSocket<CollabSocketData> =>
+  ws.data.kind === "collab"
+
+export interface RunningServer {
+  readonly server: Bun.Server<SocketData>
+  readonly stop: () => Promise<void>
+}
+
+export const startServer = async (config: AppConfigShape): Promise<RunningServer> => {
+  await Effect.runPromise(migrateDatabase(config.databaseMigratorUrl))
+
+  const infrastructure = makeInfrastructureLayer(config)
+  const runtime = ManagedRuntime.make(infrastructure)
+  // Refuse to start under a secret that cannot open the trail key: every audit write needs it.
+  await runtime.runPromise(loadTrailKey)
+  // Chains the audit trail as commands commit; stopped with the server, before the runtime goes.
+  const chainer = runtime.runFork(Effect.scoped(trailChainer))
+
+  const auth: AuthHandle = makeAuth({
+    config,
+    canSignIn: (userId) =>
+      runtime.runPromise(
+        Effect.gen(function* () {
+          const authz = yield* Authz
+          return (yield* authz.workspaceRole(userId as UserId)) !== null
+        }),
+      ),
+    checkPassword: (password) =>
+      runtime.runPromise(
+        assertPasswordAllowed(password).pipe(
+          Effect.as<string | null>(null),
+          Effect.catch((error) => Effect.succeed(error.message)),
+        ),
+      ),
+    trail: makeTrailWriter(runtime),
+    sendResetPassword: (input) => runtime.runPromise(sendResetPasswordEmail(input)),
+  })
+
+  const sessions = sessionsLayer(auth)
+
+  // Shares the memo map so Db, Authz and EventBus are the same instances as in `runtime`.
+  const collabRuntime = ManagedRuntime.make(sessions.pipe(Layer.provideMerge(infrastructure)), {
+    memoMap: runtime.memoMap,
+  })
+  const tracker = createSocketTracker(collabRuntime)
+  const collab = createCollab({ runtime: collabRuntime, tracker })
+
+  // Compaction reads the collaboration server's open docs; the jobs see them through the layer.
+  const liveDocuments = Layer.succeed(LiveDocuments, { isOpen: (docId) => collab.isOpen(docId) })
+
+  const serverLayer = Layer.mergeAll(
+    sessions,
+    SetupToken.layer,
+    rateLimiterLayer({
+      join: { max: 20, windowMs: 10 * 60_000 },
+      signup: { max: 10, windowMs: 60 * 60_000 },
+    }),
+    Presence.layer,
+    Realtime.layer,
+    jobWorkersLayer,
+  ).pipe(Layer.provideMerge(liveDocuments), Layer.provideMerge(infrastructure))
+
+  const serverRuntime = ManagedRuntime.make(rpcLayer.pipe(Layer.provideMerge(serverLayer)), {
+    memoMap: runtime.memoMap,
+  })
+  const upgrade = await serverRuntime.runPromise(Effect.service(RpcUpgrade))
+  await collab.start()
+  await tracker.start()
+
+  const app = createHttpApp({
+    runtime: serverRuntime,
+    config,
+    authHandler: auth.handler,
+    collab,
+    rpc: { upgrade },
+    checkReady: () =>
+      runtime.runPromise(migrationStatus).then(
+        (status) => status.ready,
+        () => false,
+      ),
+  })
+
+  /** Tracks an RPC socket for the access sweep once its session resolves. */
+  const trackRpc = async (ws: ServerWebSocket<RpcSocketData>) => {
+    const session = await resolveSession(collabRuntime, ws.data.headers)
+    if (session._tag === "None" || ws.data.closed === true) return
+    ws.data.untrack = tracker.track({
+      userId: session.value.actor.userId,
+      close: (code, reason) => ws.close(code, reason),
+      stillAllowed: async () => {
+        const current = await recheckSession(collabRuntime, ws.data.headers)
+        return current._tag === "Some" && !current.value.twoFactorRequired
+      },
+    })
+  }
+
+  const server: Bun.Server<SocketData> = Bun.serve<SocketData>({
+    port: config.port,
+    // Seconds an idle keep-alive connection stays open. Longer than common reverse-proxy upstream
+    // idle timeouts (Traefik 90 s, nginx 60 s), so the proxy closes first; if the app closed first,
+    // a request racing the close would fail (a POST becomes a 502 at the proxy).
+    idleTimeout: 120,
+    fetch: (request, bunServer) => app.fetch(request, { server: bunServer }),
+    websocket: {
+      open(ws) {
+        if (isCollabSocket(ws)) collab.open(ws)
+        else if (isRpcSocket(ws)) {
+          rpcSocketHandlers.open(ws)
+          void trackRpc(ws)
+        }
+      },
+      message(ws, message) {
+        if (isCollabSocket(ws)) collab.message(ws, message)
+        else if (isRpcSocket(ws)) rpcSocketHandlers.message(ws, message)
+      },
+      close(ws, code, reason) {
+        if (isCollabSocket(ws)) collab.close(ws, code, reason)
+        else if (isRpcSocket(ws)) {
+          ws.data.closed = true
+          ws.data.untrack?.()
+          rpcSocketHandlers.close(ws, code, reason)
+        }
+      },
+    },
+  })
+
+  return {
+    server,
+    stop: async () => {
+      // In order: stop accepting connections (in-flight requests finish); land collab stores while
+      // their runtime is alive; then drop what remains (open RPC sockets) before the services
+      // underneath go away. A failing step must not skip the rest, so the first error is rethrown
+      // only after every step ran.
+      const steps: ReadonlyArray<() => Promise<unknown>> = [
+        () => server.stop(false),
+        () => collab.shutdown(),
+        () => tracker.stop(),
+        () => server.stop(true),
+        () => serverRuntime.dispose(),
+        () => collabRuntime.dispose(),
+        () => runtime.runPromise(Fiber.interrupt(chainer)),
+        () => runtime.dispose(),
+        () => auth.close(),
+      ]
+      let failure: { readonly error: unknown } | undefined
+      for (const step of steps) {
+        try {
+          await step()
+        } catch (error) {
+          failure ??= { error }
+        }
+      }
+      if (failure !== undefined) throw failure.error
+    },
+  }
+}

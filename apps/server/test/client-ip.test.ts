@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { clientIpFromForwarded } from "../src/client-ip.ts"
+import { clientIpFromForwarded } from "../src/presentation/http/middleware/client-ip.ts"
 
 describe("clientIpFromForwarded", () => {
   test("one trusted proxy: the rightmost entry is the peer it saw, not a spoofed leftmost value", () => {

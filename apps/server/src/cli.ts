@@ -10,7 +10,8 @@ import { rotateSecrets } from "@audit/application/admin/secret-rotation"
 import { type AppConfigShape, readAppConfig } from "@audit/infrastructure/config"
 import { migrateDatabase } from "@audit/infrastructure/database"
 import { Effect, Layer, ManagedRuntime, Redacted } from "effect"
-import { makeCoreLayer, makeTrailLayer, startServer } from "./server.ts"
+import { makeInfrastructureLayer, makeTrailLayer } from "./composition/layers.ts"
+import { startServer } from "./main.ts"
 import { seedDemo } from "./seed-demo.ts"
 import { basename } from "node:path"
 import {
@@ -93,7 +94,7 @@ const describeVerdict = (verdict: TrailVerification): string => {
 const verify = async () => {
   const config = await loadConfig()
   const expectedHead = parseHead(flagValue("--head"))
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   const result = await runtime.runPromise(
     verifyTrail(expectedHead === undefined ? {} : { expectedHead }).pipe(
       Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
@@ -107,7 +108,7 @@ const verify = async () => {
 
 const seed = async (force: boolean) => {
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     await runtime.runPromise(
       seedDemo({ force }).pipe(
@@ -130,7 +131,7 @@ const rotateSecret = async (from: string | undefined) => {
     return
   }
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const result = await runtime.runPromise(
       rotateSecrets(Redacted.make(from))
@@ -189,7 +190,7 @@ const createOwnerCommand = async () => {
   const email = flagValue("--email")
   if (email === undefined) return fail("create-owner needs --email <address>")
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const owner = await runtime.runPromise(
       createOwner({
@@ -209,7 +210,7 @@ const resetPasswordCommand = async (email: string | undefined) => {
   if (email === undefined)
     return fail("reset-password needs an email: audit reset-password <email>")
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const link = await runtime.runPromise(
       resetPassword(email).pipe(
@@ -226,7 +227,7 @@ const resetPasswordCommand = async (email: string | undefined) => {
 
 const reindexCommand = async () => {
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const result = await runtime.runPromise(
       reindex.pipe(
@@ -242,7 +243,7 @@ const reindexCommand = async () => {
 
 const reembedCommand = async () => {
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const result = await runtime.runPromise(
       reembed.pipe(
@@ -282,7 +283,7 @@ const backupCommand = async () => {
     recipients,
   })
   if (chained && (await trailKeyPresent(databaseUrl))) {
-    const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+    const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
     try {
       await runtime.runPromise(
         backupCreated
@@ -320,7 +321,7 @@ const restoreCommand = async (path: string | undefined) => {
   })
   // The dump can hold committed entries the chainer had not reached yet; chain them first.
   await chainCommitted(config)
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const expectedHead = manifestTrailHead(result.manifest) ?? undefined
     const verdict = await runtime.runPromise(

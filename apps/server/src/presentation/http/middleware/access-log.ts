@@ -4,7 +4,7 @@ import type { AppEnv } from "../env.ts"
 
 /** One log line per response, through the server runtime's logger. Health probes are skipped. */
 export const accessLog =
-  <R>(runtime: ManagedRuntime.ManagedRuntime<R, never>): MiddlewareHandler<AppEnv> =>
+  <R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>): MiddlewareHandler<AppEnv> =>
   async (c, next) => {
     const started = performance.now()
     await next()

@@ -1,0 +1,88 @@
+/**
+ * Effect RPC over the `/rpc` WebSocket: realtime subscriptions, presence and AI chat. The upgrade
+ * runs through Bun's own `server.upgrade`, bridged in `websocket.ts`.
+ */
+import { AiRpcs } from "@audit/contracts/ai/rpc"
+import { RpcAuthentication } from "@audit/contracts/http"
+import { RealtimeRpcs } from "@audit/contracts/realtime"
+import { CurrentActor } from "@audit/domain/actor"
+import { Unauthorized } from "@audit/domain/errors"
+import { Context, Effect, Layer, type ManagedRuntime, type Scope } from "effect"
+import { HttpServerRequest, type HttpServerResponse } from "effect/http"
+import { RpcSerialization, RpcServer } from "effect/rpc"
+import type { Hono } from "hono"
+import { AiRpcLive } from "../../ai-rpc.ts"
+import { RealtimeRpcLive } from "../../realtime.ts"
+import { Sessions } from "../../sessions.ts"
+import type { AppEnv } from "../http/env.ts"
+import { upgradeWaiters, withBunUpgrade } from "./websocket.ts"
+
+/** Upgrades the current request to an RPC socket and serves it until it closes. */
+export class RpcUpgrade extends Context.Service<
+  RpcUpgrade,
+  Effect.Effect<
+    HttpServerResponse.HttpServerResponse,
+    never,
+    Scope.Scope | HttpServerRequest.HttpServerRequest
+  >
+>()("@audit/server/RpcUpgrade") {}
+
+/** One socket protocol for the RPC server, and the upgrade effect that feeds it. */
+const rpcProtocolLayer = Layer.effectContext(
+  Effect.map(RpcServer.makeProtocolWithHttpEffectWebsocket, ({ protocol, httpEffect }) =>
+    Context.make(RpcServer.Protocol, protocol).pipe(Context.add(RpcUpgrade, httpEffect)),
+  ),
+).pipe(Layer.provide(RpcSerialization.layerJson))
+
+const RpcAuthenticationLive = Layer.effect(
+  RpcAuthentication,
+  Effect.gen(function* () {
+    const sessions = yield* Sessions
+    // The cookie travels on the WebSocket upgrade; its headers are merged into every RPC request.
+    return RpcAuthentication.of((effect, { headers }) =>
+      Effect.gen(function* () {
+        const resolved = yield* sessions.resolve(new Headers(headers as Record<string, string>))
+        // A session still waiting on its second factor is not authenticated for RPC.
+        if (resolved.twoFactorRequired) {
+          return yield* new Unauthorized({ message: "Two-factor authentication required" })
+        }
+        return yield* Effect.provideService(effect, CurrentActor, resolved.actor)
+      }),
+    )
+  }),
+)
+
+/** The RPC server and its protocol; provides `RpcUpgrade` for the route. */
+export const rpcLayer = RpcServer.layer(RealtimeRpcs.merge(AiRpcs)).pipe(
+  Layer.provide([RealtimeRpcLive, AiRpcLive, RpcAuthenticationLive]),
+  Layer.provideMerge(rpcProtocolLayer),
+)
+
+/**
+ * `GET /rpc`: answers once the socket is upgraded (Bun ignores the response then), or 500 when the
+ * upgrade effect ends first because the upgrade was refused.
+ */
+export const rpcRoute = <R>(
+  app: Hono<AppEnv>,
+  runtime: ManagedRuntime.ManagedRuntime<R, unknown>,
+  upgrade: RpcUpgrade["Service"],
+): void => {
+  app.get("/rpc", async (c) => {
+    const request = withBunUpgrade(HttpServerRequest.fromWeb(c.req.raw), c.env.server)
+    const upgraded = new Promise<"upgraded">((resolve) => {
+      upgradeWaiters.set(c.req.raw, () => resolve("upgraded"))
+    })
+    const fiber = runtime.runFork(
+      upgrade.pipe(
+        Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+        Effect.scoped,
+        Effect.annotateLogs({ requestId: c.var.requestId }),
+      ),
+    )
+    const ended = new Promise<"ended">((resolve) => {
+      fiber.addObserver(() => resolve("ended"))
+    })
+    const outcome = await Promise.race([upgraded, ended])
+    return outcome === "upgraded" ? new Response(null) : new Response(null, { status: 500 })
+  })
+}
