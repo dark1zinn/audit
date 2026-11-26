@@ -6,6 +6,7 @@ import { CurrentActor } from "@audit/domain/actor"
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import type { CalendarId, ChannelId, ColumnId, TaskId, UserId } from "@audit/domain/ids"
 import { BoardId, DocId, EntityId } from "@audit/domain/ids"
+import type { EntityType } from "@audit/domain/entity"
 import type { RelationKind } from "@audit/domain/tasks/schema"
 import { Effect, Schema } from "effect"
 import { createEvent } from "../calendar/commands.ts"
@@ -19,7 +20,7 @@ import { retrieveContext } from "./retrieval.ts"
 import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
 import { myTasks as myTasksQuery, taskDetail } from "../tasks/queries.ts"
 import { Authz } from "../authz.ts"
-import { AiReads } from "./ports.ts"
+import { AiReads, type EntityLabel } from "./ports.ts"
 import type { ProposalDraft, ProposalPreview } from "./proposals.ts"
 import { richDocFromText } from "./text.ts"
 import { jsonToText } from "@audit/editor/text"
@@ -74,22 +75,54 @@ const parseDate = (value: string, field: string) => {
     : Effect.succeed(date)
 }
 
+// Previews name every target as the user sees it (task key and title, column, channel, people),
+// resolved here under the user's visibility, so an approval card shows what the change hits.
+// Targets the user cannot see are unknown, like missing ones.
+
+/** A live entity of `type` the caller can see, with its label; otherwise `Unknown <what>`. */
+const visibleEntity = (
+  entityId: string,
+  type: EntityType,
+  what: string,
+  field: string,
+): Effect.Effect<EntityLabel, ValidationError, AiReads | CurrentActor> =>
+  Effect.gen(function* () {
+    const reads = yield* AiReads
+    const label = yield* reads.findEntityLabel(yield* CurrentActor, EntityId.make(entityId))
+    if (label?.type !== type)
+      return yield* new ValidationError({ message: `Unknown ${what}`, field })
+    return label
+  })
+
+/** `KEY-12 Title` for a task the caller can see. */
+const taskName = (taskId: TaskId, field: string) =>
+  visibleEntity(taskId, "task", "task", field).pipe(
+    Effect.map((label) => `${label.taskKey ?? ""} ${label.title}`.trim()),
+  )
+
+/** A visible column with its board, named `Board / Column`. */
+const visibleColumn = (columnId: ColumnId) =>
+  Effect.gen(function* () {
+    const reads = yield* AiReads
+    const column = yield* reads.findColumn(yield* CurrentActor, columnId)
+    if (column === undefined) {
+      return yield* new ValidationError({ message: "Unknown column", field: "columnId" })
+    }
+    return { boardId: column.boardId, name: `${column.boardTitle} / ${column.name}` }
+  })
+
 export const createTaskRequest = (input: {
   readonly columnId: ColumnId
   readonly title: string
   readonly description?: string
 }) =>
   Effect.gen(function* () {
-    const reads = yield* AiReads
-    const boardId = yield* reads.findColumnBoard(yield* CurrentActor, input.columnId)
-    if (boardId === undefined) {
-      return yield* new ValidationError({ message: "Unknown column", field: "columnId" })
-    }
+    const column = yield* visibleColumn(input.columnId)
     return yield* request({
       command: "task.create",
       schema: createTask.input,
       input: {
-        boardId: BoardId.make(boardId),
+        boardId: BoardId.make(column.boardId),
         columnId: input.columnId,
         title: input.title,
         ...(input.description === undefined
@@ -98,7 +131,10 @@ export const createTaskRequest = (input: {
       },
       preview: {
         summary: `Create task "${input.title}"`,
-        fields: [{ label: "Title", value: input.title }],
+        fields: [
+          { label: "Column", value: column.name },
+          { label: "Title", value: input.title },
+        ],
       },
       target: input.columnId,
     })
@@ -109,50 +145,76 @@ export const updateTaskRequest = (input: {
   readonly title?: string
   readonly description?: string
 }) =>
-  request({
-    command: "task.update",
-    schema: updateTask.input,
-    input: {
-      taskId: input.taskId,
-      ...(input.title === undefined ? {} : { title: input.title }),
-      ...(input.description === undefined
-        ? {}
-        : { description: richDocFromText(input.description) }),
-    },
-    preview: {
-      summary: "Update task",
-      fields: [
-        ...(input.title === undefined ? [] : [{ label: "Title", value: input.title }]),
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    return yield* request({
+      command: "task.update",
+      schema: updateTask.input,
+      input: {
+        taskId: input.taskId,
+        ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.description === undefined
-          ? []
-          : [{ label: "Description", value: input.description }]),
-      ],
-    },
-    target: input.taskId,
+          ? {}
+          : { description: richDocFromText(input.description) }),
+      },
+      preview: {
+        summary: `Update task ${task}`,
+        fields: [
+          { label: "Task", value: task },
+          ...(input.title === undefined ? [] : [{ label: "Title", value: input.title }]),
+          ...(input.description === undefined
+            ? []
+            : [{ label: "Description", value: input.description }]),
+        ],
+      },
+      target: input.taskId,
+    })
   })
 
 export const moveTaskRequest = (input: { readonly taskId: TaskId; readonly columnId: ColumnId }) =>
-  request({
-    command: "task.move",
-    schema: moveTask.input,
-    input: { taskId: input.taskId, columnId: input.columnId, afterTaskId: null },
-    preview: { summary: "Move task to another column", fields: [] },
-    target: input.taskId,
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    const column = yield* visibleColumn(input.columnId)
+    return yield* request({
+      command: "task.move",
+      schema: moveTask.input,
+      input: { taskId: input.taskId, columnId: input.columnId, afterTaskId: null },
+      preview: {
+        summary: `Move task ${task} to ${column.name}`,
+        fields: [
+          { label: "Task", value: task },
+          { label: "Column", value: column.name },
+        ],
+      },
+      target: input.taskId,
+    })
   })
 
 export const assignTaskRequest = (input: {
   readonly taskId: TaskId
   readonly assignees: ReadonlyArray<UserId>
 }) =>
-  request({
-    command: "task.update",
-    schema: updateTask.input,
-    input: { taskId: input.taskId, assignees: [...input.assignees] },
-    preview: {
-      summary: "Assign task",
-      fields: [{ label: "Assignees", value: input.assignees.join(", ") }],
-    },
-    target: input.taskId,
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    const reads = yield* AiReads
+    const members = yield* reads.listMemberNames(input.assignees)
+    const names = input.assignees.map((id) => members.find((member) => member.id === id)?.name)
+    if (names.some((name) => name === undefined)) {
+      return yield* new ValidationError({ message: "Unknown person", field: "assignees" })
+    }
+    return yield* request({
+      command: "task.update",
+      schema: updateTask.input,
+      input: { taskId: input.taskId, assignees: [...input.assignees] },
+      preview: {
+        summary: `Assign task ${task}`,
+        fields: [
+          { label: "Task", value: task },
+          { label: "Assignees", value: names.length === 0 ? "Nobody" : names.join(", ") },
+        ],
+      },
+      target: input.taskId,
+    })
   })
 
 export const linkTaskRequest = (input: {
@@ -160,27 +222,45 @@ export const linkTaskRequest = (input: {
   readonly targetId: TaskId
   readonly kind: RelationKind
 }) =>
-  request({
-    command: "task.link",
-    schema: linkTask.input,
-    input: { taskId: input.taskId, targetId: input.targetId, kind: input.kind },
-    preview: {
-      summary: `Link tasks (${input.kind})`,
-      fields: [{ label: "Kind", value: input.kind }],
-    },
-    target: input.taskId,
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    const related = yield* taskName(input.targetId, "targetId")
+    return yield* request({
+      command: "task.link",
+      schema: linkTask.input,
+      input: { taskId: input.taskId, targetId: input.targetId, kind: input.kind },
+      preview: {
+        summary: `Link tasks (${input.kind})`,
+        fields: [
+          { label: "Task", value: task },
+          { label: "Kind", value: input.kind },
+          { label: "Related task", value: related },
+        ],
+      },
+      target: input.taskId,
+    })
   })
 
 export const createDocRequest = (input: { readonly parentId: string; readonly title: string }) =>
-  request({
-    command: "doc.create",
-    schema: createDoc.input,
-    input: { parentId: EntityId.make(input.parentId), title: input.title },
-    preview: {
-      summary: `Create document "${input.title}"`,
-      fields: [{ label: "Title", value: input.title }],
-    },
-    target: input.parentId,
+  Effect.gen(function* () {
+    const reads = yield* AiReads
+    const parent = yield* reads.findEntityLabel(yield* CurrentActor, EntityId.make(input.parentId))
+    if (parent === undefined) {
+      return yield* new ValidationError({ message: "Unknown parent", field: "parentId" })
+    }
+    return yield* request({
+      command: "doc.create",
+      schema: createDoc.input,
+      input: { parentId: EntityId.make(input.parentId), title: input.title },
+      preview: {
+        summary: `Create document "${input.title}"`,
+        fields: [
+          { label: "Parent", value: parent.title },
+          { label: "Title", value: input.title },
+        ],
+      },
+      target: input.parentId,
+    })
   })
 
 export const docEditRequest = (input: { readonly docId: string; readonly markdown: string }) =>
@@ -201,8 +281,8 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
       // The base fingerprint makes approval refuse the edit once the doc has changed since.
       input: { docId, markdown: input.markdown, baseContentHash: contentFingerprint(doc.content) },
       preview: {
-        summary: "Replace the document content",
-        fields: [],
+        summary: `Replace the content of "${doc.title}"`,
+        fields: [{ label: "Document", value: doc.title }],
         diff: { before: doc.text, after: jsonToText(markdownToJson(input.markdown)) },
       },
       target: input.docId,
@@ -218,6 +298,7 @@ export const createEventRequest = (input: {
   Effect.gen(function* () {
     const startsAt = yield* parseDate(input.startsAt, "startsAt")
     const endsAt = yield* parseDate(input.endsAt, "endsAt")
+    const calendar = yield* visibleEntity(input.calendarId, "calendar", "calendar", "calendarId")
     return yield* request({
       command: "event.create",
       schema: createEvent.input,
@@ -237,6 +318,7 @@ export const createEventRequest = (input: {
       preview: {
         summary: `Create event "${input.title}"`,
         fields: [
+          { label: "Calendar", value: calendar.title },
           { label: "Title", value: input.title },
           { label: "Starts", value: startsAt.toISOString() },
           { label: "Ends", value: endsAt.toISOString() },
@@ -250,10 +332,23 @@ export const draftMessageRequest = (input: {
   readonly channelId: ChannelId
   readonly text: string
 }) =>
-  request({
-    command: "message.post",
-    schema: postMessage.input,
-    input: { channelId: input.channelId, body: richDocFromText(input.text) },
-    preview: { summary: "Post message", fields: [{ label: "Message", value: input.text }] },
-    target: input.channelId,
+  Effect.gen(function* () {
+    const channel = yield* visibleEntity(input.channelId, "channel", "channel", "channelId")
+    const name =
+      channel.dmMembers.length > 0
+        ? `Direct message: ${channel.dmMembers.join(", ")}`
+        : `#${channel.title}`
+    return yield* request({
+      command: "message.post",
+      schema: postMessage.input,
+      input: { channelId: input.channelId, body: richDocFromText(input.text) },
+      preview: {
+        summary: `Post message in ${name}`,
+        fields: [
+          { label: "Channel", value: name },
+          { label: "Message", value: input.text },
+        ],
+      },
+      target: input.channelId,
+    })
   })

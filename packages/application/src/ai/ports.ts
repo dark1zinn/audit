@@ -510,6 +510,16 @@ export class AiUpkeepStore extends Context.Service<AiUpkeepStore, AiUpkeepStoreS
 
 // ---- read models ----
 
+/** How a write tool's preview names a live entity the viewer can see. */
+export interface EntityLabel {
+  readonly type: EntityType
+  readonly title: string
+  /** `KEY-12` for a task, otherwise null. */
+  readonly taskKey: string | null
+  /** The members' names of a DM or group DM, otherwise empty. */
+  readonly dmMembers: ReadonlyArray<string>
+}
+
 export interface AiReadsShape {
   /**
    * Chunks of entities `viewer` can see whose entity matches `query` in full text, best first.
@@ -528,16 +538,32 @@ export interface AiReadsShape {
     filter: ChunkFilter,
     limit: number,
   ) => Effect.Effect<ReadonlyArray<ChunkCandidate>>
-  /** The board a column belongs to, when that board is live and `viewer` can see it. */
-  readonly findColumnBoard: (
+  /** A column with its board, when that board is live and `viewer` can see it. */
+  readonly findColumn: (
     viewer: Actor,
     columnId: ColumnId,
-  ) => Effect.Effect<BoardId | undefined>
-  /** A doc's plain text and stored JSON content, when the doc is live and `viewer` can see it. */
+  ) => Effect.Effect<
+    { readonly boardId: BoardId; readonly name: string; readonly boardTitle: string } | undefined
+  >
+  /** The label of an entity, when it is live and `viewer` can see it. */
+  readonly findEntityLabel: (
+    viewer: Actor,
+    entityId: EntityId,
+  ) => Effect.Effect<EntityLabel | undefined>
+  /** Names of the workspace members among `userIds`; ids of non-members are left out. */
+  readonly listMemberNames: (
+    userIds: ReadonlyArray<UserId>,
+  ) => Effect.Effect<ReadonlyArray<{ readonly id: UserId; readonly name: string }>>
+  /**
+   * A doc's title, plain text and stored JSON content, when the doc is live and `viewer` can see
+   * it.
+   */
   readonly findDocForEdit: (
     viewer: Actor,
     docId: DocId,
-  ) => Effect.Effect<{ readonly text: string; readonly content: unknown } | undefined>
+  ) => Effect.Effect<
+    { readonly title: string; readonly text: string; readonly content: unknown } | undefined
+  >
 }
 
 export class AiReads extends Context.Service<AiReads, AiReadsShape>()(

@@ -3,10 +3,11 @@
  * with.
  */
 import { AiReads, type ChunkCandidate, type ChunkFilter } from "@audit/application/ai/ports"
-import { boardColumns, docs, entities } from "@audit/db/schema"
+import { boardColumns, docs, entities, user, workspaceMembers } from "@audit/db/schema"
 import type { Actor } from "@audit/domain/actor"
-import type { BoardId } from "@audit/domain/ids"
-import { and, eq, isNull, type SQL, sql } from "drizzle-orm"
+import type { EntityType } from "@audit/domain/entity"
+import type { BoardId, UserId } from "@audit/domain/ids"
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../../database.ts"
 import { visibilityCondition } from "../authz.ts"
@@ -79,9 +80,13 @@ export const AiReadsLive = Layer.effect(
             Effect.map((result) => result.rows),
             Effect.orDie,
           ),
-      findColumnBoard: (viewer, columnId) =>
+      findColumn: (viewer, columnId) =>
         db
-          .select({ boardId: boardColumns.boardId })
+          .select({
+            boardId: boardColumns.boardId,
+            name: boardColumns.name,
+            boardTitle: entities.title,
+          })
           .from(boardColumns)
           .innerJoin(entities, eq(entities.id, boardColumns.boardId))
           .where(
@@ -92,12 +97,58 @@ export const AiReadsLive = Layer.effect(
             ),
           )
           .pipe(
-            Effect.map(([row]) => row?.boardId as BoardId | undefined),
+            Effect.map(([row]) =>
+              row === undefined ? undefined : { ...row, boardId: row.boardId as BoardId },
+            ),
             Effect.orDie,
           ),
+      findEntityLabel: (viewer, entityId) =>
+        db
+          .execute<{
+            type: EntityType
+            title: string
+            task_key: string | null
+            dm_members: string[] | null
+          }>(sql`select e.type, e.title,
+              case when t.id is not null then p.key || '-' || t.number end as task_key,
+              case when ch.kind in ('dm', 'group_dm') then (
+                select array_agg(u.name order by u.name)
+                from channel_members cm join "user" u on u.id = cm.user_id
+                where cm.channel_id = ch.id) end as dm_members
+            from entities e
+            left join tasks t on t.id = e.id
+            left join projects p on p.id = t.project_id
+            left join channels ch on ch.id = e.id
+            where e.id = ${entityId} and e.deleted_at is null
+              and ${visibilityCondition(viewer, sql`e.id`)}`)
+          .pipe(
+            Effect.map(({ rows: [row] }) =>
+              row === undefined
+                ? undefined
+                : {
+                    type: row.type,
+                    title: row.title,
+                    taskKey: row.task_key,
+                    dmMembers: row.dm_members ?? [],
+                  },
+            ),
+            Effect.orDie,
+          ),
+      listMemberNames: (userIds) =>
+        userIds.length === 0
+          ? Effect.succeed([])
+          : db
+              .select({ id: user.id, name: user.name })
+              .from(user)
+              .innerJoin(workspaceMembers, eq(workspaceMembers.userId, user.id))
+              .where(inArray(user.id, [...userIds]))
+              .pipe(
+                Effect.map((rows) => rows.map((row) => ({ id: row.id as UserId, name: row.name }))),
+                Effect.orDie,
+              ),
       findDocForEdit: (viewer, docId) =>
         db
-          .select({ text: docs.contentText, content: docs.content })
+          .select({ title: entities.title, text: docs.contentText, content: docs.content })
           .from(docs)
           .innerJoin(entities, eq(entities.id, docs.id))
           .where(

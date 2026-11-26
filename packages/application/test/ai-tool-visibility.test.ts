@@ -1,11 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createTaskRequest, docEditRequest } from "@audit/application/ai/tool-commands"
+import {
+  assignTaskRequest,
+  createTaskRequest,
+  docEditRequest,
+  draftMessageRequest,
+  moveTaskRequest,
+  updateTaskRequest,
+} from "@audit/application/ai/tool-commands"
+import type { ProposalPreview } from "@audit/application/ai/proposals"
+import { createChannel } from "@audit/application/chat/commands"
+import { createTask } from "@audit/application/tasks/commands"
 import { deleteDoc, importDoc, setDocRestricted } from "@audit/application/docs/commands"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import type { Actor } from "@audit/domain/actor"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
-import type { ColumnId, DocId, EntityId, ProjectId } from "@audit/domain/ids"
+import type { ColumnId, DocId, EntityId, ProjectId, TaskId, UserId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Exit } from "effect"
@@ -13,6 +23,7 @@ import { Cause, Exit } from "effect"
 let database: TestDatabase
 let owner: Person
 let memberAi: Actor
+let member: Person
 
 const failureTag = (exit: Exit.Exit<unknown, unknown>) => {
   if (Exit.isSuccess(exit)) return "success"
@@ -52,7 +63,7 @@ const firstColumn = async (projectKey: string, restricted: boolean) => {
 beforeAll(async () => {
   database = await makeTestDatabase()
   owner = await setupWorkspace(database)
-  const member = await addPerson(database, owner, "Mia", "member")
+  member = await addPerson(database, owner, "Mia", "member")
   memberAi = { _tag: "ai", onBehalfOf: member.userId, role: member.role }
 }, 60_000)
 
@@ -111,5 +122,78 @@ describe("create_task", () => {
     const { columnId } = await firstColumn("VIS", false)
     const draft = await runAs(database, memberAi)(createTaskRequest({ columnId, title: "Fine" }))
     expect(draft.command).toBe("task.create")
+  })
+})
+
+const fieldsOf = (draft: { readonly preview: ProposalPreview }) =>
+  Object.fromEntries(draft.preview.fields.map((field) => [field.label, field.value]))
+
+describe("previews name the target", () => {
+  test("move_task names the task and the destination column", async () => {
+    const { boardId } = await firstColumn("MOV", false)
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Ship the release" }))
+    const [last] = await database.superuser<Array<{ id: string; name: string }>>`
+      select id, name from board_columns where board_id = ${boardId} order by position desc limit 1`
+    const draft = await runAs(
+      database,
+      memberAi,
+    )(moveTaskRequest({ taskId: task.id as TaskId, columnId: last!.id as ColumnId }))
+    expect(fieldsOf(draft)).toMatchObject({
+      Task: `${task.key} Ship the release`,
+      Column: `Board / ${last!.name}`,
+    })
+    expect(draft.preview.summary).toContain(task.key)
+  })
+
+  test("assign_task names people instead of ids", async () => {
+    const { boardId } = await firstColumn("ASG", false)
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Review" }))
+    const draft = await runAs(
+      database,
+      memberAi,
+    )(assignTaskRequest({ taskId: task.id as TaskId, assignees: [member.userId as UserId] }))
+    expect(fieldsOf(draft).Assignees).toBe("Mia")
+    expect(JSON.stringify(draft.preview)).not.toContain(member.userId)
+  })
+
+  test("draft_message names the channel", async () => {
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(createChannel.execute({ name: "announcements", kind: "public" }))
+    const draft = await runAs(
+      database,
+      memberAi,
+    )(draftMessageRequest({ channelId: channel.id, text: "Hello all" }))
+    expect(fieldsOf(draft).Channel).toBe("#announcements")
+  })
+
+  test("a task or channel the user cannot see is unknown, not named", async () => {
+    const { boardId } = await firstColumn("SEC", true)
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Hidden work" }))
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(createChannel.execute({ name: "board-room", kind: "private" }))
+
+    const update = await exitAs(
+      database,
+      memberAi,
+    )(updateTaskRequest({ taskId: task.id as TaskId, title: "Renamed" }))
+    const message = await exitAs(
+      database,
+      memberAi,
+    )(draftMessageRequest({ channelId: channel.id, text: "hi" }))
+    expect(failureTag(update)).toBe("ValidationError:Unknown task")
+    expect(failureTag(message)).toBe("ValidationError:Unknown channel")
   })
 })
