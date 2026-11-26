@@ -3,16 +3,14 @@
  * provider keys (purpose `ai-key`) and the workspace VAPID private key (purpose `vapid`). One
  * command, so one transaction: either every sealed value moves to the new key or none does.
  */
-import { aiProviders, trailKey, workspace } from "@audit/db/schema"
 import { ValidationError } from "@audit/domain/errors"
 import { CurrentActor } from "@audit/domain/actor"
 import { type Sealed, Secrets, type SecretsShape } from "../shared/secrets.ts"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { Effect, Redacted, Schema } from "effect"
 import * as Command from "../command.ts"
 import { record } from "../trail.ts"
 import { TRAIL_KEY_PURPOSE } from "../trail-key.ts"
+import { AdminReads, AdminStore } from "./ports.ts"
 
 const AI_KEY_PURPOSE = "ai-key"
 const VAPID_PURPOSE = "vapid"
@@ -53,19 +51,12 @@ export const rotateSecrets = (previous: Redacted.Redacted<string>) =>
     authorize: () => requireSystem,
     run: () =>
       Effect.gen(function* () {
-        const db = yield* Db
+        const store = yield* AdminStore
+        const reads = yield* AdminReads
         const current = yield* Secrets
         const old = current.withKey(previous)
 
-        const keys = yield* db
-          .select({
-            id: aiProviders.id,
-            ciphertext: aiProviders.keyCiphertext,
-            nonce: aiProviders.keyNonce,
-          })
-          .from(aiProviders)
-          .where(and(isNotNull(aiProviders.keyCiphertext), isNotNull(aiProviders.keyNonce)))
-          .pipe(Effect.orDie)
+        const keys = yield* store.listSealedAiKeys()
         for (const key of keys) {
           const sealed = yield* reseal(
             old,
@@ -74,20 +65,12 @@ export const rotateSecrets = (previous: Redacted.Redacted<string>) =>
             { ciphertext: key.ciphertext ?? "", nonce: key.nonce ?? "" },
             "AI provider key",
           )
-          yield* db
-            .update(aiProviders)
-            .set({ keyCiphertext: sealed.ciphertext, keyNonce: sealed.nonce })
-            .where(eq(aiProviders.id, key.id))
-            .pipe(Effect.orDie)
+          yield* store.updateAiKey(key.id, sealed)
         }
 
         // The trail HMAC key is sealed like the other values; a null key is generated later under
         // the current secret, so there is nothing to move.
-        const [trailKeyRow] = yield* db
-          .select({ ciphertext: trailKey.keyCiphertext, nonce: trailKey.keyNonce })
-          .from(trailKey)
-          .where(eq(trailKey.id, 1))
-          .pipe(Effect.orDie)
+        const trailKeyRow = yield* store.findTrailKey()
         if (trailKeyRow?.ciphertext != null && trailKeyRow.nonce != null) {
           const sealed = yield* reseal(
             old,
@@ -96,18 +79,10 @@ export const rotateSecrets = (previous: Redacted.Redacted<string>) =>
             { ciphertext: trailKeyRow.ciphertext, nonce: trailKeyRow.nonce },
             "trail key",
           )
-          yield* db
-            .update(trailKey)
-            .set({ keyCiphertext: sealed.ciphertext, keyNonce: sealed.nonce })
-            .where(eq(trailKey.id, 1))
-            .pipe(Effect.orDie)
+          yield* store.updateTrailKey(sealed)
         }
 
-        const [row] = yield* db
-          .select({ settings: workspace.settings })
-          .from(workspace)
-          .where(eq(workspace.id, 1))
-          .pipe(Effect.orDie)
+        const row = yield* reads.findWorkspace()
         const stored = (
           row?.settings as
             | { readonly vapid?: { readonly publicKey: string; readonly sealed: Sealed } }
@@ -123,13 +98,7 @@ export const rotateSecrets = (previous: Redacted.Redacted<string>) =>
             "VAPID private key",
           )
           const value = { publicKey: stored.publicKey, sealed }
-          yield* db
-            .update(workspace)
-            .set({
-              settings: sql`jsonb_set(${workspace.settings}, '{vapid}', ${JSON.stringify(value)}::jsonb)`,
-            })
-            .where(eq(workspace.id, 1))
-            .pipe(Effect.orDie)
+          yield* store.updateVapid(value)
           vapid = true
         }
 

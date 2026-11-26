@@ -120,33 +120,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "apps/server/src/presentation/collab/collab.ts": ["@audit/infrastructure"],
   "apps/server/src/presentation/http/services.ts": ["@audit/infrastructure", "effect/sql"],
   "apps/server/src/presentation/jobs/workers.ts": ["@audit/infrastructure", "effect/sql"],
-  "packages/application/src/admin/commands.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/admin/maintenance.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/admin/passwords.ts": ["@audit/db", "@audit/infrastructure"],
-  "packages/application/src/admin/queries.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/admin/retention.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "effect/sql",
-  ],
-  "packages/application/src/admin/secret-rotation.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/admin/signup.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/assistant.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/commands.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/conversations.ts": [

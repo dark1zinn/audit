@@ -20,6 +20,7 @@ import { ChatReadsLive } from "./chat/reads.ts"
 import { CalendarReadsLive, CalendarStoreLive } from "./calendar.ts"
 import { TaskReadsLive } from "./tasks/reads.ts"
 import { TaskStoreLive } from "./tasks/store.ts"
+import { AdminStoreLive, AdminReadsLive } from "./admin.ts"
 import { SearchStoreLive, SearchReadsLive } from "./search.ts"
 
 export const PersistenceLive = Layer.mergeAll(
@@ -51,4 +52,6 @@ export const PersistenceLive = Layer.mergeAll(
   TaskReadsLive,
   SearchStoreLive,
   SearchReadsLive,
+  AdminStoreLive,
+  AdminReadsLive,
 )

@@ -2,11 +2,10 @@
  * Breached-password policy: a password chosen by a person is checked against a breach corpus when
  * the workspace turned the check on.
  */
-import { workspace } from "@audit/db/schema"
 import { ValidationError } from "@audit/domain/errors"
 import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/identity/schema"
-import { Db } from "@audit/infrastructure/database"
 import { Context, Effect } from "effect"
+import { AdminReads } from "./ports.ts"
 
 export interface PasswordBreachesShape {
   /** Whether the password appears in a breach corpus; an unavailable lookup fails closed. */
@@ -37,11 +36,8 @@ export const assertNotBreached = (password: string, enabled: boolean) =>
  */
 export const assertPasswordAllowed = (password: string) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ settings: workspace.settings })
-      .from(workspace)
-      .pipe(Effect.orDie)
+    const reads = yield* AdminReads
+    const row = yield* reads.findWorkspace()
     const settings: WorkspaceSettings = {
       ...defaultWorkspaceSettings,
       ...(row?.settings as Partial<WorkspaceSettings> | undefined),

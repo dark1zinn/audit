@@ -13,14 +13,12 @@
 import { CurrentActor } from "@audit/domain/actor"
 import { Forbidden } from "@audit/domain/errors"
 import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/identity/schema"
-import { workspace } from "@audit/db/schema"
 import { BlobStore } from "../shared/blob-store.ts"
-import { Db } from "@audit/infrastructure/database"
 import { defineJob } from "../shared/jobs.ts"
 import { Effect, Schema } from "effect"
-import { SqlClient } from "effect/sql"
 import * as Command from "../command.ts"
 import { record, writeTrail } from "../trail.ts"
+import { AdminReads, AdminStore } from "./ports.ts"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -33,11 +31,8 @@ const requireSystem = (action: string) =>
   })
 
 const loadSettings = Effect.gen(function* () {
-  const db = yield* Db
-  const [row] = yield* db
-    .select({ settings: workspace.settings })
-    .from(workspace)
-    .pipe(Effect.orDie)
+  const reads = yield* AdminReads
+  const row = yield* reads.findWorkspace()
   const settings: WorkspaceSettings = {
     ...defaultWorkspaceSettings,
     ...(row?.settings as Partial<WorkspaceSettings> | undefined),
@@ -51,14 +46,11 @@ export const purgeTrail = Command.make("trail.retention", {
   authorize: () => requireSystem("trail.retention"),
   run: () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
+      const store = yield* AdminStore
       const settings = yield* loadSettings
       const cutoff = new Date(Date.now() - settings.trailRetentionDays * DAY_MS)
 
-      const [row] = yield* sql<{ purged: string }>`
-        select trail_purge(${settings.trailRetentionDays}) as purged
-      `.pipe(Effect.orDie)
-      const purged = Number(row?.purged ?? 0)
+      const purged = yield* store.purgeTrail(settings.trailRetentionDays)
       if (purged > 0) {
         yield* record({
           action: "trail.purged",
@@ -83,14 +75,6 @@ const deleteBlob = (key: string) =>
       )
   })
 
-/** One output row: an entity removed (`label` is its type) or a blob to delete. */
-type PurgeRow = {
-  readonly kind: "entity" | "blob"
-  readonly label: string | null
-  readonly storage_key: string | null
-  readonly thumbnail_key: string | null
-}
-
 /**
  * Purges entities soft-deleted past the retention window; runs as the system from the job.
  *
@@ -100,43 +84,11 @@ type PurgeRow = {
  * in one statement; the cascades remove type rows and dependents in the same statement.
  */
 export const purgeSoftDeleted = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient
+  const store = yield* AdminStore
   const settings = yield* loadSettings
   const cutoff = new Date(Date.now() - (settings.softDeleteRetentionDays ?? 30) * DAY_MS)
 
-  const rows = yield* sql<PurgeRow>`
-    with recursive links(parent, child) as (
-      select parent_id, id from entities where parent_id is not null
-      union all select project_id, id from entities where project_id is not null
-      union all select target_id, id from comments
-      union all select parent_comment_id, id from comments where parent_comment_id is not null
-      union all select parent_doc_id, id from docs where parent_doc_id is not null
-      union all select thread_root_id, id from messages where thread_root_id is not null
-      union all select recurrence_parent_id, id from events where recurrence_parent_id is not null
-      union all select board_id, id from tasks
-    ),
-    tree(root, id) as (
-      select id, id from entities where deleted_at < ${cutoff}
-      union
-      select tree.root, links.child from tree join links on links.parent = tree.id
-    ),
-    blocked as (
-      select distinct tree.root from tree join entities on entities.id = tree.id
-      where entities.deleted_at is null or entities.deleted_at >= ${cutoff}
-    ),
-    purged as (select distinct id from tree where root not in (select root from blocked)),
-    blobs as (
-      select files.storage_key, files.thumbnail_key
-      from files join purged on purged.id = files.id
-    ),
-    gone as (
-      delete from entities using purged where entities.id = purged.id returning entities.type
-    )
-    select 'entity' as kind, type as label, null::text as storage_key, null::text as thumbnail_key
-    from gone
-    union all
-    select 'blob', null::text, storage_key, thumbnail_key from blobs
-  `.pipe(Effect.orDie)
+  const rows = yield* store.purgeSoftDeleted(cutoff)
 
   const byType: Record<string, number> = {}
   const blobKeys: Array<string> = []
@@ -144,8 +96,8 @@ export const purgeSoftDeleted = Effect.gen(function* () {
     if (row.kind === "entity" && row.label !== null) {
       byType[row.label] = (byType[row.label] ?? 0) + 1
     } else {
-      if (row.storage_key !== null) blobKeys.push(row.storage_key)
-      if (row.thumbnail_key !== null) blobKeys.push(row.thumbnail_key)
+      if (row.storageKey !== null) blobKeys.push(row.storageKey)
+      if (row.thumbnailKey !== null) blobKeys.push(row.thumbnailKey)
     }
   }
   for (const key of blobKeys) yield* deleteBlob(key)

@@ -2,15 +2,12 @@
  * Admin maintenance: on-demand runs of the background jobs that also run daily, and their latest
  * status. Each request and each completion is a trail entry; status reads the latest of each.
  */
-import { trailEvents } from "@audit/db/schema"
 import {
   type MaintenanceJobStatus,
   MaintenanceQueued,
   type MaintenanceStatus,
 } from "@audit/domain/admin/schema"
-import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "../shared/jobs.ts"
-import { desc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { reembedJob } from "../ai/reembed.ts"
 import { Authz } from "../authz.ts"
@@ -18,6 +15,7 @@ import * as Command from "../command.ts"
 import { docsCompactJob } from "../docs/compaction.ts"
 import { boardsRebalanceJob } from "../projects/rebalance.ts"
 import { record } from "../trail.ts"
+import { AdminReads } from "./ports.ts"
 
 const requireSettings = () =>
   Effect.gen(function* () {
@@ -64,28 +62,12 @@ export const requestReembed = Command.make("maintenance.reembed", {
     }),
 })
 
-const latest = (action: string) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        seq: trailEvents.seq,
-        at: trailEvents.at,
-        count: sql<number | null>`(${trailEvents.meta}->'details'->>'count')::int`,
-      })
-      .from(trailEvents)
-      .where(eq(trailEvents.action, action))
-      .orderBy(desc(trailEvents.seq))
-      .limit(1)
-      .pipe(Effect.orDie)
-    return row
-  })
-
 /** Queued until a completion recorded after the latest request exists. */
 const jobStatus = (requestedAction: string, doneAction: string) =>
   Effect.gen(function* () {
-    const requested = yield* latest(requestedAction)
-    const done = yield* latest(doneAction)
+    const reads = yield* AdminReads
+    const requested = yield* reads.findLatestTrailCount(requestedAction)
+    const done = yield* reads.findLatestTrailCount(doneAction)
     if (requested === undefined) {
       const idle: MaintenanceJobStatus = {
         state: "idle",

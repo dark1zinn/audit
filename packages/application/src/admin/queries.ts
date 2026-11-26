@@ -3,17 +3,6 @@
  * entity, and what one person can reach). The access review uses the same grant tables that
  * `access.ts` materialises from; it only reads them.
  */
-import {
-  accessEntries,
-  entities,
-  files,
-  invites,
-  teamMembers,
-  teams,
-  trailEvents,
-  workspace,
-  workspaceMembers,
-} from "@audit/db/schema"
 import { NotFound } from "@audit/domain/errors"
 import type { EntityId, UserId } from "@audit/domain/ids"
 import {
@@ -22,34 +11,23 @@ import {
   type WorkspaceSettings,
 } from "@audit/domain/identity/schema"
 import type { ResourceRole } from "@audit/domain/roles"
-import { Db } from "@audit/infrastructure/database"
-import { and, count, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
 import { fileLimits } from "../files/queries.ts"
 import { Mailer } from "../notifications/mail.ts"
 import { writeTrail } from "../trail.ts"
+import { AdminReads, type GrantRow } from "./ports.ts"
 
 const storageSummary = Effect.gen(function* () {
-  const db = yield* Db
+  const reads = yield* AdminReads
   const limits = yield* fileLimits
-  const [orphans] = yield* db
-    .select({ n: count() })
-    .from(files)
-    .where(isNotNull(files.unreferencedAt))
-    .pipe(Effect.orDie)
-  const [soft] = yield* db
-    .select({ n: count() })
-    .from(files)
-    .innerJoin(entities, eq(entities.id, files.id))
-    .where(isNotNull(entities.deletedAt))
-    .pipe(Effect.orDie)
+  const counts = yield* reads.countFileStates()
   return {
     usedBytes: limits.usedBytes,
     quotaBytes: limits.quotaBytes,
     uploadLimitBytes: limits.uploadLimitBytes,
-    orphanedFiles: orphans?.n ?? 0,
-    softDeletedFiles: soft?.n ?? 0,
+    orphanedFiles: counts.orphaned,
+    softDeletedFiles: counts.softDeleted,
   }
 })
 
@@ -69,45 +47,28 @@ export const emailStatus = Effect.gen(function* () {
 export const overview = Effect.gen(function* () {
   const authz = yield* Authz
   yield* authz.requireCapability("workspace.settings")
-  const db = yield* Db
+  const reads = yield* AdminReads
   const mailer = yield* Mailer
 
-  const [ws] = yield* db
-    .select({ settings: workspace.settings, signupPolicy: workspace.signupPolicy })
-    .from(workspace)
-    .where(eq(workspace.id, 1))
-    .pipe(Effect.orDie)
+  const ws = yield* reads.findWorkspace()
   const settings: WorkspaceSettings = {
     ...defaultWorkspaceSettings,
     ...(ws?.settings as Partial<WorkspaceSettings> | undefined),
   }
 
-  const rows = yield* db
-    .select({ userId: workspaceMembers.userId })
-    .from(workspaceMembers)
-    .pipe(Effect.orDie)
-  const roles = yield* Effect.forEach(rows, (row) => authz.workspaceRole(row.userId as UserId))
+  const memberIds = yield* reads.listMemberIds()
+  const roles = yield* Effect.forEach(memberIds, (userId) => authz.workspaceRole(userId))
   const active = roles.filter((role) => role !== null)
 
-  const [pending] = yield* db
-    .select({ n: count() })
-    .from(invites)
-    .where(
-      and(
-        isNull(invites.revokedAt),
-        gt(invites.expiresAt, new Date()),
-        sql`${invites.useCount} < ${invites.maxUses}`,
-      ),
-    )
-    .pipe(Effect.orDie)
-  const [trail] = yield* db.select({ n: count() }).from(trailEvents).pipe(Effect.orDie)
+  const pendingInvites = yield* reads.countPendingInvites(new Date())
+  const trailEvents = yield* reads.countTrailEvents()
 
   return {
     members: active.length,
     owners: active.filter((role) => role === "owner").length,
     admins: active.filter((role) => role === "admin").length,
-    pendingInvites: pending?.n ?? 0,
-    trailEvents: trail?.n ?? 0,
+    pendingInvites,
+    trailEvents,
     emailEnabled: mailer.enabled,
     signupPolicy: ws?.signupPolicy as SignupPolicy,
     breachedPasswordCheck: settings.breachedPasswordCheck === true,
@@ -115,29 +76,7 @@ export const overview = Effect.gen(function* () {
   }
 })
 
-/** One grant row, joined with the entity it grants access to. */
-const grantColumns = {
-  entityId: entities.id,
-  entityTitle: entities.title,
-  entityType: entities.type,
-  principalType: accessEntries.principalType,
-  principalId: accessEntries.principalId,
-  principalRole: accessEntries.principalRole,
-  role: accessEntries.role,
-}
-
-const toGrant = (
-  row: {
-    entityId: string
-    entityTitle: string
-    entityType: string
-    principalType: "user" | "team" | "role"
-    principalId: string | null
-    principalRole: "owner" | "admin" | "member" | "guest" | null
-    role: string
-  },
-  source: "direct" | "team" | "role" | "inherited",
-) => ({
+const toGrant = (row: GrantRow, source: "direct" | "team" | "role" | "inherited") => ({
   entityId: row.entityId as EntityId,
   entityTitle: row.entityTitle,
   entityType: row.entityType,
@@ -153,48 +92,26 @@ export const accessItem = (entityId: EntityId) =>
     const authz = yield* Authz
     yield* authz.requireCapability("access.override")
     yield* writeTrail({ action: "admin.access_inspected", entityId, entityType: "entity" })
-    const db = yield* Db
+    const reads = yield* AdminReads
 
-    const [entity] = yield* db
-      .select({
-        title: entities.title,
-        type: entities.type,
-        parentId: entities.parentId,
-        restricted: entities.restricted,
-      })
-      .from(entities)
-      .where(and(eq(entities.id, entityId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
+    const entity = yield* reads.findLiveEntity(entityId)
     if (entity === undefined) return yield* new NotFound({ entity: "entity", id: entityId })
 
     // Restricted entities inherit nothing; otherwise grants flow down from ancestors up to a restricted one.
     const ancestorIds: string[] = []
     let next: string | null = entity.restricted ? null : entity.parentId
     while (next !== null) {
-      const [ancestor] = yield* db
-        .select({ id: entities.id, parentId: entities.parentId, restricted: entities.restricted })
-        .from(entities)
-        .where(and(eq(entities.id, next), isNull(entities.deletedAt)))
-        .pipe(Effect.orDie)
+      const ancestor = yield* reads.findLiveEntity(next)
       if (ancestor === undefined) break
       ancestorIds.push(ancestor.id)
       next = ancestor.restricted ? null : ancestor.parentId
     }
 
-    const grants = yield* db
-      .select(grantColumns)
-      .from(accessEntries)
-      .innerJoin(entities, eq(entities.id, accessEntries.resourceId))
-      .where(inArray(accessEntries.resourceId, [entityId, ...ancestorIds]))
-      .pipe(Effect.orDie)
+    const grants = yield* reads.listGrantsOn([entityId, ...ancestorIds])
 
-    const members = yield* db
-      .select({ userId: workspaceMembers.userId })
-      .from(workspaceMembers)
-      .pipe(Effect.orDie)
+    const members = yield* reads.listMemberIds()
     const effective: Array<{ userId: UserId; role: ResourceRole }> = []
-    for (const member of members) {
-      const userId = member.userId as UserId
+    for (const userId of members) {
       const role = yield* authz.roleOn(userId, entityId)
       if (role !== null) effective.push({ userId, role })
     }
@@ -217,48 +134,23 @@ export const accessPerson = (userId: UserId) =>
     const authz = yield* Authz
     yield* authz.requireCapability("access.override")
     yield* writeTrail({ action: "admin.access_inspected", entityId: userId, entityType: "user" })
-    const db = yield* Db
+    const reads = yield* AdminReads
 
     const workspaceRole = yield* authz.workspaceRole(userId)
-    const memberTeams = yield* db
-      .select({ teamId: teamMembers.teamId, name: teams.name })
-      .from(teamMembers)
-      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-      .where(eq(teamMembers.userId, userId))
-      .pipe(Effect.orDie)
+    const memberTeams = yield* reads.listTeamsOf(userId)
     const teamIds = memberTeams.map((team) => team.teamId)
     const teamNames = new Map(memberTeams.map((team) => [team.teamId, team.name]))
 
-    const reaches = or(
-      and(eq(accessEntries.principalType, "user"), eq(accessEntries.principalId, userId)),
-      teamIds.length > 0
-        ? and(eq(accessEntries.principalType, "team"), inArray(accessEntries.principalId, teamIds))
-        : undefined,
-      workspaceRole !== null
-        ? and(
-            eq(accessEntries.principalType, "role"),
-            eq(accessEntries.principalRole, workspaceRole),
-          )
-        : undefined,
-    )
-    const grants = yield* db
-      .select({ ...grantColumns, restricted: entities.restricted })
-      .from(accessEntries)
-      .innerJoin(entities, eq(entities.id, accessEntries.resourceId))
-      .where(and(isNull(entities.deletedAt), reaches))
-      .pipe(Effect.orDie)
+    const grants = yield* reads.listGrantsReaching({ userId, teamIds, workspaceRole })
 
     // A grant on an item with live children is a container grant: it flows down to them, except
     // restricted children, which inherit nothing.
     const granted = [...new Set(grants.map((row) => row.entityId))]
-    let children: Array<{ parentId: string | null; restricted: boolean }> = []
-    if (granted.length > 0) {
-      children = yield* db
-        .select({ parentId: entities.parentId, restricted: entities.restricted })
-        .from(entities)
-        .where(and(isNull(entities.deletedAt), inArray(entities.parentId, granted)))
-        .pipe(Effect.orDie)
-    }
+    let children: ReadonlyArray<{
+      readonly parentId: string | null
+      readonly restricted: boolean
+    }> = []
+    if (granted.length > 0) children = yield* reads.listLiveChildren(granted)
     const tallies = new Map<string, { total: number; restricted: number }>()
     for (const child of children) {
       if (child.parentId === null) continue

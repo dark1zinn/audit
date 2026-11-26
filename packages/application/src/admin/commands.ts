@@ -2,10 +2,9 @@
  * Admin writes: security and sign-up policy, branding, retention windows, the email test, and the
  * workspace export. All need `workspace.settings` (owner or admin) except where noted.
  */
-import { files, workspace, workspaceMembers, entities, user } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { ValidationError } from "@audit/domain/errors"
-import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/identity/schema"
+import { defaultWorkspaceSettings } from "@audit/domain/identity/schema"
 import {
   BrandingInput,
   EmailTestInput,
@@ -15,9 +14,7 @@ import {
 } from "@audit/domain/admin/schema"
 import type { FileId } from "@audit/domain/ids"
 import { FileRef } from "@audit/domain/files/schema"
-import { Db } from "@audit/infrastructure/database"
 import { BlobStore } from "../shared/blob-store.ts"
-import { and, asc, eq, gt, isNull, sql } from "drizzle-orm"
 import { Effect, Option, Schema, Stream } from "effect"
 import * as Command from "../command.ts"
 import { Authz } from "../authz.ts"
@@ -30,34 +27,20 @@ import { MediaProcessor } from "../files/ports.ts"
 import { fileLimits } from "../files/queries.ts"
 import { emit, record } from "../trail.ts"
 import { newId } from "../shared/ids.ts"
+import { AdminReads, AdminStore, type WorkspaceColumns } from "./ports.ts"
 
 /** The workspace settings JSON as stored, including the internal `vapid` key. */
 const storedSettings = Effect.gen(function* () {
-  const db = yield* Db
-  const [row] = yield* db
-    .select({ settings: workspace.settings })
-    .from(workspace)
-    .where(eq(workspace.id, 1))
-    .pipe(Effect.orDie)
-  return (row?.settings ?? {}) as Record<string, unknown>
+  const reads = yield* AdminReads
+  const row = yield* reads.findWorkspace()
+  return row?.settings ?? {}
 })
 
 /** Writes settings back, keeping every key the caller did not change (`vapid` included). */
-const saveSettings = (
-  settings: Record<string, unknown>,
-  columns: Partial<{
-    name: string
-    logoFileId: string
-    signupPolicy: { mode: "closed" | "domains"; domains: string[] }
-  }>,
-) =>
+const saveSettings = (settings: Record<string, unknown>, columns: WorkspaceColumns) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .update(workspace)
-      .set({ ...columns, settings: settings as WorkspaceSettings, updatedAt: new Date() })
-      .where(eq(workspace.id, 1))
-      .pipe(Effect.orDie)
+    const store = yield* AdminStore
+    yield* store.updateWorkspace(settings, columns)
   })
 
 export const requireSettings = () =>
@@ -201,64 +184,30 @@ const jsonLine = (value: object) => `${JSON.stringify(value)}\n`
  */
 export const workspaceExport = Effect.gen(function* () {
   yield* requireSettings()
-  const authz = yield* Authz
-  const db = yield* Db
+  const actor = yield* CurrentActor
+  const reads = yield* AdminReads
 
-  const [ws] = yield* db
-    .select({ name: workspace.name, settings: workspace.settings })
-    .from(workspace)
-    .where(eq(workspace.id, 1))
-    .pipe(Effect.orDie)
-  const stored = (ws?.settings ?? {}) as Record<string, unknown>
+  const ws = yield* reads.findWorkspace()
+  const stored = ws?.settings ?? {}
   const settings = Object.fromEntries(exportedSettingKeys.map((key) => [key, stored[key]]))
 
-  const members = yield* db
-    .select({
-      userId: user.id,
-      name: user.name,
-      email: user.email,
-      role: workspaceMembers.role,
-    })
-    .from(workspaceMembers)
-    .innerJoin(user, eq(user.id, workspaceMembers.userId))
-    .pipe(Effect.orDie)
+  const members = yield* reads.listExportMembers()
 
-  const visible = yield* authz.visible(sql`${entities.id}`)
   const header = Stream.make(jsonLine({ record: "workspace", name: ws?.name, settings }))
   const memberLines = Stream.fromIterable(members).pipe(
     Stream.map((member) => jsonLine({ record: "member", ...member })),
   )
   const entityLines = Stream.paginate(null as string | null, (after) =>
-    db
-      .select({
-        id: entities.id,
-        type: entities.type,
-        title: entities.title,
-        projectId: entities.projectId,
-        parentId: entities.parentId,
-        createdBy: entities.createdBy,
-      })
-      .from(entities)
-      .where(
-        and(
-          isNull(entities.deletedAt),
-          visible,
-          after === null ? undefined : gt(entities.id, after),
-        ),
-      )
-      .orderBy(asc(entities.id))
-      .limit(EXPORT_PAGE_SIZE)
-      .pipe(
-        Effect.orDie,
-        Effect.map((rows) => {
-          const last = rows.at(-1)
-          const next =
-            rows.length < EXPORT_PAGE_SIZE || last === undefined
-              ? Option.none()
-              : Option.some(last.id)
-          return [rows.map((row) => jsonLine({ record: "entity", ...row })), next] as const
-        }),
-      ),
+    reads.listExportEntities(actor, after, EXPORT_PAGE_SIZE).pipe(
+      Effect.map((rows) => {
+        const last = rows.at(-1)
+        const next =
+          rows.length < EXPORT_PAGE_SIZE || last === undefined
+            ? Option.none()
+            : Option.some(last.id)
+        return [rows.map((row) => jsonLine({ record: "entity", ...row })), next] as const
+      }),
+    ),
   )
   const encoder = new TextEncoder()
   return header.pipe(
@@ -298,7 +247,7 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
   authorize: () => requireSettings(),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AdminStore
       const blobs = yield* BlobStore
       const userId = yield* currentUser("admin.uploadLogo")
       const size = input.bytes.byteLength
@@ -342,25 +291,8 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
         parentId: null,
         projectId: null,
       })
-      yield* db
-        .insert(files)
-        .values({
-          id,
-          storageKey,
-          thumbnailKey: null,
-          name,
-          mime,
-          size,
-          sha256,
-          uploadedBy: userId,
-          scanStatus: "skipped",
-        })
-        .pipe(Effect.orDie)
-      yield* db
-        .update(workspace)
-        .set({ logoFileId: id, updatedAt: new Date() })
-        .where(eq(workspace.id, 1))
-        .pipe(Effect.orDie)
+      yield* store.insertLogoFile({ id, storageKey, name, mime, size, sha256, uploadedBy: userId })
+      yield* store.updateWorkspaceLogo(id)
       yield* record({
         action: "workspace.branding_updated",
         entityId: id,
