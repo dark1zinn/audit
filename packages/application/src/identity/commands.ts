@@ -32,6 +32,7 @@ import { createAccount, normalizeEmail } from "./accounts.ts"
 import { inviteStatus, readSettings, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
 import { newId } from "../shared/ids.ts"
+import { assertPasswordAllowed } from "../admin/passwords.ts"
 import { IdentityStore } from "./ports.ts"
 
 const requireCapability = (capability: WorkspaceCapability) =>
@@ -95,11 +96,14 @@ const guardManageable = (target: { readonly role: string }, targetId: UserId, ac
 
 // --- Setup and invites ------------------------------------------------------
 
-/** First run: creates the workspace and its owner. The server checks the setup token first. */
+/**
+ * First run: creates the workspace and its owner. The server checks the setup token first. The
+ * breach check runs before the transaction because the lookup may go over the network.
+ */
 export const completeSetup = Command.make("workspace.setup", {
   input: SetupInput,
   output: UserIdSchema,
-  authorize: () => Effect.void,
+  authorize: (input) => assertPasswordAllowed(input.password),
   run: (input) =>
     Effect.gen(function* () {
       const store = yield* IdentityStore
@@ -222,11 +226,14 @@ export const revokeInvite = Command.make("invite.revoke", {
     }),
 })
 
-/** Runs as the system actor: the person accepting has no account yet. */
+/**
+ * Runs as the system actor: the person accepting has no account yet. The breach check runs before
+ * the transaction because the lookup may go over the network.
+ */
 export const acceptInvite = Command.make("invite.accept", {
   input: AcceptInviteInput,
   output: UserIdSchema,
-  authorize: () => Effect.void,
+  authorize: (input) => assertPasswordAllowed(input.password),
   run: (input) =>
     Effect.gen(function* () {
       const store = yield* IdentityStore

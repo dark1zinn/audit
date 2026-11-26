@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { updateSecurity } from "@audit/application/admin/commands"
 import * as identity from "@audit/application/identity/commands"
 import { EventBus } from "@audit/application/shared/event-bus"
 import { chainTrail } from "@audit/application/trail-chain"
@@ -264,6 +265,43 @@ describe("invites", () => {
     const [row] = await database.superuser`select count(*)::int as n from team_members tm
       join "user" u on u.id = tm.user_id where u.email = 'teamed@example.test' and tm.team_id = ${teamId}`
     expect(row.n).toBe(1)
+  })
+
+  test("accepting applies the breached-password check the workspace turned on", async () => {
+    const breached = "password123456"
+    database.breachedPasswords.add(breached)
+    const setCheck = (on: boolean) =>
+      runAs(
+        database,
+        owner.actor,
+      )(
+        updateSecurity.execute({
+          signupPolicy: { mode: "closed", domains: [] },
+          breachedPasswordCheck: on,
+        }),
+      )
+    const acceptWith = (token: string, email: string) =>
+      exitAs(
+        database,
+        system,
+      )(identity.acceptInvite.execute({ token, name: "Joiner", email, password: breached }))
+    await setCheck(true)
+    try {
+      const token = await inviteToken(admin, { role: "member" })
+      const refused = await acceptWith(token, "breached@example.test")
+      expect(
+        Exit.isFailure(refused) && Option.getOrUndefined(Cause.findErrorOption(refused.cause)),
+      ).toMatchObject({ _tag: "ValidationError", field: "password" })
+      const [row] =
+        await database.superuser`select count(*)::int as n from "user" where email = 'breached@example.test'`
+      expect(row.n).toBe(0)
+      // The refusal did not use up the single-use invite.
+      expect(failureTag(await accept(token, "breached@example.test"))).toBe("success")
+    } finally {
+      await setCheck(false)
+    }
+    const token = await inviteToken(admin, { role: "member" })
+    expect(failureTag(await acceptWith(token, "unchecked@example.test"))).toBe("success")
   })
 })
 

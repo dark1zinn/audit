@@ -31,8 +31,9 @@ export const assertNotBreached = (password: string, enabled: boolean) =>
   })
 
 /**
- * Applies the workspace's breached-password setting to a password chosen by a person (sign-up,
- * change, reset). The auth hook and the sign-up command both use this.
+ * Applies the workspace's breached-password setting to a password chosen by a person (setup,
+ * invite acceptance, change, reset). The auth hook and the setup and invite commands use this.
+ * Operator-created accounts skip it: their password is a random token nobody knows.
  */
 export const assertPasswordAllowed = (password: string) =>
   Effect.gen(function* () {
