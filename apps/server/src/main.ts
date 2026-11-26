@@ -4,6 +4,7 @@
  */
 import { assertPasswordAllowed } from "@audit/application/admin/passwords"
 import { Authz } from "@audit/application/authz"
+import { MAX_DOC_STATE_BYTES } from "@audit/application/docs/content"
 import { LiveDocuments } from "@audit/application/docs/live-documents"
 import { sendResetPasswordEmail } from "@audit/application/notifications/account-mail"
 import { trailChainer } from "@audit/application/trail-chain"
@@ -155,6 +156,9 @@ export const startServer = async (
     idleTimeout: 120,
     fetch: (request, bunServer) => app.fetch(request, { server: bunServer }),
     websocket: {
+      // One message carries at most a whole doc's Yjs state (a first sync) plus its framing; RPC
+      // messages are far smaller. A larger message closes the socket (1009) before it is buffered.
+      maxPayloadLength: MAX_DOC_STATE_BYTES + 64 * 1024,
       open(ws) {
         if (isCollabSocket(ws)) collab.open(ws)
         else if (isRpcSocket(ws)) {

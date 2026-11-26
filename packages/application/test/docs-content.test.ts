@@ -11,7 +11,7 @@ import { docFreshness } from "@audit/application/docs/freshness"
 import { exportDoc, loadDocState, saveDocContent } from "@audit/application/docs/content"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId } from "@audit/domain/ids"
-import { jsonToState } from "@audit/editor/ydoc"
+import { jsonToState, jsonToYdoc, ydocToState } from "@audit/editor/ydoc"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Exit } from "effect"
@@ -64,6 +64,31 @@ describe("doc content", () => {
       Array<{ content_text: string }>
     >`select content_text from docs where id = ${docId}`
     expect(row?.content_text).toContain("hello searchable world")
+  })
+
+  test("a state with data outside the document, or too large, is refused and not stored", async () => {
+    const docId = await createOwnedDoc("Guarded")
+    await save(docId, "kept text")
+    const storedState = async () => {
+      const [row] = await database.superuser<
+        Array<{ ydoc: Uint8Array }>
+      >`select ydoc from docs where id = ${docId}`
+      return row?.ydoc
+    }
+    const before = await storedState()
+
+    const junk = jsonToYdoc(paragraph("kept text"))
+    junk.getMap("junk").set("blob", "x".repeat(1024))
+    const oversized = jsonToYdoc(paragraph("y".repeat(9 * 1024 * 1024)))
+    for (const document of [junk, oversized]) {
+      const exit = await exitAs(
+        database,
+        owner.actor,
+      )(saveDocContent.execute({ docId, ydocState: ydocToState(document) }))
+      expect(Exit.isFailure(exit)).toBe(true)
+      expect(JSON.stringify(Exit.isFailure(exit) ? exit.cause : null)).toContain("ValidationError")
+    }
+    expect(await storedState()).toEqual(before)
   })
 
   test("every content save records doc.edited for the doc with a content hash", async () => {

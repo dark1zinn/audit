@@ -34,5 +34,17 @@ export const stateToJson = (state: Uint8Array | null): JsonNode => {
   return ydocToJson(ydoc)
 }
 
+/**
+ * Tiptap JSON from stored Yjs state, with the names of the other root types it holds (only the
+ * `FIELD` fragment is the document). Throws on a malformed state.
+ */
+export const readState = (state: Uint8Array): { json: JsonNode; otherRoots: string[] } => {
+  if (state.byteLength === 0) return { json: EMPTY_DOC, otherRoots: [] }
+  const ydoc = new Y.Doc()
+  Y.applyUpdate(ydoc, state)
+  const otherRoots = [...ydoc.share.keys()].filter((name) => name !== FIELD)
+  return { json: ydocToJson(ydoc), otherRoots }
+}
+
 /** Yjs state from Tiptap JSON. Used by the server when it writes content without a live session. */
 export const jsonToState = (json: JsonNode): Uint8Array => ydocToState(jsonToYdoc(json))

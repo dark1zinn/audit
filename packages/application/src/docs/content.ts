@@ -7,13 +7,13 @@
 import type { DocChanged } from "@audit/domain/events"
 import type { ExportFormat, ImportMarkdownInput } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
-import { NotFound } from "@audit/domain/errors"
+import { NotFound, ValidationError } from "@audit/domain/errors"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { jsonToMarkdown } from "@audit/editor/markdown"
 import { extractMentions } from "@audit/editor/mentions"
 import { jsonToText } from "@audit/editor/text"
-import { EMPTY_DOC, jsonToState, stateToJson } from "@audit/editor/ydoc"
+import { EMPTY_DOC, jsonToState, readState } from "@audit/editor/ydoc"
 import { createHash } from "node:crypto"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
@@ -54,6 +54,32 @@ const SaveDocContentInput = Schema.Struct({
 })
 
 /**
+ * Largest Yjs state a doc may store: room for edit history on top of the 1 MiB of JSON a doc may
+ * hold. Larger states would also be too large to read back.
+ */
+export const MAX_DOC_STATE_BYTES = 8 * 1024 * 1024
+
+const invalidState = (message: string) => new ValidationError({ message, field: "ydocState" })
+
+/**
+ * The editor JSON of a Yjs state a client sent. Refuses oversized and malformed states, and states
+ * holding root types besides the editor's fragment: nothing reads or cleans those, so they would
+ * be stored as sent.
+ */
+const readClientState = (state: Uint8Array) =>
+  Effect.gen(function* () {
+    if (state.byteLength > MAX_DOC_STATE_BYTES) return yield* invalidState("document is too large")
+    const decoded = yield* Effect.try({
+      try: () => readState(state),
+      catch: () => invalidState("document state is invalid"),
+    })
+    if (decoded.otherRoots.length > 0) {
+      return yield* invalidState("document state holds data outside the document")
+    }
+    return decoded.json
+  })
+
+/**
  * Persists the Yjs state after an edit, with its derived JSON and text, and the mention references.
  * Runs as a command: the actor is the editing user. Every save records `doc.edited` on the doc with
  * the text length and a SHA-256 of the stored content, so the trail shows each version saved.
@@ -66,14 +92,14 @@ export const saveDocContent = Command.make("doc.content.save", {
       const authz = yield* Authz
       yield* authz.requireOn("doc.update", input.docId as DocId)
     }),
-  run: (input) =>
+  prepare: (input) => readClientState(input.ydocState),
+  run: (input, raw) =>
     Effect.gen(function* () {
       const docId = input.docId as DocId
       const userId = yield* currentUser("doc.content.save")
       const store = yield* DocsStore
       const doc = yield* loadDoc(docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
-      const raw = stateToJson(input.ydocState)
       const json = yield* cleanRichDoc(raw, "content", "doc")
       // Dropped content (an external image, an unsafe link) must not survive in the stored state;
       // the "repaired" event then pushes the clean state into live sessions.

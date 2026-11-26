@@ -355,4 +355,16 @@ describe("collab", () => {
     },
     TIMEOUT,
   )
+
+  test(
+    "a message larger than a whole doc state closes the socket before it is buffered",
+    async () => {
+      const socket = new (cookieSocket(editorCookie))(wsUrl)
+      const closed = Promise.withResolvers<number>()
+      socket.addEventListener("close", (event) => closed.resolve(event.code))
+      socket.addEventListener("open", () => socket.send(new Uint8Array(9 * 1024 * 1024)))
+      expect(await closed.promise).toBe(1009)
+    },
+    TIMEOUT,
+  )
 })
