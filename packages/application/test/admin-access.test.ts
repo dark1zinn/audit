@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { accessItem, accessPerson } from "@audit/application/admin/queries"
-import { createCalendar } from "@audit/application/calendar/commands"
+import { createCalendar, createEvent } from "@audit/application/calendar/commands"
 import { createChannel, openDm } from "@audit/application/chat/commands"
 import { createTeam, setTeamMember } from "@audit/application/identity/commands"
 import {
@@ -241,5 +241,52 @@ describe("access review", () => {
     const reached = person.grants.map((grant) => grant.entityId as string)
     for (const entityId of hidden) expect(reached).not.toContain(entityId)
     expect(reached).toContain(group.id)
+  })
+
+  test("an item reached through an invite does not reveal the calendar above it", async () => {
+    const bob = await addPerson(database, owner, "Bob", "admin")
+    const sharee = await addPerson(database, owner, "Sharee", "member")
+    const calendar = await runAs(
+      database,
+      ana.actor,
+    )(createCalendar.execute({ name: "Ana secret calendar", color: "#336699" }))
+    await database.superuser`
+      insert into access_entries (resource_id, principal_type, principal_id, role)
+      values (${calendar.id}, 'user', ${sharee.userId}, 'editor')`
+    const event = await runAs(
+      database,
+      ana.actor,
+    )(
+      createEvent.execute({
+        calendarId: calendar.id,
+        title: "Dentist",
+        startsAt: new Date("2026-04-01T10:00:00Z"),
+        endsAt: new Date("2026-04-01T11:00:00Z"),
+        allDay: false,
+        timezone: "UTC",
+        rrule: null,
+        location: "",
+        description: null,
+        attendees: [{ principalType: "user", principalId: bob.userId }],
+        reminders: [],
+      }),
+    )
+    const item = await runAs(database, bob.actor)(accessItem(event.eventId as EntityId))
+    expect(item.grants.map((grant) => grant.entityId as string)).not.toContain(calendar.id)
+    expect(item.grants.map((grant) => grant.entityTitle)).not.toContain("Ana secret calendar")
+    expect(item.effective.map((entry) => entry.userId)).toEqual([bob.userId])
+  })
+
+  test("inspecting a hidden item leaves no audit entry", async () => {
+    const calendar = await runAs(
+      database,
+      ana.actor,
+    )(createCalendar.execute({ name: "Ana hidden", color: "#336699" }))
+    const exit = await exitAs(database, owner.actor)(accessItem(calendar.id as EntityId))
+    expect(Exit.isFailure(exit)).toBe(true)
+    const rows = await database.superuser`
+      select 1 from trail_events
+      where action = 'admin.access_inspected' and entity_id = ${calendar.id}`
+    expect(rows).toHaveLength(0)
   })
 })
