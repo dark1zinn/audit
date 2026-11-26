@@ -14,6 +14,16 @@ import {
   updateLabel,
 } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
+import {
+  bulkAssignTasks,
+  bulkLabelTasks,
+  createComment,
+  createTask,
+  deleteComment,
+  linkTask,
+  unlinkTask,
+  updateComment,
+} from "@audit/application/tasks/commands"
 import type { BoardId, ProjectId } from "@audit/domain/ids"
 import type { CurrentActor } from "@audit/domain/actor"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
@@ -148,6 +158,107 @@ describe("project changes name their subject", () => {
         projectId,
         diff: null,
         details: { labelId, name: "Defect" },
+      },
+    ])
+  })
+})
+
+const body = (text: string) => ({
+  type: "doc" as const,
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+})
+
+describe("task changes name their subject", () => {
+  test("linking and unlinking record the task, the target and the kind", async () => {
+    const source = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "A" }))
+    const target = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "B" }))
+    const link = { taskId: source.id, targetId: target.id, kind: "blocks" } as const
+    const linked = await trailOf(linkTask.execute(link))
+    expect(linked.rows).toEqual([
+      {
+        action: "task.linked",
+        entityId: source.id,
+        entityType: "task",
+        projectId,
+        diff: null,
+        details: { targetId: target.id, kind: "blocks" },
+      },
+    ])
+    const unlinked = await trailOf(unlinkTask.execute(link))
+    expect(unlinked.rows).toEqual([
+      {
+        action: "task.unlinked",
+        entityId: source.id,
+        entityType: "task",
+        projectId,
+        diff: null,
+        details: { targetId: target.id, kind: "blocks" },
+      },
+    ])
+  })
+
+  test("bulk assign and bulk label record each task with its before and after", async () => {
+    const task = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "C" }))
+    const label = await runAs(
+      database,
+      owner.actor,
+    )(createLabel.execute({ projectId, name: "Bulk", color: "#00ff00" }))
+    const assigned = await trailOf(
+      bulkAssignTasks.execute({ taskIds: [task.id], add: [owner.userId], remove: [] }),
+    )
+    expect(assigned.rows).toEqual([
+      {
+        action: "task.assignees_changed",
+        entityId: task.id,
+        entityType: "task",
+        projectId,
+        diff: { assignees: [[], [owner.userId]] },
+        details: null,
+      },
+    ])
+    const labelled = await trailOf(
+      bulkLabelTasks.execute({ taskIds: [task.id], add: [label.id], remove: [] }),
+    )
+    expect(labelled.rows).toEqual([
+      {
+        action: "task.labels_changed",
+        entityId: task.id,
+        entityType: "task",
+        projectId,
+        diff: { labels: [[], [label.id]] },
+        details: null,
+      },
+    ])
+  })
+
+  test("editing, resolving and deleting a comment record the comment", async () => {
+    const task = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "D" }))
+    const comment = await runAs(
+      database,
+      owner.actor,
+    )(createComment.execute({ taskId: task.id, body: body("First") }))
+    const edited = await trailOf(
+      updateComment.execute({ commentId: comment.id, body: body("Second"), resolved: true }),
+    )
+    expect(edited.rows).toEqual([
+      {
+        action: "comment.updated",
+        entityId: comment.id,
+        entityType: "comment",
+        projectId,
+        diff: null,
+        details: { taskKey: task.key, edited: true, resolved: true },
+      },
+    ])
+    const deleted = await trailOf(deleteComment.execute({ commentId: comment.id }))
+    expect(deleted.rows).toEqual([
+      {
+        action: "comment.deleted",
+        entityId: comment.id,
+        entityType: "comment",
+        projectId,
+        diff: null,
+        details: { taskKey: task.key },
       },
     ])
   })

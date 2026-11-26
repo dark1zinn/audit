@@ -674,13 +674,23 @@ export const bulkAssignTasks = Command.make("task.bulk_assign", {
     }),
   run: (input) =>
     Effect.gen(function* () {
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.bulk_assign")
       for (const taskId of input.taskIds) {
         const state = yield* loadTaskState(taskId)
         yield* assertWritable(state.projectId)
+        const before = (yield* store.listAssignees(taskId)).toSorted()
         yield* addAssignees(state, input.add, userId)
         yield* removeAssignees(state, input.remove, userId)
+        const after = (yield* store.listAssignees(taskId)).toSorted()
         const version = yield* touchEntity(taskId)
+        yield* record({
+          action: "task.assignees_changed",
+          entityId: taskId,
+          entityType: "task",
+          projectId: state.projectId,
+          diff: diff({ assignees: before }, { assignees: after }, ["assignees"]),
+        })
         yield* taskEvent("updated", state, version, userId)
       }
     }),
@@ -696,13 +706,23 @@ export const bulkLabelTasks = Command.make("task.bulk_label", {
     }),
   run: (input) =>
     Effect.gen(function* () {
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.bulk_label")
       for (const taskId of input.taskIds) {
         const state = yield* loadTaskState(taskId)
         yield* assertWritable(state.projectId)
+        const before = (yield* store.listLabels(taskId)).toSorted()
         yield* addLabels(taskId, state.projectId, input.add)
         yield* removeLabels(taskId, input.remove)
+        const after = (yield* store.listLabels(taskId)).toSorted()
         const version = yield* touchEntity(taskId)
+        yield* record({
+          action: "task.labels_changed",
+          entityId: taskId,
+          entityType: "task",
+          projectId: state.projectId,
+          diff: diff({ labels: before }, { labels: after }, ["labels"]),
+        })
         yield* taskEvent("updated", state, version, userId)
       }
     }),
@@ -750,6 +770,13 @@ export const linkTask = Command.make("task.link", {
         createdBy: userId,
       })
       const version = yield* touchEntity(input.taskId)
+      yield* record({
+        action: "task.linked",
+        entityId: input.taskId,
+        entityType: "task",
+        projectId: state.projectId,
+        details: { targetId: input.targetId, kind: input.kind },
+      })
       yield* taskEvent("updated", state, version, userId)
     }),
 })
@@ -770,6 +797,13 @@ export const unlinkTask = Command.make("task.unlink", {
       yield* assertWritable(state.projectId)
       yield* store.deleteRelation(input.taskId, input.targetId, input.kind)
       const version = yield* touchEntity(input.taskId)
+      yield* record({
+        action: "task.unlinked",
+        entityId: input.taskId,
+        entityType: "task",
+        projectId: state.projectId,
+        details: { targetId: input.targetId, kind: input.kind },
+      })
       yield* taskEvent("updated", state, version, userId)
     }),
 })
@@ -919,6 +953,17 @@ export const updateComment = Command.make("comment.update", {
         input.commentId,
         body !== undefined ? { searchText: plainText(body) } : {},
       )
+      yield* record({
+        action: "comment.updated",
+        entityId: input.commentId,
+        entityType: "comment",
+        projectId: state.projectId,
+        details: {
+          taskKey: state.key,
+          ...(body === undefined ? {} : { edited: true }),
+          ...(input.resolved === undefined ? {} : { resolved: input.resolved }),
+        },
+      })
       yield* emit({
         _tag: "CommentChanged",
         kind: "updated",
@@ -953,6 +998,13 @@ export const deleteComment = Command.make("comment.delete", {
       const state = yield* loadTaskState(target.taskId)
       yield* assertWritable(state.projectId)
       yield* softDeleteEntity(input.commentId)
+      yield* record({
+        action: "comment.deleted",
+        entityId: input.commentId,
+        entityType: "comment",
+        projectId: state.projectId,
+        details: { taskKey: state.key },
+      })
       yield* emit({
         _tag: "CommentChanged",
         kind: "deleted",
