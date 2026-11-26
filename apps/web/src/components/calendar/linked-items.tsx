@@ -127,8 +127,7 @@ export function LinkedItems({
       {links.length > 0 && (
         <ul className="divide-y rounded-md border">
           {links.map((item) => {
-            const restricted = item.restricted || item.title === null
-            const title = restricted ? t`Restricted item` : (item.title ?? "")
+            const { title } = item
             return (
               <li
                 key={`${item.kind}:${item.id}`}
@@ -136,11 +135,7 @@ export function LinkedItems({
               >
                 <span className="min-w-0 text-sm">
                   <span className="mr-2 text-xs text-muted-foreground">{kindLabel(item.kind)}</span>
-                  {restricted ? (
-                    <span className="italic text-muted-foreground">{title}</span>
-                  ) : (
-                    title
-                  )}
+                  {title}
                 </span>
                 <Button
                   type="button"

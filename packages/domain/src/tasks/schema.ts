@@ -137,15 +137,14 @@ export type CalendarQuery = typeof CalendarQuery.Type
 
 // --- Task detail -----------------------------------------------------------
 
+/** A relation to a task the caller can see; relations to other tasks are not listed. */
 export const Relation = Schema.Struct({
   kind: RelationKind,
   /** `outgoing`: this task blocks/relates/duplicates the target. */
   direction: Schema.Literals(["outgoing", "incoming"]),
   targetId: EntityId,
-  key: Schema.NullOr(Schema.String),
-  /** `null` when the target is restricted for the caller; the title is never sent. */
-  title: Schema.NullOr(Schema.String),
-  restricted: Schema.Boolean,
+  key: Schema.String,
+  title: Schema.String,
 })
 export type Relation = typeof Relation.Type
 

@@ -102,11 +102,11 @@ export type RsvpInput = typeof RsvpInput.Type
 export const EventLinkKind = Schema.Literals(["task", "doc", "thread"])
 export type EventLinkKind = typeof EventLinkKind.Type
 
+/** A linked item the caller can see; links to other items are not listed. */
 export const EventLink = Schema.Struct({
   kind: EventLinkKind,
   id: Schema.String,
-  title: Schema.NullOr(Schema.String),
-  restricted: Schema.Boolean,
+  title: Schema.String,
 })
 export type EventLink = typeof EventLink.Type
 

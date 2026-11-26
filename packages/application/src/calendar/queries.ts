@@ -48,17 +48,12 @@ export const occurrencesIn = (userId: UserId, from: Date, to: Date) =>
       doc: "doc",
       message: "thread",
     }
+    // Links to items the viewer cannot read are left out: their kind and id would leak.
     const linkByTarget = new Map<string, S.EventLink>()
     for (const row of linkTargetRows) {
       const kind = linkKinds[row.type]
-      if (kind === undefined || row.deletedAt !== null) continue
-      const visible = readable.has(row.id)
-      linkByTarget.set(row.id, {
-        kind,
-        id: row.id,
-        title: visible ? row.title : null,
-        restricted: !visible,
-      })
+      if (kind === undefined || row.deletedAt !== null || !readable.has(row.id)) continue
+      linkByTarget.set(row.id, { kind, id: row.id, title: row.title })
     }
     const linksBySeries = new Map<string, S.EventLink[]>()
     for (const ref of linkRefs) {

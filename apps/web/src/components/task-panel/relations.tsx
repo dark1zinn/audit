@@ -85,16 +85,12 @@ export function Relations({ task, projectId, canEdit }: RelationsProps) {
                 <span className="mr-2 text-muted-foreground">
                   {relationLabel(relation.kind, relation.direction, t)}
                 </span>
-                {relation.restricted || relation.title === null ? (
-                  <span className="italic text-muted-foreground">{t`Restricted item`}</span>
-                ) : (
-                  <span>
-                    <span className="mr-2 font-mono text-xs text-muted-foreground">
-                      {relation.key}
-                    </span>
-                    {relation.title}
+                <span>
+                  <span className="mr-2 font-mono text-xs text-muted-foreground">
+                    {relation.key}
                   </span>
-                )}
+                  {relation.title}
+                </span>
               </div>
               {canEdit && (
                 <Button

@@ -2,6 +2,7 @@ import type { BoardId, ProjectId, TaskId } from "@audit/domain/ids"
 import type {
   CalendarQuery,
   Priority,
+  Relation,
   SavedFilter,
   TaskCard,
   TaskDetail,
@@ -167,8 +168,8 @@ export const calendarItems = (projectId: ProjectId, query: CalendarQuery) =>
   })
 
 /**
- * Full task view for the detail panel. Relations to tasks the caller cannot see keep their kind and
- * direction but carry no key or title.
+ * Full task view for the detail panel. Relations to tasks the caller cannot see are left out, so
+ * nothing about them (id, kind, direction) leaks.
  */
 export const taskDetail = (taskId: TaskId) =>
   Effect.gen(function* () {
@@ -183,19 +184,18 @@ export const taskDetail = (taskId: TaskId) =>
 
     const watcherIds = yield* reads.listWatchers(taskId)
 
-    const relations = yield* Effect.forEach(yield* reads.listRelations(taskId), (target) =>
-      Effect.gen(function* () {
-        const [other] = yield* taskRows({ id: target.targetId as TaskId })
-        return {
-          kind: target.kind,
-          direction: target.direction,
-          targetId: target.targetId,
-          key: other ? `${other.projectKey}-${other.number}` : null,
-          title: other ? other.title : null,
-          restricted: other === undefined,
-        }
-      }),
-    )
+    const relations: Array<Relation> = []
+    for (const target of yield* reads.listRelations(taskId)) {
+      const [other] = yield* taskRows({ id: target.targetId as TaskId })
+      if (other === undefined) continue
+      relations.push({
+        kind: target.kind,
+        direction: target.direction,
+        targetId: target.targetId,
+        key: `${other.projectKey}-${other.number}`,
+        title: other.title,
+      })
+    }
 
     const comments = yield* reads.listComments(taskId)
     const activity = yield* reads.listActivity(taskId, 50)

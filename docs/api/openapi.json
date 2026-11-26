@@ -9469,30 +9469,13 @@
                             "format": "uuid"
                           },
                           "key": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
+                            "type": "string"
                           },
                           "title": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "restricted": {
-                            "type": "boolean"
+                            "type": "string"
                           }
                         },
-                        "required": ["kind", "direction", "targetId", "key", "title", "restricted"],
+                        "required": ["kind", "direction", "targetId", "key", "title"],
                         "additionalProperties": false
                       }
                     },
@@ -10310,30 +10293,13 @@
                             "format": "uuid"
                           },
                           "key": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
+                            "type": "string"
                           },
                           "title": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "restricted": {
-                            "type": "boolean"
+                            "type": "string"
                           }
                         },
-                        "required": ["kind", "direction", "targetId", "key", "title", "restricted"],
+                        "required": ["kind", "direction", "targetId", "key", "title"],
                         "additionalProperties": false
                       }
                     },
@@ -29806,20 +29772,10 @@
                               "type": "string"
                             },
                             "title": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "restricted": {
-                              "type": "boolean"
+                              "type": "string"
                             }
                           },
-                          "required": ["kind", "id", "title", "restricted"],
+                          "required": ["kind", "id", "title"],
                           "additionalProperties": false
                         }
                       }
@@ -30074,20 +30030,10 @@
                             "type": "string"
                           },
                           "title": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "restricted": {
-                            "type": "boolean"
+                            "type": "string"
                           }
                         },
-                        "required": ["kind", "id", "title", "restricted"],
+                        "required": ["kind", "id", "title"],
                         "additionalProperties": false
                       }
                     }

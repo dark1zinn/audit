@@ -153,7 +153,10 @@ export const syncReferences = (
     return added
   })
 
-/** Entity refs for the given ids, keyed by id. Missing ids are left out. */
+/**
+ * Entity refs for the given ids, keyed by id. Ids the caller cannot see and ids that do not exist
+ * get the same `restricted` ref, so the answer never tells whether an invisible id exists.
+ */
 export const resolveEntities = (ids: ReadonlyArray<EntityId>) =>
   Effect.gen(function* () {
     const store = yield* ReferenceStore
@@ -171,8 +174,13 @@ export const resolveEntities = (ids: ReadonlyArray<EntityId>) =>
     const routeRows =
       visibleIds.size === 0 ? [] : yield* store.findRoutes([...visibleIds] as EntityId[])
     const routeById = new Map<string, EntityRoute>(routeRows.map((row) => [row.id, row]))
-    for (const row of rows) {
-      const id = row.id as EntityId
+    const rowById = new Map(rows.map((row) => [row.id, row]))
+    for (const id of new Set(ids)) {
+      const row = rowById.get(id)
+      if (row === undefined) {
+        out[id] = { id, restricted: true, deleted: false }
+        continue
+      }
       if (visibleIds.has(row.id)) {
         const route = routeById.get(row.id)
         const key =

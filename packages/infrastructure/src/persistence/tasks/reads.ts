@@ -170,7 +170,7 @@ export const TaskReadsLive = Layer.effect(
             Effect.orDie,
           ),
 
-      countSubtasks: (parentIds) =>
+      countSubtasks: (viewer, parentIds) =>
         db
           .select({
             parentId: entities.parentId,
@@ -179,7 +179,13 @@ export const TaskReadsLive = Layer.effect(
           })
           .from(tasks)
           .innerJoin(entities, eq(entities.id, tasks.id))
-          .where(and(inArray(entities.parentId, [...parentIds]), isNull(entities.deletedAt)))
+          .where(
+            and(
+              inArray(entities.parentId, [...parentIds]),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${entities.id}`),
+            ),
+          )
           .groupBy(entities.parentId)
           .pipe(
             Effect.map((rows) => rows.map((row) => ({ ...row, parentId: row.parentId as TaskId }))),

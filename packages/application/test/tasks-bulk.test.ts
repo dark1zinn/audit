@@ -9,8 +9,9 @@ import {
   createTask,
   linkTask,
 } from "@audit/application/tasks/commands"
+import { resolveEntities } from "@audit/application/references"
 import { taskDetail } from "@audit/application/tasks/queries"
-import type { BoardId, ColumnId, ProjectId, TaskId, UserId } from "@audit/domain/ids"
+import type { BoardId, ColumnId, EntityId, ProjectId, TaskId, UserId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Exit, Option } from "effect"
@@ -144,8 +145,8 @@ describe("bulk commands with a task the actor cannot edit", () => {
   })
 })
 
-describe("relations to tasks in restricted projects", () => {
-  test("a user without access sees the relation as restricted, with no title or key", async () => {
+describe("what a user without access learns about restricted tasks", () => {
+  test("relations to tasks they cannot see are left out", async () => {
     const source = await runAs(
       database,
       owner.actor,
@@ -167,12 +168,45 @@ describe("relations to tasks in restricted projects", () => {
     )
 
     const seen = await runAs(database, editor.actor)(taskDetail(source.id as TaskId))
-    const relation = seen.relations.find((item) => item.targetId === secret.id)
-    expect(relation).toBeDefined()
-    expect(relation?.restricted).toBe(true)
-    expect(relation?.title).toBeNull()
-    expect(relation?.key).toBeNull()
-    expect(JSON.stringify(seen)).not.toContain("Top secret title")
+    expect(seen.relations).toEqual([])
+    expect(JSON.stringify(seen)).not.toContain(secret.id)
+    const seenByOwner = await runAs(database, owner.actor)(taskDetail(source.id as TaskId))
+    expect(seenByOwner.relations.map((item) => item.targetId)).toEqual([secret.id])
+  })
+
+  test("subtask counts leave out subtasks they cannot see", async () => {
+    const parent = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Counted parent" }))
+    const parentId = parent.id as TaskId
+    await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Open subtask", parentId }))
+    const secret = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Secret subtask", parentId }))
+    await database.superuser`update entities set restricted = true where id = ${secret.id}`
+
+    const seen = await runAs(database, editor.actor)(taskDetail(parentId))
+    expect(seen.subtaskCount).toBe(1)
+    const seenByOwner = await runAs(database, owner.actor)(taskDetail(parentId))
+    expect(seenByOwner.subtaskCount).toBe(2)
+  })
+
+  test("resolving an invisible id answers like resolving a missing one", async () => {
+    const secret = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: hidden.boardId, title: "Unresolvable" }))
+    const secretId = secret.id as EntityId
+    const missingId = crypto.randomUUID() as EntityId
+
+    const refs = await runAs(database, editor.actor)(resolveEntities([secretId, missingId]))
+    expect(refs[secretId]).toEqual({ id: secretId, restricted: true, deleted: false })
+    expect(refs[missingId]).toEqual({ id: missingId, restricted: true, deleted: false })
   })
 })
 

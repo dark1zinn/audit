@@ -161,7 +161,10 @@ export type ImportMarkdownInput = typeof ImportMarkdownInput.Type
 export const ExportFormat = Schema.Literals(["md", "html"])
 export type ExportFormat = typeof ExportFormat.Type
 
-/** Entity lookup for mention and link chips. Invisible entities come back `restricted`, untitled. */
+/**
+ * Entity lookup for mention and link chips. Invisible and missing entities both come back
+ * `restricted`, untitled, so the two cannot be told apart.
+ */
 export const EntityRef = Schema.Struct({
   id: EntityId,
   type: Schema.optionalKey(Schema.String),

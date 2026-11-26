@@ -4293,9 +4293,7 @@ msgstr "Restricted"
 msgid "Restricted boundary"
 msgstr "Restricted boundary"
 
-#: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
-#: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Restricted item"
 msgstr "Restricted item"
 

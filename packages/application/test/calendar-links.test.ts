@@ -213,9 +213,9 @@ describe("event links", () => {
     const linked = await occurrenceOf(owner, event.eventId)
     expect(linked.links).toEqual(
       expect.arrayContaining([
-        { kind: "task", id: task.id, title: "Ship calendar", restricted: false },
-        { kind: "doc", id: doc.id, title: "Agenda", restricted: false },
-        { kind: "thread", id: root.id, title: expect.any(String), restricted: false },
+        { kind: "task", id: task.id, title: "Ship calendar" },
+        { kind: "doc", id: doc.id, title: "Agenda" },
+        { kind: "thread", id: root.id, title: expect.any(String) },
       ]),
     )
     expect(await backlinkSources(owner, task.id)).toContain(event.eventId)
@@ -229,7 +229,7 @@ describe("event links", () => {
     expect(await backlinkSources(owner, task.id)).not.toContain(event.eventId)
   })
 
-  test("items the viewer cannot read are restricted, with no title", async () => {
+  test("items the viewer cannot read are left out, as if never linked", async () => {
     const secret = await runAs(
       database,
       owner.actor,
@@ -241,9 +241,10 @@ describe("event links", () => {
     )(linkEvent.execute({ eventId: event.eventId, kind: "task", targetId: secret.id }))
 
     const seenByBob = await occurrenceOf(bob, event.eventId)
-    expect(seenByBob.links).toEqual([
-      { kind: "task", id: secret.id, title: null, restricted: true },
-    ])
+    expect(seenByBob.links).toEqual([])
+    expect(JSON.stringify(seenByBob)).not.toContain(secret.id)
+    const seenByOwner = await occurrenceOf(owner, event.eventId)
+    expect(seenByOwner.links.map((link) => link.id)).toEqual([secret.id])
   })
 
   test("linking an item the actor cannot read fails with NotFound", async () => {

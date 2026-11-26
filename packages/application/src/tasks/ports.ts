@@ -131,8 +131,9 @@ export interface TaskReadsShape {
   ) => Effect.Effect<ReadonlyArray<TaskAssignee>>
   /** Labels of these tasks that still exist. */
   readonly listLabelsOf: (taskIds: ReadonlyArray<TaskId>) => Effect.Effect<ReadonlyArray<TaskLabel>>
-  /** Live subtask totals and completed counts per parent. */
+  /** Live subtasks `viewer` can see, total and completed, per parent. */
   readonly countSubtasks: (
+    viewer: Actor,
     parentIds: ReadonlyArray<TaskId>,
   ) => Effect.Effect<ReadonlyArray<SubtaskCount>>
   /** Live comment counts per task. */

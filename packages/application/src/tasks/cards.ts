@@ -56,7 +56,7 @@ export const toCards = (rows: ReadonlyArray<TaskRow>) =>
     if (ids.length === 0) return [] as TaskCard[]
     const assigneeRows = yield* reads.listAssigneesOf(ids)
     const labelRows = yield* reads.listLabelsOf(ids)
-    const subtaskRows = yield* reads.countSubtasks(ids)
+    const subtaskRows = yield* reads.countSubtasks(yield* CurrentActor, ids)
     const commentRows = yield* reads.countComments(ids)
 
     const assignees = groupBy(assigneeRows, (row) => row.taskId)
