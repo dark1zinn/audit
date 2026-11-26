@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { EventBus } from "@audit/application/shared/event-bus"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import type { DomainEvent } from "@audit/domain/events"
-import type { UserId } from "@audit/domain/ids"
+import type { ChannelId, UserId } from "@audit/domain/ids"
 import { Effect, ManagedRuntime } from "effect"
 import type { CollabServices } from "../src/presentation/collab/collab.ts"
 import {
@@ -111,6 +111,51 @@ describe("socket tracker", () => {
 
     expect(revoked.closes).toHaveLength(1)
     expect(failing.closes).toHaveLength(1)
+    expect(allowed.closes).toEqual([])
+  })
+
+  test("team and channel membership changes re-check sockets; other channel changes do not", async () => {
+    const tracker = await startTracker()
+    const channelId = "00000000-0000-4000-8000-0000000000c1" as ChannelId
+    const channelChanged = (kind: "updated" | "membership_changed"): DomainEvent => ({
+      _tag: "ChannelChanged",
+      entityId: channelId,
+      projectId: null,
+      actorId: null,
+      version: null,
+      channelId,
+      kind,
+    })
+    const teamsChanged: DomainEvent = {
+      _tag: "TeamsChanged",
+      entityId: null,
+      projectId: null,
+      actorId: null,
+      version: null,
+    }
+    let allowedChecks = 0
+    const allowed = fakeSocket(USER_A, async () => {
+      allowedChecks += 1
+      return true
+    })
+    const teamMember = fakeSocket(USER_B, async () => false)
+    tracker.track(allowed.socket)
+    tracker.track(teamMember.socket)
+
+    await publish(channelChanged("updated"))
+    await publish(teamsChanged)
+    await eventually(() => teamMember.closes.length > 0)
+
+    const channelMember = fakeSocket(USER_C, async () => false)
+    tracker.track(channelMember.socket)
+    await publish(channelChanged("membership_changed"))
+    await eventually(() => channelMember.closes.length > 0)
+
+    expect(teamMember.closes).toHaveLength(1)
+    expect(channelMember.closes).toHaveLength(1)
+    // Events are handled in order and each re-check calls every socket at once, so by now the
+    // allowed socket was checked for the team and the membership change, not for the rename.
+    expect(allowedChecks).toBe(2)
     expect(allowed.closes).toEqual([])
   })
 

@@ -2,18 +2,14 @@
  * Closes realtime sockets whose session or document access no longer holds.
  *
  * Sockets authenticate once at upgrade. Changes after that (deactivation, role or 2FA changes,
- * project archive, revoked sessions) must not leave the socket open. Membership changes close the
- * affected user's sockets. Access-shaped changes re-check every socket. A periodic sweep covers
- * session revocation, which emits no domain event. Clients reconnect and re-authorise.
+ * project archive, team or channel membership changes, revoked sessions) must not leave the socket
+ * open. Membership changes close the affected user's sockets. Access-shaped changes re-check every
+ * socket. A periodic sweep covers session revocation, which emits no domain event. Clients
+ * reconnect and re-authorise.
  */
 import { EventBus } from "@audit/application/shared/event-bus"
-import {
-  BoardChanged,
-  DocChanged,
-  MembersChanged,
-  ProjectChanged,
-  WorkspaceUpdated,
-} from "@audit/domain/events"
+import { isAccessChange } from "@audit/application/realtime/access-changes"
+import { MembersChanged } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Effect, Fiber, type ManagedRuntime, Schema, Stream } from "effect"
 import type { CollabServices } from "../collab/collab.ts"
@@ -23,14 +19,6 @@ import { Sessions } from "@audit/application/identity/sessions"
 export const CLOSE_ACCESS_CHANGED = 4403
 const CLOSE_REASON = "access changed"
 const SWEEP_MS = 60_000
-
-/** Board and doc event kinds that can change who may see or edit the entity. */
-const ACCESS_KINDS: Record<string, true> = {
-  restricted: true,
-  access_changed: true,
-  moved: true,
-  deleted: true,
-}
 
 export interface TrackedSocket {
   readonly userId: UserId
@@ -73,12 +61,6 @@ export const recheckSession = (
       return yield* sessions.resolveWithoutRefresh(headers).pipe(Effect.option)
     }),
   )
-
-const isAccessChange = (event: unknown): boolean =>
-  Schema.is(ProjectChanged)(event) ||
-  Schema.is(WorkspaceUpdated)(event) ||
-  (Schema.is(BoardChanged)(event) && ACCESS_KINDS[event.kind] === true) ||
-  (Schema.is(DocChanged)(event) && ACCESS_KINDS[event.kind] === true)
 
 export const createSocketTracker = (
   runtime: ManagedRuntime.ManagedRuntime<CollabServices, unknown>,

@@ -2,15 +2,18 @@
  * Who is looking at a scope right now. Presence lives only in memory on this process: it is never
  * stored, audited or sent to anyone outside the scope. Joins are refcounted per user, so a second
  * open tab does not remove the viewer when the first one closes. Focus updates are throttled to one
- * per second per user; `update` reports whether the update was accepted.
+ * per second per user; `update` reports whether the update was accepted. A joined scope is
+ * re-authorised on every access change and its stream fails with `Unauthorized` once access is gone.
  */
 import { Authz } from "../authz.ts"
+import { EventBus } from "../shared/event-bus.ts"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import { Unauthorized } from "@audit/domain/errors"
 import type { PresenceState } from "@audit/domain/realtime"
 import type { EntityId, UserId } from "@audit/domain/ids"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
 import { RealtimeReads } from "./ports.ts"
+import { isAccessChange } from "./access-changes.ts"
 
 const THROTTLE_MS = 1000
 const TYPING_TTL_MS = 5000
@@ -40,6 +43,7 @@ export class Presence extends Context.Service<Presence, PresenceShape>()(
     Effect.gen(function* () {
       const authz = yield* Authz
       const reads = yield* RealtimeReads
+      const bus = yield* EventBus
       const changes = yield* Effect.acquireRelease(
         PubSub.unbounded<PresenceState>(),
         PubSub.shutdown,
@@ -96,6 +100,8 @@ export class Presence extends Context.Service<Presence, PresenceShape>()(
             Effect.gen(function* () {
               const userId = actorUserId(yield* CurrentActor)
               if (userId === null) return yield* new Unauthorized({ message: "Not signed in" })
+              // Subscribed before the check, so a revocation right after it is not missed.
+              const events = yield* bus.subscribe
               yield* authorize(scope)
               const name = (yield* reads.findDisplayName(userId)) ?? ""
 
@@ -112,12 +118,21 @@ export class Presence extends Context.Service<Presence, PresenceShape>()(
               const queue = yield* PubSub.subscribe(changes)
               const initial = snapshot(scope)
               yield* PubSub.publish(changes, initial)
+              // Ends the stream with `Unauthorized` as soon as an access change revokes the scope.
+              const revoked = events.pipe(
+                Stream.filter((event) => event._tag === "MembersChanged" || isAccessChange(event)),
+                Stream.mapEffect(() => authorize(scope)),
+                Stream.drain,
+              )
               return Stream.concat(
                 Stream.make(initial),
                 Stream.fromSubscription(queue).pipe(
                   Stream.filter((state) => state.scope === scope),
                 ),
-              ).pipe(Stream.onExit(() => leave(scope, userId)))
+              ).pipe(
+                Stream.merge(revoked),
+                Stream.onExit(() => leave(scope, userId)),
+              )
             }),
           ),
 

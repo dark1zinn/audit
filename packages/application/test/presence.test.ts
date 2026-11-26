@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { addMembers, createChannel, removeMember } from "@audit/application/chat/commands"
 import { createDoc } from "@audit/application/docs/commands"
 import { CurrentActor } from "@audit/domain/actor"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { EntityId } from "@audit/domain/ids"
-import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
+import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { Effect, Fiber, Stream } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Option, Stream } from "effect"
 import { Presence } from "@audit/application/realtime/presence"
 
 let database: TestDatabase
@@ -28,7 +29,7 @@ const createPage = (title: string) =>
     (doc) => doc.id as EntityId,
   )
 
-const run = <A, E>(effect: Effect.Effect<A, E, Presence>) =>
+const run = <A, E>(effect: Effect.Effect<A, E, Presence | TestServices>) =>
   database.runtime.runPromise(effect.pipe(Effect.provide(Presence.layer), Effect.scoped))
 
 describe("presence focus", () => {
@@ -97,5 +98,40 @@ describe("presence focus", () => {
 
     const ownerView = seenByMember?.viewers.find((viewer) => viewer.userId === owner.userId)
     expect(ownerView?.focusEntityId).toBe(page)
+  })
+})
+
+describe("presence access", () => {
+  test("removing a member from a private channel ends their presence in it", async () => {
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(createChannel.execute({ name: "war-room", kind: "private" }))
+    await runAs(
+      database,
+      owner.actor,
+    )(addMembers.execute({ channelId: channel.id, userIds: [member.userId] }))
+
+    const exit = await run(
+      Effect.gen(function* () {
+        const presence = yield* Presence
+        const joined = yield* Deferred.make<void>()
+        const join = yield* presence.join(`channel:${channel.id}`).pipe(
+          Stream.tap(() => Deferred.succeed(joined, undefined)),
+          Stream.provideService(CurrentActor, member.actor),
+          Stream.runDrain,
+          Effect.forkChild,
+        )
+        yield* Deferred.await(joined)
+        yield* removeMember
+          .execute({ channelId: channel.id, userIds: [member.userId] })
+          .pipe(Effect.provideService(CurrentActor, owner.actor))
+        // Bounded below the test timeout, so a stream that never ends fails with a clear timeout.
+        return yield* Fiber.await(join).pipe(Effect.timeout("3 seconds"))
+      }),
+    )
+
+    const error = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none()
+    expect(Option.getOrUndefined(error)?._tag).toBe("Unauthorized")
   })
 })
