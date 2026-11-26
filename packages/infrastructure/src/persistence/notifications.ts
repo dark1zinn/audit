@@ -19,10 +19,13 @@ import {
 } from "@audit/db/schema"
 import type { EntityId, NotificationId, ProjectId, UserId } from "@audit/domain/ids"
 import type { Notification } from "@audit/domain/notifications/schema"
-import { and, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibleTo } from "./access.ts"
+
+/** Ids per `clearPreviews` statement, well under Postgres's bind-parameter limit. */
+const PREVIEW_CHUNK = 1000
 
 export const NotificationStoreLive = Layer.effect(
   NotificationStore,
@@ -137,6 +140,26 @@ export const NotificationStoreLive = Layer.effect(
           .set(patch)
           .where(eq(notifications.id, id))
           .pipe(Effect.asVoid, Effect.orDie),
+      clearPreviews: (messageIds) =>
+        Effect.forEach(
+          Array.from({ length: Math.ceil(messageIds.length / PREVIEW_CHUNK) }, (_, index) =>
+            messageIds.slice(index * PREVIEW_CHUNK, (index + 1) * PREVIEW_CHUNK),
+          ),
+          (ids) =>
+            db
+              .update(notifications)
+              .set({ payload: sql`${notifications.payload} - 'preview'` })
+              .where(
+                and(
+                  isNotNull(sql`${notifications.payload}->>'preview'`),
+                  or(
+                    inArray(notifications.entityId, ids),
+                    inArray(sql`${notifications.payload}->>'messageId'`, ids),
+                  ),
+                ),
+              ),
+          { discard: true },
+        ).pipe(Effect.orDie),
       listUnread: (userId) =>
         db
           .select({ id: notifications.id, entityId: notifications.entityId })

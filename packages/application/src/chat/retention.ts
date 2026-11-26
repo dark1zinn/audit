@@ -12,6 +12,7 @@ import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { softDeleteEntity, touchEntity } from "../entities.ts"
 import { record } from "../trail.ts"
+import { NotificationStore } from "../notifications/ports.ts"
 import { ChatReads, MessageStore } from "./ports.ts"
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -32,6 +33,7 @@ export const purgeMessages = Command.make("chat.retention", {
   run: () =>
     Effect.gen(function* () {
       const messageStore = yield* MessageStore
+      const notificationStore = yield* NotificationStore
       const reads = yield* ChatReads
       const days = yield* messageStore.findMessageRetentionDays()
       if (days === null) return { purged: 0 }
@@ -55,7 +57,7 @@ export const purgeMessages = Command.make("chat.retention", {
           yield* messageStore.deleteReactions(message.id)
           yield* messageStore.deleteSaves(message.id)
           yield* messageStore.deleteReferencesFrom(message.id)
-          yield* touchEntity(id)
+          yield* touchEntity(id, { searchText: "" })
         } else {
           yield* messageStore.deleteReferencesOf(message.id)
           if (message.threadRootId !== null) {
@@ -66,6 +68,8 @@ export const purgeMessages = Command.make("chat.retention", {
         }
         perChannel.set(message.channelId, (perChannel.get(message.channelId) ?? 0) + 1)
       }
+      // Purged text must not stay quoted in notifications.
+      yield* notificationStore.clearPreviews(candidates.map((message) => message.id as EntityId))
 
       for (const [channelId, count] of perChannel) {
         yield* record({

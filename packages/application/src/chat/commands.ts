@@ -44,6 +44,7 @@ import { syncReferences } from "../references.ts"
 import { channelSearchText } from "../search/text.ts"
 import { createTask } from "../tasks/commands.ts"
 import { notify, plainText } from "../notifications/notify.ts"
+import { NotificationStore } from "../notifications/ports.ts"
 import { emit, record } from "../trail.ts"
 import {
   channelRow,
@@ -734,7 +735,8 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
           entityId: entityOf(messageId),
           projectId: null,
           actorId: userId,
-          payload: { channelId, preview },
+          // `messageId` names the message the preview quotes, since a fold keeps the first entity.
+          payload: { channelId, messageId, preview },
           groupKey: `dm:${channelId}`,
         })
       }
@@ -750,7 +752,7 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
           entityId: entityOf(messageId),
           projectId,
           actorId: userId,
-          payload: { channelId, rootId: root.id, preview },
+          payload: { channelId, rootId: root.id, messageId, preview },
           groupKey: `thread:${root.id}`,
         })
       }
@@ -854,6 +856,7 @@ export const deleteMessage = Command.make("message.delete", {
   run: (input) =>
     Effect.gen(function* () {
       const messageStore = yield* MessageStore
+      const notificationStore = yield* NotificationStore
       const userId = yield* currentUser("message.delete")
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Message is already deleted")
@@ -875,7 +878,9 @@ export const deleteMessage = Command.make("message.delete", {
       yield* messageStore.deletePins(input.messageId)
       yield* messageStore.deleteSaves(input.messageId)
       yield* syncReferences(entityOf(input.messageId), "mention", [])
-      const version = yield* touchEntity(entityOf(input.messageId))
+      // The deleted text must not stay searchable or quoted in notifications.
+      const version = yield* touchEntity(entityOf(input.messageId), { searchText: "" })
+      yield* notificationStore.clearPreviews([entityOf(input.messageId)])
       yield* record({
         action: "message.deleted",
         entityId: entityOf(input.messageId),

@@ -174,6 +174,35 @@ describe("channels and unread state", () => {
     expect(await notificationCount(sender.userId, "direct_message")).toBe(0)
   })
 
+  test("a deleted message leaves search and notification previews", async () => {
+    const sender = await addPerson(database, owner, "Gus", "member")
+    const receiver = await addPerson(database, owner, "Hal", "member")
+    const dm = await runAs(
+      database,
+      sender.actor,
+    )(chat.openDm.execute({ userIds: [receiver.userId] }))
+    const posted = await runAs(
+      database,
+      sender.actor,
+    )(chat.postMessage.execute({ channelId: dm.id, body: paragraph("wombat password hunter2") }))
+    const previews = async () =>
+      (
+        await database.superuser`select count(*)::int as n from notifications
+          where user_id = ${receiver.userId} and payload->>'preview' like '%hunter2%'`
+      )[0]?.n ?? 0
+    expect(await previews()).toBe(1)
+
+    await runAs(
+      database,
+      sender.actor,
+    )(chat.deleteMessage.execute({ messageId: posted.id as MessageId }))
+    const [entity] = await database.superuser`select search_text,
+      search @@ plainto_tsquery('simple', 'wombat') as matches from entities where id = ${posted.id}`
+    expect(entity?.search_text).toBe("")
+    expect(entity?.matches).toBe(false)
+    expect(await previews()).toBe(0)
+  })
+
   test("a non-member cannot post in a private channel", async () => {
     const channel = await newChannel("secret", "private")
     const exit = await exitAs(

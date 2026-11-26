@@ -96,6 +96,11 @@ export interface NotificationStoreShape {
     id: NotificationId,
     patch: NotificationStatePatch,
   ) => Effect.Effect<void>
+  /**
+   * Drops the `preview` text from every notification about one of `messageIds`: notifications on
+   * that entity, and grouped notifications whose `payload.messageId` names it.
+   */
+  readonly clearPreviews: (messageIds: ReadonlyArray<EntityId>) => Effect.Effect<void>
   /** The person's unread, unarchived notifications. */
   readonly listUnread: (
     userId: UserId,

@@ -3,7 +3,7 @@ import * as chat from "@audit/application/chat/commands"
 import { purgeMessages } from "@audit/application/chat/retention"
 import type { ChannelId, MessageId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
-import { type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
+import { addPerson, type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
 
 let database: TestDatabase
 let owner: Person
@@ -93,5 +93,41 @@ describe("message retention", () => {
     expect(await exists(root.id)).toBe(true)
     expect(await deletedAt(root.id)).not.toBeNull()
     expect(await trailCount("message.purged")).toBe(trailBefore + 1)
+  })
+
+  test("purged and tombstoned text leaves search and notification previews", async () => {
+    const mia = await addPerson(database, owner, "Mia", "member")
+    const dm = await runAs(database, owner.actor)(chat.openDm.execute({ userIds: [mia.userId] }))
+    const post = (person: Person, text: string, threadRootId?: MessageId) =>
+      runAs(
+        database,
+        person.actor,
+      )(
+        chat.postMessage.execute({
+          channelId: dm.id as ChannelId,
+          body: paragraph(text),
+          ...(threadRootId === undefined ? {} : { threadRootId }),
+        }),
+      )
+    const root = await post(mia, "zanzibar secret root")
+    await post(owner, "recent answer", root.id as MessageId)
+    const lone = await post(mia, "quokka secret lone")
+    for (const message of [root, lone]) await backdate(message.id, 90)
+    const previews = async () =>
+      (
+        await database.superuser`select count(*)::int as n from notifications
+          where payload->>'preview' like '%secret%'`
+      )[0]?.n ?? 0
+    expect(await previews()).toBeGreaterThan(0)
+
+    await setRetention(30)
+    await runAs(database, system)(purgeMessages.execute({}))
+
+    expect(await deletedAt(root.id)).not.toBeNull()
+    expect(await exists(lone.id)).toBe(false)
+    const [entity] =
+      await database.superuser`select search_text from entities where id = ${root.id}`
+    expect(entity?.search_text).toBe("")
+    expect(await previews()).toBe(0)
   })
 })
