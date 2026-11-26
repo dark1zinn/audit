@@ -4,11 +4,12 @@ import { createConversation } from "@audit/application/ai/conversations"
 import { approveProposal, listProposals, proposeChange } from "@audit/application/ai/proposals"
 import { docEditRequest } from "@audit/application/ai/tool-commands"
 import { importDoc } from "@audit/application/docs/commands"
+import { saveDocContent } from "@audit/application/docs/content"
 import { aiSettings, docs, trailEvents } from "@audit/db/schema"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { AiConversationId, DocId, EntityId } from "@audit/domain/ids"
 import { markdownToJson } from "@audit/editor/markdown"
-import { stateToJson } from "@audit/editor/ydoc"
+import { jsonToState, stateToJson } from "@audit/editor/ydoc"
 import { Db } from "@audit/infrastructure/database"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
@@ -148,4 +149,43 @@ test("a proposed doc edit changes nothing until approved, then applies through t
   const trail = await readAiEdits()
   expect(trail).toHaveLength(1)
   expect(trail[0]?.entityId).toBe(docId)
+})
+
+test("approving a doc edit after the doc changed answers Conflict and keeps the newer text", async () => {
+  const draft = await runAs(
+    database,
+    owner.actor,
+  )(docEditRequest({ docId, markdown: "# Plan\n\nThe AI rewrite." }))
+  const outcome = await runAs(
+    database,
+    owner.actor,
+  )(
+    proposeChange.execute({
+      ...draft,
+      tool: "propose_doc_edit",
+      autoApprovable: false,
+      conversationId,
+    }),
+  )
+  await runAs(
+    database,
+    owner.actor,
+  )(
+    saveDocContent.execute({
+      docId,
+      ydocState: jsonToState(markdownToJson("# Plan\n\nTyped while the proposal waited.")),
+    }),
+  )
+
+  const error = await runAs(
+    database,
+    owner.actor,
+  )(approveProposal.execute({ proposalId: outcome.proposalId }).pipe(Effect.flip))
+  expect(error._tag).toBe("Conflict")
+
+  const after = await readRow()
+  expect(after?.contentText).toContain("Typed while the proposal waited.")
+  expect(after?.contentText).not.toContain("The AI rewrite.")
+  const proposals = await runAs(database, owner.actor)(listProposals(conversationId))
+  expect(proposals.find((proposal) => proposal.id === outcome.proposalId)?.status).toBe("pending")
 })

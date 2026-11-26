@@ -18,7 +18,7 @@ import {
   SetDocReviewInput,
 } from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
-import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
+import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { DocId, DocVersionId, EntityId, ProjectId, type UserId } from "@audit/domain/ids"
 import type { ResourceAction } from "@audit/domain/permissions"
 import { Effect, Schema } from "effect"
@@ -30,7 +30,7 @@ import type { EntityChanges } from "../entities.ts"
 import { resolvePrincipal } from "../projects/commands.ts"
 import { assertWritable } from "../projects/read.ts"
 import { emit, record } from "../trail.ts"
-import { importMarkdown, replaceDocState, restoreVersion } from "./content.ts"
+import { contentFingerprint, importMarkdown, replaceDocState, restoreVersion } from "./content.ts"
 import { markdownToJson } from "@audit/editor/markdown"
 import { jsonToState } from "@audit/editor/ydoc"
 import { loadDoc, positionAmong, toNode } from "./read.ts"
@@ -526,12 +526,15 @@ export const restoreDocVersion = Command.make("doc.version.restore", {
 
 /**
  * Replaces a doc's content with Markdown, the approved form of an AI-proposed edit. It writes
- * through `replaceDocState`, the same path version restore uses.
+ * through `replaceDocState`, the same path version restore uses. `baseContentHash` is the
+ * `contentFingerprint` of the content the edit was proposed against; when the doc changed since,
+ * the edit answers `Conflict` instead of overwriting the newer content.
  */
 export const applyDocEdit = Command.make("doc.edit.apply", {
   input: Schema.Struct({
     docId: DocId,
     markdown: Schema.String.check(Schema.isMaxLength(2_000_000)),
+    baseContentHash: Schema.optionalKey(Schema.String),
   }),
   output: DocNode,
   authorize: onDoc("doc.update"),
@@ -540,6 +543,14 @@ export const applyDocEdit = Command.make("doc.edit.apply", {
       const userId = yield* currentUser("doc.edit.apply")
       const doc = yield* loadDoc(input.docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
+      if (input.baseContentHash !== undefined) {
+        const reads = yield* DocsReads
+        const current = yield* reads.findDocContent(input.docId)
+        if (current === undefined || contentFingerprint(current.content) !== input.baseContentHash)
+          return yield* new Conflict({
+            message: "The document changed after this edit was proposed",
+          })
+      }
       const json = markdownToJson(input.markdown)
       yield* replaceDocState(
         input.docId,

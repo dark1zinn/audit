@@ -95,9 +95,9 @@ export const AiReadsLive = Layer.effect(
             Effect.map(([row]) => row?.boardId as BoardId | undefined),
             Effect.orDie,
           ),
-      findDocText: (viewer, docId) =>
+      findDocForEdit: (viewer, docId) =>
         db
-          .select({ text: docs.contentText })
+          .select({ text: docs.contentText, content: docs.content })
           .from(docs)
           .innerJoin(entities, eq(entities.id, docs.id))
           .where(
@@ -108,7 +108,7 @@ export const AiReadsLive = Layer.effect(
             ),
           )
           .pipe(
-            Effect.map(([row]) => row?.text),
+            Effect.map(([row]) => row),
             Effect.orDie,
           ),
     })

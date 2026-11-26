@@ -11,6 +11,7 @@ import { Effect, Schema } from "effect"
 import { createEvent } from "../calendar/commands.ts"
 import { listEvents as listEventsQuery } from "../calendar/queries.ts"
 import { applyDocEdit, createDoc } from "../docs/commands.ts"
+import { contentFingerprint } from "../docs/content.ts"
 import { getDoc } from "../docs/queries.ts"
 import { postMessage } from "../chat/commands.ts"
 import { getMe } from "../identity/queries.ts"
@@ -192,16 +193,17 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
       .requireOn("doc.read", docId)
       .pipe(Effect.catchTag("NotFound", () => Effect.fail(notFound)))
     const reads = yield* AiReads
-    const text = yield* reads.findDocText(yield* CurrentActor, docId)
-    if (text === undefined) return yield* notFound
+    const doc = yield* reads.findDocForEdit(yield* CurrentActor, docId)
+    if (doc === undefined) return yield* notFound
     return yield* request({
       command: "doc.edit.apply",
       schema: applyDocEdit.input,
-      input: { docId, markdown: input.markdown },
+      // The base fingerprint makes approval refuse the edit once the doc has changed since.
+      input: { docId, markdown: input.markdown, baseContentHash: contentFingerprint(doc.content) },
       preview: {
         summary: "Replace the document content",
         fields: [],
-        diff: { before: text, after: jsonToText(markdownToJson(input.markdown)) },
+        diff: { before: doc.text, after: jsonToText(markdownToJson(input.markdown)) },
       },
       target: input.docId,
     })

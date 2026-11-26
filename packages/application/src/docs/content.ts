@@ -34,6 +34,10 @@ export interface ExportedDoc {
   readonly body: string
 }
 
+/** A SHA-256 of a doc's stored JSON content; equal fingerprints mean unchanged content. */
+export const contentFingerprint = (content: unknown): string =>
+  createHash("sha256").update(JSON.stringify(content)).digest("hex")
+
 /** Loads a live doc's Yjs state and JSON content. `NotFound` when it is missing or soft-deleted. */
 export const loadDocState = (docId: DocId) =>
   Effect.gen(function* () {

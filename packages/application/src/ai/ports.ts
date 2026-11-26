@@ -533,8 +533,11 @@ export interface AiReadsShape {
     viewer: Actor,
     columnId: ColumnId,
   ) => Effect.Effect<BoardId | undefined>
-  /** A doc's plain text, when the doc is live and `viewer` can see it. */
-  readonly findDocText: (viewer: Actor, docId: DocId) => Effect.Effect<string | undefined>
+  /** A doc's plain text and stored JSON content, when the doc is live and `viewer` can see it. */
+  readonly findDocForEdit: (
+    viewer: Actor,
+    docId: DocId,
+  ) => Effect.Effect<{ readonly text: string; readonly content: unknown } | undefined>
 }
 
 export class AiReads extends Context.Service<AiReads, AiReadsShape>()(
