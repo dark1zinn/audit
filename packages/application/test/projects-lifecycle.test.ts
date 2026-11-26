@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createTeam } from "@audit/application/identity/commands"
 import {
+  archiveProject,
   createLabel,
   createProject,
+  deleteLabel,
   deleteProject,
   restoreProject,
   updateLabel,
@@ -125,6 +127,24 @@ describe("labels", () => {
     expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
       _tag: "Conflict",
       message: "A label with this name already exists",
+    })
+  })
+
+  test("a label of an archived project cannot be deleted", async () => {
+    const project = await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "ARCL", name: "Archived labels" }))
+    const projectId = project.id as ProjectId
+    const label = await runAs(
+      database,
+      owner.actor,
+    )(createLabel.execute({ projectId, name: "Kept", color: "#0000ff" }))
+    await runAs(database, owner.actor)(archiveProject.execute({ projectId }))
+    const exit = await exitAs(database, owner.actor)(deleteLabel.execute({ labelId: label.id }))
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+      _tag: "Forbidden",
+      message: "This project is archived",
     })
   })
 })

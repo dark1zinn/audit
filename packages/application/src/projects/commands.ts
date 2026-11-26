@@ -1103,6 +1103,7 @@ export const deleteLabel = Command.make("label.delete", {
       const store = yield* ProjectStore
       const userId = yield* currentUser("label.delete")
       const projectId = (yield* labelRow(input.labelId)).projectId
+      yield* readOnlyCheck(projectId)
       yield* store.deleteLabel(input.labelId)
       yield* emit({
         _tag: "BoardChanged",
