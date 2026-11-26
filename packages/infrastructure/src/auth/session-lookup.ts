@@ -6,9 +6,9 @@ import type { AuthHandle } from "./better-auth.ts"
 /** Better Auth as the session lookup the application resolves requests with. */
 export const authSessionLookupLayer = (auth: AuthHandle) =>
   Layer.succeed(AuthSessionLookup, {
-    lookup: (headers, { disableRefresh }) =>
+    lookup: (headers) =>
       Effect.map(
-        Effect.promise(() => auth.getSession(headers, { disableRefresh })),
+        Effect.promise(() => auth.getSession(headers)),
         (found) =>
           found === null
             ? null

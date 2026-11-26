@@ -16,19 +16,16 @@ import type { UniqueViolation } from "../shared/persistence.ts"
 export interface AuthSession {
   readonly sessionId: string
   readonly userId: UserId
-  /** Refreshed when the provider extends the session (at most daily). */
+  /** The last recorded use of the session (`IdentityStore.touchSession`). */
   readonly updatedAt: Date
 }
 
 export interface AuthSessionLookupShape {
   /**
-   * Reads the session the request's cookies carry, or `null` when there is none. With
-   * `disableRefresh` the read does not extend the session.
+   * Reads the session the request's cookies carry, or `null` when there is none. The read never
+   * extends the session: `Sessions` records activity itself once the session passed its checks.
    */
-  readonly lookup: (
-    headers: Headers,
-    options: { readonly disableRefresh: boolean },
-  ) => Effect.Effect<AuthSession | null>
+  readonly lookup: (headers: Headers) => Effect.Effect<AuthSession | null>
 }
 
 export class AuthSessionLookup extends Context.Service<AuthSessionLookup, AuthSessionLookupShape>()(
@@ -200,6 +197,8 @@ export interface IdentityStoreShape {
   /** Every session of the user. */
   readonly deleteSessions: (userId: UserId) => Effect.Effect<void>
   readonly deleteSession: (sessionId: string) => Effect.Effect<void>
+  /** Records a use of the session now and extends it to the provider's maximum lifetime. */
+  readonly touchSession: (sessionId: string) => Effect.Effect<void>
   /** Drops the TOTP secret and clears `twoFactorEnabled`. */
   readonly deleteTwoFactor: (userId: UserId) => Effect.Effect<void>
   /** A Better Auth password-reset verification row. */

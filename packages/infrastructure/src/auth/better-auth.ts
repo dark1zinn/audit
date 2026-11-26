@@ -40,6 +40,9 @@ const hashResetToken = (ctx: { readonly body?: unknown; readonly query?: unknown
 
 const DAY = 60 * 60 * 24
 
+/** Upper bound of a session; the application extends it to this on use (persistence touchSession). */
+export const SESSION_EXPIRES_IN_SECONDS = 365 * DAY
+
 /** One audit entry from Better Auth's sign-in and security hooks. */
 export interface TrailWriterEntry {
   /** `null` records the server as actor (e.g. a failed sign-in for an unknown account). */
@@ -122,10 +125,8 @@ export interface AuthSession {
 /** The parts of Better Auth the rest of the server uses. */
 export interface AuthHandle {
   readonly handler: (request: Request) => Promise<Response>
-  readonly getSession: (
-    headers: Headers,
-    options?: { readonly disableRefresh?: boolean },
-  ) => Promise<AuthSession | null>
+  /** Reads the session without extending it. */
+  readonly getSession: (headers: Headers) => Promise<AuthSession | null>
   readonly close: () => Promise<void>
 }
 
@@ -162,8 +163,10 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
     },
     session: {
       // Upper bound; the workspace session and idle settings are enforced per request (sessions.ts).
-      expiresIn: 365 * DAY,
-      updateAge: DAY,
+      expiresIn: SESSION_EXPIRES_IN_SECONDS,
+      // Better Auth would extend a session on every read, its own get-session included, before the
+      // idle timeout is checked. The application checks first and then records the activity.
+      disableSessionRefresh: true,
     },
     advanced: {
       useSecureCookies: secure,
@@ -279,8 +282,7 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
 
   return {
     handler: (request) => auth.handler(request),
-    getSession: (headers, options) =>
-      auth.api.getSession({ headers, query: { disableRefresh: options?.disableRefresh === true } }),
+    getSession: (headers) => auth.api.getSession({ headers, query: { disableRefresh: true } }),
     close: () => client.close(),
   }
 }

@@ -28,6 +28,7 @@ import {
 import type { FileId, InviteId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
 import type { Team, TeamMember } from "@audit/domain/identity/schema"
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm"
+import { SESSION_EXPIRES_IN_SECONDS } from "../auth/better-auth.ts"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { uniqueViolation } from "./errors.ts"
@@ -201,6 +202,15 @@ export const IdentityStoreLive = Layer.effect(
         db.delete(session).where(eq(session.userId, userId)).pipe(Effect.asVoid, Effect.orDie),
       deleteSession: (sessionId) =>
         db.delete(session).where(eq(session.id, sessionId)).pipe(Effect.asVoid, Effect.orDie),
+      touchSession: (sessionId) =>
+        db
+          .update(session)
+          .set({
+            updatedAt: sql`now()`,
+            expiresAt: sql`now() + make_interval(secs => ${SESSION_EXPIRES_IN_SECONDS})`,
+          })
+          .where(eq(session.id, sessionId))
+          .pipe(Effect.asVoid, Effect.orDie),
       deleteTwoFactor: (userId) =>
         Effect.gen(function* () {
           yield* db.delete(twoFactor).where(eq(twoFactor.userId, userId))

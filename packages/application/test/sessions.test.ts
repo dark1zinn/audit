@@ -19,20 +19,12 @@ beforeAll(async () => {
 
 afterAll(() => database.drop())
 
-/**
- * Stands in for Better Auth: a read refreshes `updatedAt` unless `disableRefresh` is set, which is
- * how the real lookup behaves for background rechecks.
- */
-const fakeLookup = (updatedAt: Date) => {
-  const session = { sessionId: crypto.randomUUID(), userId: owner.userId, updatedAt }
-  return Layer.succeed(AuthSessionLookup, {
-    lookup: (_headers, { disableRefresh }) =>
-      Effect.sync(() => {
-        if (!disableRefresh) session.updatedAt = new Date()
-        return { ...session }
-      }),
+/** Stands in for Better Auth, which reads the session without extending it. */
+const fakeLookup = (updatedAt: Date) =>
+  Layer.succeed(AuthSessionLookup, {
+    lookup: () =>
+      Effect.succeed({ sessionId: crypto.randomUUID(), userId: owner.userId, updatedAt }),
   })
-}
 
 const resolveWith = (lookup: Layer.Layer<AuthSessionLookup>, mode: "refresh" | "no-refresh") =>
   database.runtime.runPromiseExit(
@@ -61,8 +53,14 @@ describe("session lookups", () => {
     expect(Exit.isSuccess(exit)).toBe(true)
   })
 
-  test("an ordinary lookup still refreshes the session it reads", async () => {
+  test("an ordinary lookup does not revive an idle session", async () => {
     const exit = await resolveWith(fakeLookup(new Date(Date.now() - 2 * DAY_MS)), "refresh")
-    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(Exit.isFailure(exit)).toBe(true)
+    if (Exit.isFailure(exit)) {
+      expect(Cause.squash(exit.cause)).toMatchObject({
+        _tag: "Unauthorized",
+        message: "The session expired after inactivity",
+      })
+    }
   })
 })

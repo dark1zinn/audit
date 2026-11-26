@@ -31,6 +31,8 @@ export class Sessions extends Context.Service<Sessions, SessionsShape>()(
 ) {}
 
 const DAY_MS = 86_400_000
+/** Activity is written at most this often per session; the idle timeout is counted in days. */
+const TOUCH_INTERVAL_MS = 3_600_000
 
 export const sessionsLayer = Layer.effect(
   Sessions,
@@ -48,9 +50,9 @@ export const sessionsLayer = Layer.effect(
 
     const unauthorized = (message: string) => Effect.fail(new Unauthorized({ message }))
 
-    const lookup = (headers: Headers, disableRefresh: boolean) =>
+    const lookup = (headers: Headers, refresh: boolean) =>
       Effect.gen(function* () {
-        const found = yield* auth.lookup(headers, { disableRefresh })
+        const found = yield* auth.lookup(headers)
         if (found === null) return yield* unauthorized("Not signed in")
         const userId = found.userId
         const row = yield* member(userId)
@@ -58,13 +60,16 @@ export const sessionsLayer = Layer.effect(
           return yield* unauthorized("This account is not active in the workspace")
         }
         const policy = yield* settings
-        // Better Auth extends a session when it refreshes `updatedAt` (at most daily), so both the
-        // rolling lifetime and the idle timeout count from that refresh; the shorter one applies.
+        // `updatedAt` is the last recorded use. Both the rolling lifetime and the idle timeout count
+        // from it; the shorter one applies. It is checked before the use is recorded, so a session
+        // past either limit cannot be revived by reading it.
         const lifetimeDays = Math.min(policy.sessionDays, policy.idleDays)
-        if (Date.now() - found.updatedAt.getTime() > lifetimeDays * DAY_MS) {
+        const idleMs = Date.now() - found.updatedAt.getTime()
+        if (idleMs > lifetimeDays * DAY_MS) {
           yield* store.deleteSession(found.sessionId)
           return yield* unauthorized("The session expired after inactivity")
         }
+        if (refresh && idleMs > TOUCH_INTERVAL_MS) yield* store.touchSession(found.sessionId)
         const needsTwoFactor =
           policy.twoFactorPolicy === "everyone" ||
           (policy.twoFactorPolicy === "admins" && (row.role === "owner" || row.role === "admin"))
@@ -77,8 +82,8 @@ export const sessionsLayer = Layer.effect(
     return Sessions.of({
       canSignIn: (userId) =>
         Effect.map(member(userId), (row) => row !== undefined && row.deactivatedAt === null),
-      resolve: (headers) => lookup(headers, false),
-      resolveWithoutRefresh: (headers) => lookup(headers, true),
+      resolve: (headers) => lookup(headers, true),
+      resolveWithoutRefresh: (headers) => lookup(headers, false),
     })
   }),
 )
