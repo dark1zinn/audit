@@ -1070,7 +1070,13 @@ export const updateLabel = Command.make("label.update", {
       const projectId = before.projectId
       yield* readOnlyCheck(projectId)
       const after = { name: input.name ?? before.name, color: input.color ?? before.color }
-      yield* store.updateLabel(input.labelId, after)
+      yield* store
+        .updateLabel(input.labelId, after)
+        .pipe(
+          Effect.catchTag("UniqueViolation", () =>
+            Effect.fail(new Conflict({ message: "A label with this name already exists" })),
+          ),
+        )
       yield* emit({
         _tag: "BoardChanged",
         kind: "label_changed",

@@ -259,7 +259,11 @@ export interface ProjectStoreShape {
   readonly findLabel: (labelId: LabelId) => Effect.Effect<Label | undefined>
   /** Fails with `UniqueViolation` when the project already has a label with this name. */
   readonly insertLabel: (label: NewLabel) => Effect.Effect<LabelId, UniqueViolation>
-  readonly updateLabel: (labelId: LabelId, changes: LabelChanges) => Effect.Effect<void>
+  /** Fails with `UniqueViolation` when the project already has a label with the new name. */
+  readonly updateLabel: (
+    labelId: LabelId,
+    changes: LabelChanges,
+  ) => Effect.Effect<void, UniqueViolation>
   readonly deleteLabel: (labelId: LabelId) => Effect.Effect<void>
 }
 

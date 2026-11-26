@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createTeam } from "@audit/application/identity/commands"
-import { deleteProject, restoreProject, createProject } from "@audit/application/projects/commands"
+import {
+  createLabel,
+  createProject,
+  deleteProject,
+  restoreProject,
+  updateLabel,
+} from "@audit/application/projects/commands"
 import { sidebarProjects } from "@audit/application/projects/queries"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { createTask } from "@audit/application/tasks/commands"
@@ -94,5 +100,31 @@ describe("project soft delete and restore", () => {
     })
     const sidebar = await runAs(database, owner.actor)(sidebarProjects())
     expect(sidebar.some((project) => project.key === "SLUG")).toBe(false)
+  })
+})
+
+describe("labels", () => {
+  test("renaming a label to a name the project already uses fails with Conflict", async () => {
+    const project = await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "LBL", name: "Labels" }))
+    const projectId = project.id as ProjectId
+    await runAs(
+      database,
+      owner.actor,
+    )(createLabel.execute({ projectId, name: "Bug", color: "#ff0000" }))
+    const feature = await runAs(
+      database,
+      owner.actor,
+    )(createLabel.execute({ projectId, name: "Feature", color: "#00ff00" }))
+    const exit = await exitAs(
+      database,
+      owner.actor,
+    )(updateLabel.execute({ labelId: feature.id, name: "Bug" }))
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+      _tag: "Conflict",
+      message: "A label with this name already exists",
+    })
   })
 })

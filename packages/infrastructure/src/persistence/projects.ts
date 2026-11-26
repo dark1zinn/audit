@@ -514,7 +514,7 @@ export const ProjectStoreLive = Layer.effect(
           .update(labels)
           .set(changes)
           .where(eq(labels.id, labelId))
-          .pipe(Effect.asVoid, Effect.orDie),
+          .pipe(Effect.asVoid, Effect.catch(uniqueViolation)),
       deleteLabel: (labelId) =>
         db.delete(labels).where(eq(labels.id, labelId)).pipe(Effect.asVoid, Effect.orDie),
     })
