@@ -22,7 +22,7 @@ export type EndpointHandler<E extends HttpApiEndpoint.Constraint, R> = (
 ) => Effect.Effect<
   HttpApiEndpoint.Success<E>["Type"],
   HttpApiEndpoint.Error<E>["Type"] | HttpApiEndpoint.MiddlewareError<E>,
-  R
+  R | HttpApiEndpoint.MiddlewareProvides<E>
 >
 
 export type GroupHandlers<G extends GroupId, R> = {

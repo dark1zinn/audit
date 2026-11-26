@@ -1,0 +1,33 @@
+import type { AiModels } from "@audit/application/ai/models"
+import type { Authz } from "@audit/application/authz"
+import type { EventBus } from "@audit/application/event-bus"
+import type { Mailer } from "@audit/application/notifications/mail"
+import type { PushTransport } from "@audit/application/notifications/push"
+import type { BlobStore } from "@audit/infrastructure/blob-store"
+import type { AppConfig } from "@audit/infrastructure/config"
+import type { Secrets } from "@audit/infrastructure/crypto"
+import type { Db } from "@audit/infrastructure/database"
+import type { Jobs } from "@audit/infrastructure/jobs"
+import type { HttpClient } from "effect/http/HttpClient"
+import type { SqlClient } from "effect/sql"
+import type { RateLimiter } from "../../rate-limit.ts"
+import type { Sessions } from "../../sessions.ts"
+import type { SetupToken } from "../../setup-token.ts"
+
+/** What the HTTP handlers may require; the server runtime provides all of it. */
+export type ServerServices =
+  | Db
+  | SqlClient.SqlClient
+  | Authz
+  | EventBus
+  | AppConfig
+  | PushTransport
+  | Mailer
+  | Secrets
+  | AiModels
+  | HttpClient
+  | Jobs
+  | BlobStore
+  | Sessions
+  | RateLimiter
+  | SetupToken
