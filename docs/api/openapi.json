@@ -33470,6 +33470,103 @@
                         "additionalProperties": false
                       }
                     },
+                    "docs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "contentText": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["id", "title", "contentText", "createdAt"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "mime": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "enum": ["Infinity", "-Infinity", "NaN"]
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["id", "name", "mime", "size", "createdAt"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "aiConversations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          },
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string"
+                                },
+                                "parts": {},
+                                "createdAt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["id", "role", "parts", "createdAt"],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": ["id", "title", "createdAt", "updatedAt", "messages"],
+                        "additionalProperties": false
+                      }
+                    },
                     "trail": {
                       "type": "array",
                       "items": {
@@ -33515,6 +33612,9 @@
                     "comments",
                     "messages",
                     "events",
+                    "docs",
+                    "files",
+                    "aiConversations",
                     "trail"
                   ],
                   "additionalProperties": false

@@ -1,6 +1,7 @@
 /**
- * The signed-in person's own data. Shared content (tasks, comments, messages, events) is filtered
- * by what the current actor can see, so nothing the person can no longer see leaks out.
+ * The signed-in person's own data. Shared content (tasks, comments, messages, events, docs, files)
+ * is filtered by what the current actor can see, so nothing the person can no longer see leaks
+ * out. AI conversations are private to the person and exported whole.
  */
 import { CurrentActor } from "@audit/domain/actor"
 import { NotFound } from "@audit/domain/errors"
@@ -22,6 +23,9 @@ export const buildPersonalExport = (userId: UserId) =>
     const commentRows = yield* reads.listExportComments(viewer, userId)
     const messageRows = yield* reads.listExportMessages(viewer, userId)
     const eventRows = yield* reads.listExportEvents(viewer, userId)
+    const docRows = yield* reads.listExportDocs(viewer, userId)
+    const fileRows = yield* reads.listExportFiles(viewer, userId)
+    const conversations = yield* reads.listExportAiConversations(userId)
     const trailRows = yield* reads.listUserTrail(userId)
 
     const bundle: PersonalExport = {
@@ -39,6 +43,9 @@ export const buildPersonalExport = (userId: UserId) =>
       comments: commentRows,
       messages: messageRows,
       events: eventRows,
+      docs: docRows,
+      files: fileRows,
+      aiConversations: conversations,
       trail: trailRows,
     }
     return bundle

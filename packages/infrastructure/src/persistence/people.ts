@@ -5,13 +5,19 @@ import { PeopleReads, PeopleStore } from "@audit/application/people/ports"
 import {
   accessEntries,
   account,
+  aiConversations,
+  aiMessages,
+  aiProposals,
+  aiUserPreferences,
   boardColumns,
   calendars,
   channelMembers,
   comments,
+  docs,
   entities,
   eventAttendees,
   events,
+  files,
   messages,
   notificationPrefs,
   notifications,
@@ -159,6 +165,11 @@ export const PeopleStoreLive = Layer.effect(
             .where(
               and(eq(accessEntries.principalType, "user"), eq(accessEntries.principalId, userId)),
             )
+          // Messages cascade with their conversation.
+          yield* db.delete(aiProposals).where(eq(aiProposals.userId, userId))
+          yield* db.delete(aiConversations).where(eq(aiConversations.userId, userId))
+          yield* db.delete(aiUserPreferences).where(eq(aiUserPreferences.userId, userId))
+          yield* db.update(files).set({ uploadedBy: null }).where(eq(files.uploadedBy, userId))
           yield* db.delete(teamMembers).where(eq(teamMembers.userId, userId))
           yield* db.delete(workspaceMembers).where(eq(workspaceMembers.userId, userId))
         }).pipe(Effect.orDie),
@@ -320,6 +331,80 @@ export const PeopleReadsLive = Layer.effect(
           )
           .orderBy(asc(entities.createdAt))
           .pipe(Effect.orDie),
+      listExportDocs: (viewer, userId) =>
+        db
+          .select({
+            id: docs.id,
+            title: entities.title,
+            contentText: docs.contentText,
+            createdAt: entities.createdAt,
+          })
+          .from(docs)
+          .innerJoin(entities, eq(entities.id, docs.id))
+          .where(
+            and(
+              eq(entities.createdBy, userId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${entities.id}`),
+            ),
+          )
+          .orderBy(asc(entities.createdAt))
+          .pipe(Effect.orDie),
+      listExportFiles: (viewer, userId) =>
+        db
+          .select({
+            id: files.id,
+            name: files.name,
+            mime: files.mime,
+            size: files.size,
+            createdAt: entities.createdAt,
+          })
+          .from(files)
+          .innerJoin(entities, eq(entities.id, files.id))
+          .where(
+            and(
+              eq(files.uploadedBy, userId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${entities.id}`),
+            ),
+          )
+          .orderBy(asc(entities.createdAt))
+          .pipe(Effect.orDie),
+      listExportAiConversations: (userId) =>
+        Effect.gen(function* () {
+          const conversations = yield* db
+            .select({
+              id: aiConversations.id,
+              title: aiConversations.title,
+              createdAt: aiConversations.createdAt,
+              updatedAt: aiConversations.updatedAt,
+            })
+            .from(aiConversations)
+            .where(eq(aiConversations.userId, userId))
+            .orderBy(asc(aiConversations.createdAt))
+          const rows = yield* db
+            .select({
+              conversationId: aiMessages.conversationId,
+              id: aiMessages.id,
+              role: aiMessages.role,
+              parts: aiMessages.parts,
+              createdAt: aiMessages.createdAt,
+            })
+            .from(aiMessages)
+            .innerJoin(aiConversations, eq(aiConversations.id, aiMessages.conversationId))
+            .where(eq(aiConversations.userId, userId))
+            .orderBy(asc(aiMessages.createdAt))
+          const byConversation = Map.groupBy(rows, (row) => row.conversationId)
+          return conversations.map((conversation) => ({
+            ...conversation,
+            messages: (byConversation.get(conversation.id) ?? []).map((row) => ({
+              id: row.id,
+              role: row.role,
+              parts: row.parts,
+              createdAt: row.createdAt,
+            })),
+          }))
+        }).pipe(Effect.orDie),
       listUserTrail: (userId) =>
         db
           .select({

@@ -42,8 +42,9 @@ export interface PeopleStoreShape {
    * Deletes the person's personal state: sessions, accounts, passkeys, 2FA, verifications,
    * notifications and their settings, push subscriptions, saved filters, recent items, watches,
    * thread follows, saved messages, reactions, channel memberships, their assignments on
-   * `reassignedTaskIds`, project leads, event invitations, access grants, team and workspace
-   * memberships.
+   * `reassignedTaskIds`, project leads, event invitations, access grants, AI conversations (with
+   * their messages), proposals and preferences, team and workspace memberships. Files they
+   * uploaded stay, with no uploader.
    */
   readonly deletePersonalState: (
     userId: UserId,
@@ -93,6 +94,17 @@ export interface PeopleReadsShape {
     viewer: Actor,
     userId: UserId,
   ) => Effect.Effect<PersonalExport["events"]>
+  /** Live docs `viewer` can see that `userId` created, oldest first. */
+  readonly listExportDocs: (viewer: Actor, userId: UserId) => Effect.Effect<PersonalExport["docs"]>
+  /** Live files `viewer` can see that `userId` uploaded, oldest first. */
+  readonly listExportFiles: (
+    viewer: Actor,
+    userId: UserId,
+  ) => Effect.Effect<PersonalExport["files"]>
+  /** The person's AI conversations with their messages, both oldest first. */
+  readonly listExportAiConversations: (
+    userId: UserId,
+  ) => Effect.Effect<PersonalExport["aiConversations"]>
   /** Trail entries the person made, in trail order. */
   readonly listUserTrail: (userId: UserId) => Effect.Effect<PersonalExport["trail"]>
 }
