@@ -5,7 +5,7 @@
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { ValidationError } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
-import { Context, Effect, Schema } from "effect"
+import { Context, Effect, Option, Schema } from "effect"
 import { EventBus } from "./shared/event-bus.ts"
 import { Transactions } from "./shared/transactions.ts"
 import { CommandScope, TrailStore, writeTrail } from "./trail.ts"
@@ -99,8 +99,24 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
       const transactions = yield* Transactions
       const idempotency = yield* IdempotencyStore
       const bus = yield* EventBus
+      const parent = yield* Effect.serviceOption(CommandScope)
 
       yield* spec.authorize(input)
+
+      const scope = CommandScope.of({ name, events: [], trailEntries: 0 })
+      const body = Effect.gen(function* () {
+        const output = yield* spec.run(input)
+        if (scope.trailEntries === 0) yield* writeTrail({ action: name })
+        return output
+      }).pipe(Effect.provideService(CommandScope, scope))
+
+      // Run by another command: its transaction is a savepoint of the enclosing one, so its events
+      // wait for the enclosing command to commit, and the enclosing call owns idempotency.
+      if (Option.isSome(parent)) {
+        const output = yield* transactions.withTransaction(body)
+        parent.value.events.push(...scope.events)
+        return output
+      }
 
       const userId = actorUserId(actor)
       const key =
@@ -112,11 +128,9 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
         }
       }
 
-      const scope = CommandScope.of({ name, events: [], trailEntries: 0 })
       const result = yield* transactions.withTransaction(
         Effect.gen(function* () {
-          const output = yield* spec.run(input)
-          if (scope.trailEntries === 0) yield* writeTrail({ action: name })
+          const output = yield* body
           if (key !== null && userId !== null) {
             const encoded = yield* Schema.encodeEffect(outputJson)(output).pipe(Effect.orDie)
             yield* idempotency.save({
@@ -128,7 +142,7 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
             })
           }
           return output
-        }).pipe(Effect.provideService(CommandScope, scope)),
+        }),
       )
       yield* bus.publish(scope.events)
       return result
