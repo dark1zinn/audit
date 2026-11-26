@@ -168,7 +168,10 @@ export const aiMessages = pgTable(
   ],
 )
 
-/** Write actions the assistant proposed; a person approves or rejects them before they run. */
+/**
+ * Write actions the assistant proposed; a person approves or rejects them before they run. They
+ * hold doc text and drafts, so they go with their conversation.
+ */
 export const aiProposals = pgTable(
   "ai_proposals",
   {
@@ -177,7 +180,7 @@ export const aiProposals = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     conversationId: uuid("conversation_id").references(() => aiConversations.id, {
-      onDelete: "set null",
+      onDelete: "cascade",
     }),
     command: text("command").notNull(),
     input: jsonb("input").notNull().default({}),

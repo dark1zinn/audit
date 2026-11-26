@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { createProvider } from "@audit/application/ai/commands"
-import { createConversation } from "@audit/application/ai/conversations"
+import { createConversation, deleteConversation } from "@audit/application/ai/conversations"
 import { approveProposal, listProposals, proposeChange } from "@audit/application/ai/proposals"
 import { docEditRequest } from "@audit/application/ai/tool-commands"
 import { importDoc } from "@audit/application/docs/commands"
@@ -188,4 +188,35 @@ test("approving a doc edit after the doc changed answers Conflict and keeps the 
   expect(after?.contentText).not.toContain("The AI rewrite.")
   const proposals = await runAs(database, owner.actor)(listProposals(conversationId))
   expect(proposals.find((proposal) => proposal.id === outcome.proposalId)?.status).toBe("pending")
+})
+
+test("deleting a conversation deletes its proposals and the doc text they hold", async () => {
+  const conversation = await runAs(
+    database,
+    owner.actor,
+  )(createConversation.execute({ title: "Short-lived" }))
+  const draft = await runAs(
+    database,
+    owner.actor,
+  )(docEditRequest({ docId, markdown: "# Plan\n\nDraft that should not outlive its chat." }))
+  const outcome = await runAs(
+    database,
+    owner.actor,
+  )(
+    proposeChange.execute({
+      ...draft,
+      tool: "propose_doc_edit",
+      autoApprovable: false,
+      conversationId: conversation.id,
+    }),
+  )
+
+  await runAs(
+    database,
+    owner.actor,
+  )(deleteConversation.execute({ conversationId: conversation.id }))
+
+  const rows = await database.superuser`
+    select id from ai_proposals where id = ${outcome.proposalId}`
+  expect(rows).toHaveLength(0)
 })
