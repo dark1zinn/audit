@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { PASSWORD, setupWorkspace, type Person } from "@audit/testkit/fixtures"
+import { AuditApi } from "@audit/contracts/api"
 import { type RunningServer, startServer } from "../src/main.ts"
+import { routeTable } from "../src/presentation/http/contract/route-table.ts"
 
 let db: TestDatabase
 let running: RunningServer
@@ -62,5 +64,22 @@ describe("command error statuses", () => {
     })
     expect(response.status).toBe(404)
     expect(((await response.json()) as { _tag: string })._tag).toBe("NotFound")
+  })
+
+  test("every authenticated contract route is mounted and refuses a request without a session", async () => {
+    const wrong: Array<string> = []
+    for (const row of routeTable(AuditApi).filter((candidate) => candidate.needsAuth)) {
+      const path = row.path.replaceAll(/:([A-Za-z]+)/g, (_, name: string) =>
+        name.endsWith("Id") ? Bun.randomUUIDv7() : "x",
+      )
+      const response = await fetch(`${origin}${path}`, { method: row.method, headers: { origin } })
+      const body = response.headers.get("content-type")?.includes("json")
+        ? ((await response.json()) as { _tag?: string })
+        : { _tag: await response.text() }
+      if (response.status !== 401 || body._tag !== "Unauthorized") {
+        wrong.push(`${row.method} ${row.path}: ${response.status} ${body._tag}`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 })
