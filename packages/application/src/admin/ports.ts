@@ -199,8 +199,12 @@ export interface AdminReadsShape {
   readonly listTeamsOf: (
     userId: UserId,
   ) => Effect.Effect<ReadonlyArray<{ readonly teamId: string; readonly name: string }>>
-  /** Grants on not-deleted entities that reach `reach` directly, through a team or through its role. */
+  /**
+   * Grants on not-deleted entities `viewer` can see that reach `reach` directly, through a team or
+   * through its role.
+   */
   readonly listGrantsReaching: (
+    viewer: Actor,
     reach: GrantReach,
   ) => Effect.Effect<ReadonlyArray<GrantRow & { readonly restricted: boolean }>>
   /** Not-deleted children of any of `parentIds` (non-empty). */

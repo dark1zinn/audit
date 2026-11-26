@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { accessItem, accessPerson } from "@audit/application/admin/queries"
+import { createCalendar } from "@audit/application/calendar/commands"
+import { createChannel, openDm } from "@audit/application/chat/commands"
 import { createTeam, setTeamMember } from "@audit/application/identity/commands"
 import {
   createBoard,
@@ -8,9 +10,10 @@ import {
   grantProjectAccess,
   setBoardRestricted,
 } from "@audit/application/projects/commands"
-import type { BoardId, ProjectId, TeamId } from "@audit/domain/ids"
+import type { BoardId, EntityId, ProjectId, TeamId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
-import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
+import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
+import { Cause, Exit, Option } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -202,5 +205,41 @@ describe("access review", () => {
     const ids = rows.map((row: { entity_id: string }) => row.entity_id)
     expect(ids).toContain(boardId)
     expect(ids).toContain(guest.userId)
+  })
+
+  test("DMs, private channels and personal calendars stay out of the review", async () => {
+    const dm = await runAs(database, ana.actor)(openDm.execute({ userIds: [guest.userId] }))
+    const group = await runAs(
+      database,
+      ana.actor,
+    )(openDm.execute({ userIds: [guest.userId, owner.userId] }))
+    const channel = await runAs(
+      database,
+      ana.actor,
+    )(createChannel.execute({ name: "ana-private", kind: "private" }))
+    const calendar = await runAs(
+      database,
+      ana.actor,
+    )(createCalendar.execute({ name: "Ana personal", color: "#336699" }))
+    const hidden = [dm.id, channel.id, calendar.id] as ReadonlyArray<string>
+
+    for (const entityId of hidden) {
+      const exit = await exitAs(database, owner.actor)(accessItem(entityId as EntityId))
+      const tag = Exit.isFailure(exit)
+        ? Cause.findErrorOption(exit.cause).pipe(
+            Option.map((error) => error._tag),
+            Option.getOrElse(() => "defect"),
+          )
+        : "success"
+      expect(tag).toBe("NotFound")
+    }
+    // The owner is in the group DM, so it is theirs to review.
+    const own = await runAs(database, owner.actor)(accessItem(group.id as EntityId))
+    expect(own.entityId).toBe(group.id)
+
+    const person = await runAs(database, owner.actor)(accessPerson(ana.userId))
+    const reached = person.grants.map((grant) => grant.entityId as string)
+    for (const entityId of hidden) expect(reached).not.toContain(entityId)
+    expect(reached).toContain(group.id)
   })
 })

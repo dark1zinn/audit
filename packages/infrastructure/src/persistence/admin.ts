@@ -359,7 +359,7 @@ export const AdminReadsLive = Layer.effect(
           .innerJoin(teams, eq(teams.id, teamMembers.teamId))
           .where(eq(teamMembers.userId, userId))
           .pipe(Effect.orDie),
-      listGrantsReaching: ({ userId, teamIds, workspaceRole }) => {
+      listGrantsReaching: (viewer, { userId, teamIds, workspaceRole }) => {
         const reaches = or(
           and(eq(accessEntries.principalType, "user"), eq(accessEntries.principalId, userId)),
           teamIds.length > 0
@@ -379,7 +379,13 @@ export const AdminReadsLive = Layer.effect(
           .select({ ...grantColumns, restricted: entities.restricted })
           .from(accessEntries)
           .innerJoin(entities, eq(entities.id, accessEntries.resourceId))
-          .where(and(isNull(entities.deletedAt), reaches))
+          .where(
+            and(
+              isNull(entities.deletedAt),
+              reaches,
+              visibilityCondition(viewer, sql`${entities.id}`),
+            ),
+          )
           .pipe(Effect.orDie)
       },
       listLiveChildren: (parentIds) =>

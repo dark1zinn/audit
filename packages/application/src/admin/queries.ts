@@ -3,6 +3,7 @@
  * entity, and what one person can reach). The access review uses the same grant tables that
  * `access.ts` materialises from; it only reads them.
  */
+import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { NotFound } from "@audit/domain/errors"
 import type { EntityId, UserId } from "@audit/domain/ids"
 import {
@@ -94,8 +95,15 @@ export const accessItem = (entityId: EntityId) =>
     yield* writeTrail({ action: "admin.access_inspected", entityId, entityType: "entity" })
     const reads = yield* AdminReads
 
+    // The review covers only what the admin can see (project content and docs they manage, and
+    // anything they were given); other people's DMs, private channels and personal calendars stay
+    // hidden, so they answer NotFound like a missing entity.
     const entity = yield* reads.findLiveEntity(entityId)
-    if (entity === undefined) return yield* new NotFound({ entity: "entity", id: entityId })
+    const viewerId = actorUserId(yield* CurrentActor)
+    const visible =
+      entity !== undefined &&
+      (viewerId === null || (yield* authz.roleOn(viewerId, entityId)) !== null)
+    if (!visible) return yield* new NotFound({ entity: "entity", id: entityId })
 
     // Restricted entities inherit nothing; otherwise grants flow down from ancestors up to a restricted one.
     const ancestorIds: string[] = []
@@ -141,7 +149,11 @@ export const accessPerson = (userId: UserId) =>
     const teamIds = memberTeams.map((team) => team.teamId)
     const teamNames = new Map(memberTeams.map((team) => [team.teamId, team.name]))
 
-    const grants = yield* reads.listGrantsReaching({ userId, teamIds, workspaceRole })
+    const grants = yield* reads.listGrantsReaching(yield* CurrentActor, {
+      userId,
+      teamIds,
+      workspaceRole,
+    })
 
     // A grant on an item with live children is a container grant: it flows down to them, except
     // restricted children, which inherit nothing.
