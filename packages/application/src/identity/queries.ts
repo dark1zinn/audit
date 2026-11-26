@@ -44,7 +44,7 @@ export const toInvite = (row: InviteRecord, now: Date): Invite => ({
 })
 
 /** Only the declared settings keys leave the server; `vapid` and other internal entries stay put. */
-const readSettings = (raw: unknown): WorkspaceSettings => {
+export const readSettings = (raw: unknown): WorkspaceSettings => {
   const stored = (raw ?? {}) as Partial<WorkspaceSettings>
   return {
     ...defaultWorkspaceSettings,

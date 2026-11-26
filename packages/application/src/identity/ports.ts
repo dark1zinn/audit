@@ -8,6 +8,7 @@ import type {
   TeamMember,
   UpdateProfileInput,
   Workspace,
+  WorkspaceSettings,
 } from "@audit/domain/identity/schema"
 import type { TeamRole, WorkspaceRole } from "@audit/domain/roles"
 import { Context, type Effect, type Redacted } from "effect"
@@ -100,8 +101,11 @@ export interface WorkspaceRecord {
 
 export interface WorkspaceChanges {
   readonly name?: string
-  /** Raw settings JSON, internal entries (such as `vapid`) included. */
-  readonly settings?: unknown
+  /**
+   * Merged into the stored settings JSON key by key; keys it lacks, such as the internal `vapid`
+   * entry, are kept, and `vapid` is never written from here.
+   */
+  readonly settings?: WorkspaceSettings
   readonly signupPolicy?: SignupPolicy
   readonly searchConfig?: Workspace["searchConfig"]
 }

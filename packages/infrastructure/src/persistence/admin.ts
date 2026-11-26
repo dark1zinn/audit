@@ -25,12 +25,13 @@ import {
   workspaceMembers,
 } from "@audit/db/schema"
 import type { UserId } from "@audit/domain/ids"
-import type { SignupPolicy, WorkspaceSettings } from "@audit/domain/identity/schema"
+import type { SignupPolicy } from "@audit/domain/identity/schema"
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
+import { mergedSettings } from "./workspace-settings.ts"
 
 /** One grant row, joined with the entity it grants access to. */
 const grantColumns = {
@@ -60,7 +61,7 @@ export const AdminStoreLive = Layer.effect(
       updateWorkspace: (settings, columns) =>
         db
           .update(workspace)
-          .set({ ...columns, settings: settings as WorkspaceSettings, updatedAt: new Date() })
+          .set({ ...columns, settings: mergedSettings(settings), updatedAt: new Date() })
           .where(eq(workspace.id, 1))
           .pipe(Effect.asVoid, Effect.orDie),
       insertLogoFile: (file) =>

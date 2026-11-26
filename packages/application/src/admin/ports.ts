@@ -4,7 +4,7 @@
  */
 import type { Actor } from "@audit/domain/actor"
 import type { FileId, UserId } from "@audit/domain/ids"
-import type { SignupPolicy } from "@audit/domain/identity/schema"
+import type { SignupPolicy, WorkspaceSettings } from "@audit/domain/identity/schema"
 import type { WorkspaceRole } from "@audit/domain/roles"
 import { Context, type Effect } from "effect"
 import type { Sealed } from "../shared/secrets.ts"
@@ -68,9 +68,13 @@ export interface EncryptedTwoFactor {
 }
 
 export interface AdminStoreShape {
-  /** Writes the settings JSON (and `columns`) back and bumps `updated_at`. */
+  /**
+   * Merges `settings` into the stored settings JSON key by key in one statement (so concurrent
+   * writes of other keys survive and the internal `vapid` key is never touched), writes `columns`
+   * and bumps `updated_at`.
+   */
   readonly updateWorkspace: (
-    settings: Record<string, unknown>,
+    settings: Partial<WorkspaceSettings>,
     columns: WorkspaceColumns,
   ) => Effect.Effect<void>
   /** Inserts the file row of an uploaded logo (no thumbnail, scan skipped). */

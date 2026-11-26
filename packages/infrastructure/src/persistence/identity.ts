@@ -33,6 +33,7 @@ import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
 import { uniqueViolation } from "./errors.ts"
+import { mergedSettings } from "./workspace-settings.ts"
 
 type InviteRow = typeof invites.$inferSelect
 type WorkspaceRow = typeof workspace.$inferSelect
@@ -93,10 +94,14 @@ export const IdentityStoreLive = Layer.effect(
             Effect.map((rows) => (rows[0] === undefined ? undefined : toWorkspaceRecord(rows[0]))),
             Effect.orDie,
           ),
-      updateWorkspace: (changes) =>
+      updateWorkspace: ({ settings, ...columns }) =>
         db
           .update(workspace)
-          .set({ ...changes, updatedAt: new Date() })
+          .set({
+            ...columns,
+            ...(settings === undefined ? {} : { settings: mergedSettings(settings) }),
+            updatedAt: new Date(),
+          })
           .where(eq(workspace.id, 1))
           .pipe(Effect.asVoid, Effect.orDie),
       refreshSearchVectors: () =>

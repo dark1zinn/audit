@@ -4,7 +4,7 @@
  */
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { ValidationError } from "@audit/domain/errors"
-import { defaultWorkspaceSettings } from "@audit/domain/identity/schema"
+import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/identity/schema"
 import {
   BrandingInput,
   EmailTestInput,
@@ -29,15 +29,8 @@ import { emit, record } from "../trail.ts"
 import { newId } from "../shared/ids.ts"
 import { AdminReads, AdminStore, type WorkspaceColumns } from "./ports.ts"
 
-/** The workspace settings JSON as stored, including the internal `vapid` key. */
-const storedSettings = Effect.gen(function* () {
-  const reads = yield* AdminReads
-  const row = yield* reads.findWorkspace()
-  return row?.settings ?? {}
-})
-
-/** Writes settings back, keeping every key the caller did not change (`vapid` included). */
-const saveSettings = (settings: Record<string, unknown>, columns: WorkspaceColumns) =>
+/** Merges the changed settings keys into the stored JSON; other keys, `vapid` included, stay put. */
+const saveSettings = (settings: Partial<WorkspaceSettings>, columns: WorkspaceColumns) =>
   Effect.gen(function* () {
     const store = yield* AdminStore
     yield* store.updateWorkspace(settings, columns)
@@ -55,9 +48,8 @@ export const updateSecurity = Command.make("admin.updateSecurity", {
   authorize: () => requireSettings(),
   run: (input) =>
     Effect.gen(function* () {
-      const stored = yield* storedSettings
       yield* saveSettings(
-        { ...stored, breachedPasswordCheck: input.breachedPasswordCheck },
+        { breachedPasswordCheck: input.breachedPasswordCheck },
         {
           signupPolicy: { mode: input.signupPolicy.mode, domains: [...input.signupPolicy.domains] },
         },
@@ -80,13 +72,8 @@ export const updateBranding = Command.make("admin.updateBranding", {
   authorize: () => requireSettings(),
   run: (input) =>
     Effect.gen(function* () {
-      const stored = yield* storedSettings
       yield* saveSettings(
-        {
-          ...stored,
-          accentColor: input.accentColor,
-          defaultTheme: input.defaultTheme,
-        },
+        { accentColor: input.accentColor, defaultTheme: input.defaultTheme },
         {
           name: input.name,
           ...(input.logoFileId === undefined ? {} : { logoFileId: input.logoFileId }),
@@ -118,10 +105,8 @@ export const updateRetention = Command.make("admin.updateRetention", {
   authorize: () => requireSettings(),
   run: (input) =>
     Effect.gen(function* () {
-      const stored = yield* storedSettings
       yield* saveSettings(
         {
-          ...stored,
           trailRetentionDays: input.trailRetentionDays,
           softDeleteRetentionDays: input.softDeleteRetentionDays,
         },

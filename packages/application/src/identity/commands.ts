@@ -15,7 +15,6 @@ import {
   UpdateProfileInput,
   UpdateTeamInput,
   UpdateWorkspaceInput,
-  type WorkspaceSettings,
 } from "@audit/domain/identity/schema"
 import { InviteId as InviteIdSchema } from "@audit/domain/ids"
 import type { WorkspaceCapability } from "@audit/domain/permissions"
@@ -30,7 +29,7 @@ import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
 import { diff, emit, record } from "../trail.ts"
 import { createAccount, normalizeEmail } from "./accounts.ts"
-import { inviteStatus, toInvite } from "./queries.ts"
+import { inviteStatus, readSettings, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
 import { newId } from "../shared/ids.ts"
 import { IdentityStore } from "./ports.ts"
@@ -456,7 +455,8 @@ export const updateWorkspace = Command.make("workspace.updated", {
       const changes = diff(
         {
           name: before.name,
-          settings: before.settings as WorkspaceSettings,
+          // Declared keys only: the internal `vapid` entry stays out of the trail.
+          settings: readSettings(before.settings),
           signupPolicy: before.signupPolicy,
           searchConfig: before.searchConfig,
         },
@@ -464,17 +464,8 @@ export const updateWorkspace = Command.make("workspace.updated", {
         ["name", "settings", "signupPolicy", "searchConfig"],
       )
       if (Object.keys(changes).length === 0) return
-      // The stored VAPID entry is internal: a settings save must not drop it.
-      const vapid =
-        typeof before.settings === "object" &&
-        before.settings !== null &&
-        "vapid" in before.settings
-          ? before.settings.vapid
-          : undefined
-      yield* store.updateWorkspace({
-        ...input,
-        ...(input.settings === undefined ? {} : { settings: { ...input.settings, vapid } }),
-      })
+      // Settings are merged key by key; the internal `vapid` entry is never written from here.
+      yield* store.updateWorkspace(input)
       if (input.searchConfig !== undefined && input.searchConfig !== before.searchConfig) {
         // Recompute every search vector with the new text-search configuration.
         yield* store.refreshSearchVectors()
