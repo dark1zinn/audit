@@ -11,8 +11,10 @@ import { createTask } from "@audit/application/tasks/commands"
 import type { BoardId, EntityId, ProjectId } from "@audit/domain/ids"
 import { BlobStore } from "@audit/application/shared/blob-store"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
+import { TrailStore } from "@audit/application/trail"
+import { CurrentActor } from "@audit/domain/actor"
 import { type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
-import { Effect } from "effect"
+import { Effect, Exit } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -82,6 +84,32 @@ describe("soft-delete retention", () => {
 
     expect(await rowCount("entities", recent.id)).toBe(1)
     expect(await blobAt(`originals/${recent.id}`)).not.toBeNull()
+  })
+
+  test("a purge whose trail entry fails rolls back: rows and blobs stay", async () => {
+    const file = await upload("atomic.pdf")
+    await retire(file.id, 3)
+
+    const exit = await database.runtime.runPromise(
+      Effect.gen(function* () {
+        const trail = yield* TrailStore
+        const failing = TrailStore.of({
+          ...trail,
+          append: (row) =>
+            row.action === "entities.purged" ? Effect.die("trail write failed") : trail.append(row),
+        })
+        return yield* purgeSoftDeleted.pipe(Effect.provideService(TrailStore, failing))
+      }).pipe(Effect.provideService(CurrentActor, system), Effect.exit),
+    )
+    expect(Exit.isFailure(exit)).toBe(true)
+
+    expect(await rowCount("entities", file.id)).toBe(1)
+    expect(await blobAt(`originals/${file.id}`)).not.toBeNull()
+
+    const result = await runAs(database, system)(purgeSoftDeleted)
+    expect(result.purged).toBe(1)
+    expect(await rowCount("entities", file.id)).toBe(0)
+    expect(await blobAt(`originals/${file.id}`)).toBeNull()
   })
 
   test("expired task, doc and message go with their children and type rows", async () => {
