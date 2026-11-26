@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { CommandError } from "../errors.ts"
+import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
 import { CalendarId, EventId } from "../ids.ts"
 import {
@@ -28,14 +28,14 @@ export const CalendarApi = HttpApiGroup.make("calendar")
   .add(
     HttpApiEndpoint.get("calendars", "/api/calendars", {
       success: Schema.Array(CalendarSummary),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("createCalendar", "/api/calendars", {
       payload: CreateCalendarInput,
       success: CalendarSummary,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -43,21 +43,21 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...calendarParams,
       payload: UpdateCalendarInput,
       success: CalendarSummary,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("deleteCalendar", "/api/calendars/:calendarId/delete", {
       ...calendarParams,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("events", "/api/events", {
       query: EventsQuery,
       success: Schema.Array(EventOccurrence),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -65,7 +65,7 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...calendarParams,
       payload: EventInput,
       success: EventOccurrence,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -73,7 +73,7 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...eventParams,
       payload: UpdateEventInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -81,7 +81,7 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...eventParams,
       payload: DeleteEventInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -89,7 +89,7 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...eventParams,
       payload: RsvpInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -97,7 +97,7 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...eventParams,
       payload: LinkEventInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -105,7 +105,7 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...eventParams,
       payload: UnlinkEventInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -113,13 +113,13 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       ...calendarParams,
       payload: ImportInput,
       success: ImportResult,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("regenerateIcalFeed", "/api/me/ical-feed", {
       success: IcalFeed,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .middleware(Authentication)

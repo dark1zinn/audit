@@ -41,12 +41,8 @@ export class RateLimited extends Schema.TaggedError<RateLimited>()(
   { httpApiStatus: 429 },
 ) {}
 
-/** The errors any command may fail with. */
-export const CommandError = Schema.Union([
-  Forbidden,
-  NotFound,
-  Conflict,
-  ValidationError,
-  RateLimited,
-])
-export type CommandError = typeof CommandError.Type
+/**
+ * The errors any command may fail with. An array, not a union: HttpApi gives each member its own
+ * status, whereas a union would answer every member with the union's (absent) status, 500.
+ */
+export const CommandErrors = [Forbidden, NotFound, Conflict, ValidationError, RateLimited] as const

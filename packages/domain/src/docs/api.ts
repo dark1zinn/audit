@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { CommandError } from "../errors.ts"
+import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
 import { CommentId, DocId, DocVersionId, EntityId, ProjectId } from "../ids.ts"
 import {
@@ -40,34 +40,34 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.get("projectTree", "/api/projects/:projectId/docs", {
       ...projectParams,
       success: Schema.Array(DocNode),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("spaceTree", "/api/docs/space", {
       success: Schema.Array(DocNode),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("get", "/api/docs/:docId", {
       ...docParams,
       success: DocDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("create", "/api/docs", {
       payload: CreateDocInput,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("import", "/api/docs/import", {
       payload: ImportMarkdownInput,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -75,7 +75,7 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: RenameDocInput,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -83,7 +83,7 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: SetDocIconInput,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -91,7 +91,7 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: MoveDocInput,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -99,7 +99,7 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: DeleteDocInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -107,7 +107,7 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: SetDocRestrictedInput,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -115,14 +115,14 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: SetDocReviewInput,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("verify", "/api/docs/:docId/verify", {
       ...docParams,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -130,7 +130,7 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: DocAccessInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -138,14 +138,14 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: DocRevokeInput,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("versions", "/api/docs/:docId/versions", {
       ...docParams,
       success: Schema.Array(DocVersion),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -153,28 +153,28 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: CreateVersionInput,
       success: DocVersion,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("version", "/api/docs/:docId/versions/:versionId", {
       ...versionParams,
       success: DocVersionContent,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("restoreVersion", "/api/docs/:docId/versions/:versionId/restore", {
       ...versionParams,
       success: DocNode,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("comments", "/api/docs/:docId/comments", {
       ...docParams,
       success: Schema.Array(DocComment),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -182,7 +182,7 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...docParams,
       payload: CreateDocCommentInput,
       success: DocComment,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -190,28 +190,28 @@ export const DocsApi = HttpApiGroup.make("docs")
       ...commentParams,
       payload: UpdateDocCommentInput,
       success: DocComment,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("deleteComment", "/api/doc-comments/:commentId/delete", {
       ...commentParams,
       success: Schema.Void,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("exportMarkdown", "/api/docs/:docId/export/md", {
       ...docParams,
       success: Schema.String.pipe(markdown),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("exportHtml", "/api/docs/:docId/export/html", {
       ...docParams,
       success: Schema.String.pipe(html),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .middleware(Authentication)
@@ -222,14 +222,14 @@ export const EntitiesApi = HttpApiGroup.make("entities")
     HttpApiEndpoint.post("resolve", "/api/entities/resolve", {
       payload: ResolveEntitiesInput,
       success: Schema.Record(Schema.String, EntityRef),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("backlinks", "/api/entities/:entityId/backlinks", {
       params: { entityId: EntityId },
       success: Schema.Array(BacklinkGroup),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .middleware(Authentication)

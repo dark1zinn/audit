@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { CommandError } from "../errors.ts"
+import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
 import { BoardId, ColumnId, LabelId, ProjectId } from "../ids.ts"
 import {
@@ -35,27 +35,27 @@ export const ProjectsApi = HttpApiGroup.make("projects")
   .add(
     HttpApiEndpoint.get("list", "/api/projects", {
       success: Schema.Array(ProjectSummary),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("adminList", "/api/admin/projects", {
       success: Schema.Array(ProjectSummary),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("create", "/api/projects", {
       payload: CreateProjectInput,
       success: ProjectDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("get", "/api/projects/:projectId", {
       ...projectParams,
       success: ProjectDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -63,56 +63,56 @@ export const ProjectsApi = HttpApiGroup.make("projects")
       ...projectParams,
       payload: UpdateProjectInput,
       success: ProjectDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("archive", "/api/projects/:projectId/archive", {
       ...projectParams,
       success: ProjectDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("unarchive", "/api/projects/:projectId/unarchive", {
       ...projectParams,
       success: ProjectDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("delete", "/api/projects/:projectId/delete", {
       ...projectParams,
       payload: DeleteProjectInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("restore", "/api/projects/:projectId/restore", {
       ...projectParams,
       success: ProjectDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("access", "/api/projects/:projectId/access", {
       ...projectParams,
       success: Schema.Array(AccessEntry),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("grant", "/api/projects/:projectId/access", {
       ...projectParams,
       payload: PrincipalInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("revoke", "/api/projects/:projectId/access/revoke", {
       ...projectParams,
       payload: RevokeAccessInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -120,7 +120,7 @@ export const ProjectsApi = HttpApiGroup.make("projects")
       ...projectParams,
       payload: SetRestrictedInput,
       success: ProjectDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .middleware(Authentication)
@@ -131,7 +131,7 @@ export const BoardsApi = HttpApiGroup.make("boards")
     HttpApiEndpoint.get("list", "/api/projects/:projectId/boards", {
       ...projectParams,
       success: Schema.Array(Board),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -139,14 +139,14 @@ export const BoardsApi = HttpApiGroup.make("boards")
       ...projectParams,
       payload: CreateBoardInput,
       success: Board,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("get", "/api/boards/:boardId", {
       ...boardParams,
       success: Board,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -154,13 +154,13 @@ export const BoardsApi = HttpApiGroup.make("boards")
       ...boardParams,
       payload: RenameBoardInput,
       success: Board,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("delete", "/api/boards/:boardId/delete", {
       ...boardParams,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -168,21 +168,21 @@ export const BoardsApi = HttpApiGroup.make("boards")
       ...boardParams,
       payload: SetBoardRestrictedInput,
       success: Board,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("grant", "/api/boards/:boardId/access", {
       ...boardParams,
       payload: PrincipalInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("revoke", "/api/boards/:boardId/access/revoke", {
       ...boardParams,
       payload: RevokeAccessInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -190,7 +190,7 @@ export const BoardsApi = HttpApiGroup.make("boards")
       ...boardParams,
       payload: CreateColumnInput,
       success: BoardColumn,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -198,7 +198,7 @@ export const BoardsApi = HttpApiGroup.make("boards")
       params: { columnId: ColumnId },
       payload: UpdateColumnInput,
       success: BoardColumn,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -206,21 +206,21 @@ export const BoardsApi = HttpApiGroup.make("boards")
       params: { columnId: ColumnId },
       payload: MoveColumnInput,
       success: BoardColumn,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("deleteColumn", "/api/columns/:columnId/delete", {
       params: { columnId: ColumnId },
       payload: DeleteColumnInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("labels", "/api/projects/:projectId/labels", {
       ...projectParams,
       success: Schema.Array(Label),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -228,7 +228,7 @@ export const BoardsApi = HttpApiGroup.make("boards")
       ...projectParams,
       payload: CreateLabelInput,
       success: Label,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -236,13 +236,13 @@ export const BoardsApi = HttpApiGroup.make("boards")
       params: { labelId: LabelId },
       payload: UpdateLabelInput,
       success: Label,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("deleteLabel", "/api/labels/:labelId/delete", {
       params: { labelId: LabelId },
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .middleware(Authentication)

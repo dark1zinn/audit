@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { CommandError } from "../errors.ts"
+import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
 import { NotificationId } from "../ids.ts"
 import {
@@ -18,66 +18,66 @@ export const NotificationsApi = HttpApiGroup.make("notifications")
     HttpApiEndpoint.get("list", "/api/notifications", {
       query: { archived: Schema.optional(Schema.Literals(["true", "false"])) },
       success: Schema.Array(Notification),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("readAll", "/api/notifications/read-all", {
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("read", "/api/notifications/:notificationId/read", {
       params: { notificationId: NotificationId },
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("unread", "/api/notifications/:notificationId/unread", {
       params: { notificationId: NotificationId },
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("archive", "/api/notifications/:notificationId/archive", {
       params: { notificationId: NotificationId },
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("unarchive", "/api/notifications/:notificationId/unarchive", {
       params: { notificationId: NotificationId },
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("settings", "/api/notifications/settings", {
       success: NotificationSettings,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.put("updatePref", "/api/notifications/prefs", {
       payload: UpdateNotificationPrefInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.put("updateQuietHours", "/api/notifications/quiet-hours", {
       payload: UpdateQuietHoursInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("subscribePush", "/api/notifications/push", {
       payload: PushSubscriptionInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("unsubscribePush", "/api/notifications/push/remove", {
       payload: RemovePushSubscriptionInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .middleware(Authentication)

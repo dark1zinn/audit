@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { CommandError } from "../errors.ts"
+import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
 import { BoardId, CommentId, EntityId, ProjectId, TaskId } from "../ids.ts"
 import {
@@ -38,7 +38,7 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...boardParams,
       query: ListTasksQuery,
       success: BoardView,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -46,7 +46,7 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...projectParams,
       query: ListTasksQuery,
       success: TaskListResult,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -54,34 +54,34 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...projectParams,
       query: CalendarQuery,
       success: Schema.Array(CalendarItem),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("mine", "/api/me/tasks", {
       success: Schema.Array(TaskCard),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("get", "/api/tasks/:taskId", {
       ...taskParams,
       success: TaskDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("byNumber", "/api/projects/:projectId/tasks/by-number/:number", {
       params: { projectId: ProjectId, number: Schema.NumberFromString.check(Schema.isInt()) },
       success: TaskDetail,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("subtasks", "/api/tasks/:taskId/subtasks", {
       ...taskParams,
       success: Schema.Array(TaskCard),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -89,7 +89,7 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...boardParams,
       payload: CreateTaskInput,
       success: TaskCard,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -97,7 +97,7 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...taskParams,
       payload: UpdateTaskInput,
       success: TaskCard,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -105,64 +105,64 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...taskParams,
       payload: MoveTaskInput,
       success: TaskCard,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("delete", "/api/tasks/:taskId/delete", {
       ...taskParams,
       payload: DeleteTaskInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("bulkMove", "/api/tasks/bulk/move", {
       payload: BulkMoveInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("bulkAssign", "/api/tasks/bulk/assign", {
       payload: BulkAssignInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("bulkLabel", "/api/tasks/bulk/label", {
       payload: BulkLabelInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("bulkDelete", "/api/tasks/bulk/delete", {
       payload: BulkDeleteInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("link", "/api/tasks/:taskId/links", {
       ...taskParams,
       payload: LinkInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("unlink", "/api/tasks/:taskId/links/remove", {
       ...taskParams,
       payload: LinkInput,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("watch", "/api/tasks/:taskId/watch", {
       ...taskParams,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("unwatch", "/api/tasks/:taskId/unwatch", {
       ...taskParams,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -170,7 +170,7 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...taskParams,
       payload: CreateCommentInput,
       success: Comment,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -178,20 +178,20 @@ export const TasksApi = HttpApiGroup.make("tasks")
       params: { commentId: CommentId },
       payload: UpdateCommentInput,
       success: Comment,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("deleteComment", "/api/comments/:commentId/delete", {
       params: { commentId: CommentId },
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("savedFilters", "/api/projects/:projectId/saved-filters", {
       ...projectParams,
       success: Schema.Array(SavedFilter),
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
@@ -199,13 +199,13 @@ export const TasksApi = HttpApiGroup.make("tasks")
       ...projectParams,
       payload: CreateSavedFilterInput,
       success: SavedFilter,
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.post("deleteSavedFilter", "/api/saved-filters/:filterId/delete", {
       params: { filterId: EntityId },
-      error: CommandError,
+      error: CommandErrors,
     }),
   )
   .middleware(Authentication)
