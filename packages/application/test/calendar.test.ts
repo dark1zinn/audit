@@ -10,7 +10,7 @@ import {
   updateEvent,
 } from "@audit/application/calendar/commands"
 import { calendarReminder, calendarReminderJob } from "@audit/application/calendar/reminders"
-import { icalFeed, listEvents } from "@audit/application/calendar/queries"
+import { icalFeed, listCalendars, listEvents } from "@audit/application/calendar/queries"
 import { search } from "@audit/application/search/queries"
 import type { CalendarId, EventId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
@@ -25,8 +25,7 @@ let calendarId: CalendarId
 
 const WINDOW = { from: "2026-02-20T00:00:00Z", to: "2026-04-01T00:00:00Z" }
 
-const listAs = (person: Person, range = WINDOW) =>
-  runAs(database, person.actor)(listEvents.execute(range))
+const listAs = (person: Person, range = WINDOW) => runAs(database, person.actor)(listEvents(range))
 
 /** Version of the series row: every non-override occurrence carries it. */
 const seriesVersion = async (person: Person, seriesId: EventId) => {
@@ -130,6 +129,22 @@ describe("calendar recurrence", () => {
   })
 })
 
+describe("calendar reads", () => {
+  test("listing calendars and events and serving the iCal feed write no trail rows", async () => {
+    const url = (await runAs(database, owner.actor)(regenerateIcalFeed.execute({}))).url
+    const token = url.split("/ical/")[1]!.replace(".ics", "")
+    const trailRows = async () =>
+      (
+        await database.superuser<Array<{ n: number }>>`select count(*)::int as n from trail_events`
+      )[0]!.n
+    const before = await trailRows()
+    await runAs(database, owner.actor)(listCalendars())
+    await listAs(owner)
+    await runAs(database, { _tag: "system", reason: "ical-feed" })(icalFeed(token))
+    expect(await trailRows()).toBe(before)
+  })
+})
+
 describe("calendar visibility", () => {
   test("a person without calendar access sees no occurrences", async () => {
     const seen = await listAs(bob)
@@ -139,18 +154,14 @@ describe("calendar visibility", () => {
   test("the ICS feed of a person without access carries none of the owner's events", async () => {
     const url = (await runAs(database, bob.actor)(regenerateIcalFeed.execute({}))).url
     const token = url.split("/ical/")[1]!.replace(".ics", "")
-    const body = await runAs(database, { _tag: "system", reason: "ical-feed" })(
-      icalFeed.execute({ token }),
-    )
+    const body = await runAs(database, { _tag: "system", reason: "ical-feed" })(icalFeed(token))
     expect(body).not.toContain("Standup")
   })
 
   test("the owner's ICS feed contains the owner's events", async () => {
     const url = (await runAs(database, owner.actor)(regenerateIcalFeed.execute({}))).url
     const token = url.split("/ical/")[1]!.replace(".ics", "")
-    const body = await runAs(database, { _tag: "system", reason: "ical-feed" })(
-      icalFeed.execute({ token }),
-    )
+    const body = await runAs(database, { _tag: "system", reason: "ical-feed" })(icalFeed(token))
     expect(body).toContain("BEGIN:VEVENT")
     expect(body).toContain("Standup")
   })
@@ -261,7 +272,7 @@ const components = (body: string) =>
 const feedBody = async (person: Person) => {
   const url = (await runAs(database, person.actor)(regenerateIcalFeed.execute({}))).url
   const token = url.split("/ical/")[1]!.replace(".ics", "")
-  return runAs(database, { _tag: "system", reason: "ical-feed" })(icalFeed.execute({ token }))
+  return runAs(database, { _tag: "system", reason: "ical-feed" })(icalFeed(token))
 }
 
 describe("calendar scope and deletion", () => {
@@ -825,7 +836,7 @@ describe("calendar deletion", () => {
     expect(await feedBody(owner)).not.toContain("Doomedmeeting")
     expect(await feedBody(erin)).not.toContain("Doomedmeeting")
     for (const person of [owner, erin]) {
-      const page = await runAs(database, person.actor)(search.execute({ q: "Doomedmeeting" }))
+      const page = await runAs(database, person.actor)(search({ q: "Doomedmeeting" }))
       expect(page.hits).toEqual([])
     }
     const edit = await exitAs(

@@ -14,6 +14,7 @@ import { jsonToMarkdown, markdownToJson } from "@audit/editor/markdown"
 import { extractMentions } from "@audit/editor/mentions"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, stateToJson } from "@audit/editor/ydoc"
+import { createHash } from "node:crypto"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { cleanRichDoc, droppedContent } from "../rich-text.ts"
@@ -21,7 +22,7 @@ import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, touchEntity } from "../entities.ts"
 import { syncReferences } from "../references.ts"
-import { CommandScope, emit, record } from "../trail.ts"
+import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
 import { type DocState, DocsReads, DocsStore } from "./ports.ts"
@@ -32,11 +33,6 @@ export interface ExportedDoc {
   readonly contentType: string
   readonly body: string
 }
-
-/** Coalescing window for `doc.edited` audit entries, per user and doc. */
-const AUDIT_WINDOW_MS = 10 * 60_000
-/** A save whose text moved this many characters since the last audit entry is always recorded. */
-const AUDIT_CHARS = 1000
 
 /** Loads the doc's Yjs state and JSON content. */
 export const loadDocState = (docId: DocId) =>
@@ -50,27 +46,10 @@ const SaveDocContentInput = Schema.Struct({
   ydocState: Schema.Uint8Array,
 })
 
-/** The `chars` recorded in a `doc.edited` entry's details, 0 when absent. */
-const auditChars = (meta: unknown): number => {
-  if (typeof meta !== "object" || meta === null || !("details" in meta)) return 0
-  const details = meta.details
-  if (typeof details !== "object" || details === null || !("chars" in details)) return 0
-  return typeof details.chars === "number" ? details.chars : 0
-}
-
-/** The last `doc.edited` entry by this user on this doc, or null when there is none. */
-const lastAudit = (docId: DocId, userId: UserId) =>
-  Effect.gen(function* () {
-    const store = yield* DocsStore
-    const last = yield* store.findLastEditAudit(docId, userId)
-    if (last === undefined) return null
-    return { at: last.at, chars: auditChars(last.meta) }
-  })
-
 /**
  * Persists the Yjs state after an edit, with its derived JSON and text, and the mention references.
- * Runs as a command: the actor is the editing user. The `doc.edited` audit entry is coalesced: one
- * per user and doc per 10 minutes, unless the text moved by `AUDIT_CHARS` since that entry.
+ * Runs as a command: the actor is the editing user. Every save records `doc.edited` on the doc with
+ * the text length and a SHA-256 of the stored content, so the trail shows each version saved.
  */
 export const saveDocContent = Command.make("doc.content.save", {
   input: SaveDocContentInput,
@@ -110,26 +89,16 @@ export const saveDocContent = Command.make("doc.content.save", {
           snippet: mention.snippet,
         })),
       )
-      // The command's automatic trail entry is replaced by the coalesced `doc.edited` below.
-      const scope = yield* CommandScope
-      scope.trailEntries++
-      const last = yield* lastAudit(docId, userId)
-      const chars = text.length
-      const due =
-        last === null ||
-        now.getTime() - last.at.getTime() >= AUDIT_WINDOW_MS ||
-        Math.abs(chars - last.chars) >= AUDIT_CHARS
-      if (due) {
-        yield* record({
-          action: "doc.edited",
-          entityId: docId,
-          entityType: "doc",
-          projectId: doc.projectId,
-          details: { chars },
-        })
-      } else {
-        scope.trailEntries--
-      }
+      yield* record({
+        action: "doc.edited",
+        entityId: docId,
+        entityType: "doc",
+        projectId: doc.projectId,
+        details: {
+          chars: text.length,
+          sha256: createHash("sha256").update(JSON.stringify(json)).digest("hex"),
+        },
+      })
       yield* emit({
         _tag: "DocChanged",
         kind: repaired ? "repaired" : "edited",

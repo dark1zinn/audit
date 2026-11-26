@@ -6,9 +6,8 @@
  */
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import type { EntityId, ProjectId } from "@audit/domain/ids"
-import { QuickQuery, SearchHit, SearchQuery, SearchResults } from "@audit/domain/search/schema"
-import { Effect, Schema } from "effect"
-import * as Command from "../command.ts"
+import type { QuickQuery, SearchHit, SearchQuery, SearchResults } from "@audit/domain/search/schema"
+import { Effect } from "effect"
 import { rrf } from "../ai/chunk.ts"
 import { semanticEntityIds } from "../ai/retrieval.ts"
 import {
@@ -90,7 +89,7 @@ const WINDOW_START = 200
 const WINDOW_MAX = 3200
 
 /** Full-text search with filters. Title hits rank above body hits through the tsvector weights. */
-const searchEntities = (query: SearchQuery) =>
+export const search = (query: SearchQuery) =>
   Effect.gen(function* () {
     const reads = yield* SearchReads
     const actor = yield* CurrentActor
@@ -189,10 +188,10 @@ const searchEntities = (query: SearchQuery) =>
           ? encodeCursor(mode, { rank: last.rankText, updated: last.updatedText, id: last.id })
           : null,
     } satisfies SearchResults
-  })
+  }).pipe(Effect.withSpan("search.query"))
 
-/** Palette results. Empty query lists recent items; otherwise task keys first, then titles. */
-const quickFind = (query: QuickQuery) =>
+/** Palette results: recent items for an empty query, otherwise task keys first, then titles. */
+export const quick = (query: QuickQuery) =>
   Effect.gen(function* () {
     const reads = yield* SearchReads
     const actor = yield* CurrentActor
@@ -216,20 +215,4 @@ const quickFind = (query: QuickQuery) =>
       hits.push(toHit(row))
     }
     return hits
-  })
-
-/** Full-text search across every entity the caller can see, with highlighted snippets. */
-export const search = Command.make("search.query", {
-  input: SearchQuery,
-  output: SearchResults,
-  authorize: () => Effect.void,
-  run: searchEntities,
-})
-
-/** Palette results: recent items for an empty query, otherwise key and title matches. */
-export const quick = Command.make("search.quick", {
-  input: QuickQuery,
-  output: Schema.Array(SearchHit),
-  authorize: () => Effect.void,
-  run: quickFind,
-})
+  }).pipe(Effect.withSpan("search.quick"))

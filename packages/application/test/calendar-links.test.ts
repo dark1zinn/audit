@@ -81,7 +81,7 @@ const newCalendar = (name: string, projectId: ProjectId) =>
   )
 
 const occurrenceOf = async (person: Person, eventId: EventId) => {
-  const occ = await runAs(database, person.actor)(listEvents.execute(WINDOW))
+  const occ = await runAs(database, person.actor)(listEvents(WINDOW))
   const found = occ.find((o) => o.eventId === eventId)
   if (!found) throw new Error("event occurrence not visible")
   return found
@@ -129,7 +129,7 @@ afterAll(() => database.drop())
 describe("project calendars", () => {
   test("a project calendar is visible only to project members", async () => {
     const calendarIdsFor = async (person: Person) =>
-      (await runAs(database, person.actor)(listCalendars.execute({}))).map((c) => c.id)
+      (await runAs(database, person.actor)(listCalendars())).map((c) => c.id)
 
     expect(await calendarIdsFor(mia)).toContain(hiddenCalendar)
     expect(await calendarIdsFor(sam)).not.toContain(hiddenCalendar)

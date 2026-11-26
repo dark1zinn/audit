@@ -65,6 +65,25 @@ describe("doc content", () => {
     expect(row?.content_text).toContain("hello searchable world")
   })
 
+  test("every content save records doc.edited for the doc with a content hash", async () => {
+    const docId = await createOwnedDoc("Audited")
+    const [start] = await database.superuser<
+      Array<{ seq: string }>
+    >`select coalesce(max(seq), 0)::text as seq from trail_events`
+    for (const text of ["one", "one two", "one two three", "one two three four"]) {
+      await save(docId, text)
+    }
+    const rows = await database.superuser<
+      Array<{ action: string; entity_id: string | null; meta: { details?: { sha256?: string } } }>
+    >`select action, entity_id, meta from trail_events where seq > ${start!.seq}::bigint order by seq`
+    expect(rows.map((row) => [row.action, row.entity_id])).toEqual(
+      Array.from({ length: 4 }, () => ["doc.edited", docId]),
+    )
+    const hashes = rows.map((row) => row.meta.details?.sha256)
+    expect(hashes.every((hash) => /^[0-9a-f]{64}$/.test(hash ?? ""))).toBe(true)
+    expect(new Set(hashes).size).toBe(4)
+  })
+
   test("restoring a version replaces content and records doc.version_restored", async () => {
     const docId = await createOwnedDoc("Versioned")
     await save(docId, "first draft")

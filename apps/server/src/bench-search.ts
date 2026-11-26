@@ -90,15 +90,15 @@ const program = Effect.gen(function* () {
     if (index % 2 === 0) {
       const types = rnd.next() < 0.5 ? undefined : rnd.pick(TYPE_FILTERS)
       const elapsed = yield* timed(
-        queries.search
-          .execute({ q: term, limit: 20, ...(types === undefined ? {} : { types }) })
+        queries
+          .search({ q: term, limit: 20, ...(types === undefined ? {} : { types }) })
           .pipe(Effect.provideService(CurrentActor, actor)),
       )
       searchSamples.push(elapsed)
     } else {
       const prefix = term.slice(0, 2 + rnd.int(term.length))
       const elapsed = yield* timed(
-        queries.quick.execute({ q: prefix }).pipe(Effect.provideService(CurrentActor, actor)),
+        queries.quick({ q: prefix }).pipe(Effect.provideService(CurrentActor, actor)),
       )
       quickSamples.push(elapsed)
     }

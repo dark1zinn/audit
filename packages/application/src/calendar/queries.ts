@@ -6,8 +6,7 @@ import { NotFound, ValidationError } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
 import * as S from "@audit/domain/calendar/schema"
 import { createHash } from "node:crypto"
-import { Effect, Schema } from "effect"
-import * as Command from "../command.ts"
+import { Effect } from "effect"
 import { currentUser } from "../current-user.ts"
 import { renderIcs, type IcsEvent } from "./ics.ts"
 import { CalendarReads, type EventRow } from "./ports.ts"
@@ -170,33 +169,25 @@ const overrideOccurrence = (
   links: [...links],
 })
 
-export const listCalendars = Command.make("calendar.list", {
-  input: Schema.Struct({}),
-  output: Schema.Array(S.CalendarSummary),
-  authorize: () => Effect.void,
-  run: () =>
-    Effect.gen(function* () {
-      const userId = yield* currentUser("calendar.list")
-      return yield* calendarsVisibleTo(userId)
-    }),
-})
+/** Live calendars the caller can see. */
+export const listCalendars = () =>
+  Effect.gen(function* () {
+    const userId = yield* currentUser("calendar.list")
+    return yield* calendarsVisibleTo(userId)
+  }).pipe(Effect.withSpan("calendar.list"))
 
-export const listEvents = Command.make("event.list", {
-  input: S.EventsQuery,
-  output: Schema.Array(S.EventOccurrence),
-  authorize: () => Effect.void,
-  run: (query) =>
-    Effect.gen(function* () {
-      const userId = yield* currentUser("event.list")
-      const from = yield* parseDate(query.from, "from")
-      const to = yield* parseDate(query.to, "to")
-      if (to.getTime() <= from.getTime())
-        return yield* Effect.fail(
-          new ValidationError({ message: "to must be after from", field: "to" }),
-        )
-      return yield* occurrencesIn(userId, from, to)
-    }),
-})
+/** The caller's occurrences in the query window. */
+export const listEvents = (query: S.EventsQuery) =>
+  Effect.gen(function* () {
+    const userId = yield* currentUser("event.list")
+    const from = yield* parseDate(query.from, "from")
+    const to = yield* parseDate(query.to, "to")
+    if (to.getTime() <= from.getTime())
+      return yield* Effect.fail(
+        new ValidationError({ message: "to must be after from", field: "to" }),
+      )
+    return yield* occurrencesIn(userId, from, to)
+  }).pipe(Effect.withSpan("event.list"))
 
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex")
 
@@ -254,17 +245,12 @@ const feedEvents = (userId: UserId) =>
   })
 
 /** Serves the caller's feed for a feed token. Unknown tokens are NotFound. */
-export const icalFeed = Command.make("ical.feed", {
-  input: Schema.Struct({ token: Schema.String }),
-  output: Schema.String,
-  authorize: () => Effect.void,
-  run: ({ token }) =>
-    Effect.gen(function* () {
-      const reads = yield* CalendarReads
-      const userId = yield* reads.findUserByIcalTokenHash(tokenHash(token))
-      if (userId === undefined)
-        return yield* Effect.fail(new NotFound({ entity: "ical_feed", id: "token" }))
-      const components = yield* feedEvents(userId)
-      return renderIcs(components, new Date())
-    }),
-})
+export const icalFeed = (token: string) =>
+  Effect.gen(function* () {
+    const reads = yield* CalendarReads
+    const userId = yield* reads.findUserByIcalTokenHash(tokenHash(token))
+    if (userId === undefined)
+      return yield* Effect.fail(new NotFound({ entity: "ical_feed", id: "token" }))
+    const components = yield* feedEvents(userId)
+    return renderIcs(components, new Date())
+  }).pipe(Effect.withSpan("ical.feed"))

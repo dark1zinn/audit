@@ -5,13 +5,13 @@ import type { GroupHandlers } from "../contract/handlers.ts"
 import type { ServerServices } from "../services.ts"
 
 export const calendarHandlers: GroupHandlers<"calendar", ServerServices> = {
-  calendars: () => calendarQueries.listCalendars.execute({}),
+  calendars: () => calendarQueries.listCalendars(),
   createCalendar: ({ payload }) => calendarCommands.createCalendar.execute(payload),
   updateCalendar: ({ params, payload }) =>
     calendarCommands.updateCalendar.execute({ calendarId: params.calendarId, patch: payload }),
   deleteCalendar: ({ params }) =>
     calendarCommands.deleteCalendar.execute({ calendarId: params.calendarId }),
-  events: ({ query }) => calendarQueries.listEvents.execute(query),
+  events: ({ query }) => calendarQueries.listEvents(query),
   createEvent: ({ params, payload }) =>
     calendarCommands.createEvent.execute({ ...payload, calendarId: params.calendarId }),
   updateEvent: ({ params, payload }) =>

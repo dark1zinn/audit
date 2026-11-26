@@ -1,17 +1,8 @@
 /**
- * Docs persistence: doc rows with their entity fields, versions, access grants, doc comments and
- * the doc-edit trail lookup.
+ * Docs persistence: doc rows with their entity fields, versions, access grants and doc comments.
  */
 import { type DocRow, DocsReads, DocsStore, type DocPrincipal } from "@audit/application/docs/ports"
-import {
-  accessEntries,
-  comments,
-  docs,
-  docVersions,
-  entities,
-  projects,
-  trailEvents,
-} from "@audit/db/schema"
+import { accessEntries, comments, docs, docVersions, entities, projects } from "@audit/db/schema"
 import type { DocComment } from "@audit/domain/docs/schema"
 import type { CommentId, DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
@@ -140,24 +131,6 @@ export const DocsStoreLive = Layer.effect(
             Effect.map(([row]) =>
               row === undefined ? undefined : { ...row, docId: row.docId as DocId },
             ),
-            Effect.orDie,
-          ),
-
-      findLastEditAudit: (docId, userId) =>
-        db
-          .select({ at: trailEvents.at, meta: trailEvents.meta })
-          .from(trailEvents)
-          .where(
-            and(
-              eq(trailEvents.action, "doc.edited"),
-              eq(trailEvents.entityId, docId),
-              eq(trailEvents.actorId, userId),
-            ),
-          )
-          .orderBy(desc(trailEvents.at))
-          .limit(1)
-          .pipe(
-            Effect.map(([last]) => last),
             Effect.orDie,
           ),
 

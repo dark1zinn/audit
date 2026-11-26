@@ -115,12 +115,6 @@ export interface DocAccessGrant {
   readonly grantedBy: UserId
 }
 
-/** The last `doc.edited` trail entry of one user on one doc. */
-export interface EditAudit {
-  readonly at: Date
-  readonly meta: unknown
-}
-
 /** A doc whose review is due and its owner. */
 export interface ReviewDueDoc {
   readonly id: DocId
@@ -179,7 +173,6 @@ export interface DocsStoreShape {
   readonly findVersionSnapshot: (
     versionId: DocVersionId,
   ) => Effect.Effect<VersionSnapshot | undefined>
-  readonly findLastEditAudit: (docId: DocId, userId: UserId) => Effect.Effect<EditAudit | undefined>
   /** Live docs whose stored Yjs state is larger than `thresholdBytes`. */
   readonly listCompactionCandidates: (thresholdBytes: number) => Effect.Effect<ReadonlyArray<DocId>>
   /** Replaces the Yjs state only while it still equals `expected`. True when replaced. */

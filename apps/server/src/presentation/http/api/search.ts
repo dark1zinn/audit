@@ -7,9 +7,9 @@ import type { GroupHandlers } from "../contract/handlers.ts"
 import type { ServerServices } from "../services.ts"
 
 export const searchHandlers: GroupHandlers<"search", ServerServices> = {
-  search: ({ query }) => searchQueries.search.execute(query),
-  quick: ({ query }) => searchQueries.quick.execute(query),
+  search: ({ query }) => searchQueries.search(query),
+  quick: ({ query }) => searchQueries.quick(query),
   reindex: () => requestReindex.execute({}),
   reindexStatus: () => reindexStatus,
-  recordRecent: ({ payload }) => recordRecent.execute(payload),
+  recordRecent: ({ payload }) => recordRecent(payload),
 }

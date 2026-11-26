@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
-import { search } from "@audit/application/search/queries"
+import { quick, search } from "@audit/application/search/queries"
+import { recordRecent } from "@audit/application/search/recent"
 import { createTask } from "@audit/application/tasks/commands"
 import type { BoardId, ProjectId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
@@ -49,7 +50,7 @@ afterAll(() => database.drop())
 
 describe("search windows", () => {
   test("member gets visible matches after more than 500 invisible ones, paginated exactly", async () => {
-    const first = await runAs(database, reader.actor)(search.execute({ q: "zebra", limit: 2 }))
+    const first = await runAs(database, reader.actor)(search({ q: "zebra", limit: 2 }))
     expect(first.hits.map((hit) => hit.title).sort()).toHaveLength(2)
     expect(first.hits.every((hit) => hit.title.startsWith("zebra open"))).toBe(true)
     expect(first.nextCursor).not.toBeNull()
@@ -58,7 +59,7 @@ describe("search windows", () => {
       database,
       reader.actor,
     )(
-      search.execute({
+      search({
         q: "zebra",
         limit: 2,
         ...(first.nextCursor !== null ? { cursor: first.nextCursor } : {}),
@@ -73,8 +74,24 @@ describe("search windows", () => {
   }, 120_000)
 
   test("owner sees hidden and open matches on the same query", async () => {
-    const page = await runAs(database, owner.actor)(search.execute({ q: "zebra", limit: 50 }))
+    const page = await runAs(database, owner.actor)(search({ q: "zebra", limit: 50 }))
     expect(page.hits).toHaveLength(50)
     expect(page.nextCursor).not.toBeNull()
+  }, 120_000)
+})
+
+describe("search reads", () => {
+  test("searching and recording a recent item write no trail rows", async () => {
+    const trailRows = async () =>
+      (
+        await database.superuser<Array<{ n: number }>>`select count(*)::int as n from trail_events`
+      )[0]!.n
+    const before = await trailRows()
+    const page = await runAs(database, reader.actor)(search({ q: "zebra", limit: 2 }))
+    await runAs(database, reader.actor)(quick({ q: "zebra" }))
+    await runAs(database, reader.actor)(recordRecent({ entityId: page.hits[0]!.entityId }))
+    const recent = await runAs(database, reader.actor)(quick({}))
+    expect(recent.map((hit) => hit.entityId)).toEqual([page.hits[0]!.entityId])
+    expect(await trailRows()).toBe(before)
   }, 120_000)
 })

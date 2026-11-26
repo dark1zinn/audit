@@ -36,7 +36,7 @@ export const getTask = (input: { readonly taskId: TaskId }) => taskDetail(input.
 export const getDocById = (input: { readonly docId: DocId }) => getDoc(input.docId)
 
 export const listEvents = (input: { readonly from: string; readonly to: string }) =>
-  listEventsQuery.execute({ from: input.from, to: input.to })
+  listEventsQuery({ from: input.from, to: input.to })
 
 export const whoami = () => getMe
 
