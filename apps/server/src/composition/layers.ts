@@ -5,7 +5,6 @@ import { PasswordBreaches } from "@audit/application/admin/passwords"
 import { liveAiModels } from "@audit/application/ai/models"
 import { Authz } from "@audit/application/authz"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
-import { Mailer } from "@audit/application/notifications/mail"
 import { PushTransport } from "@audit/application/notifications/push"
 import { vapidConfig } from "@audit/application/notifications/vapid"
 import { blobStoreLayer } from "@audit/infrastructure/blob-store"
@@ -14,6 +13,8 @@ import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
+import { disabledMailer } from "@audit/infrastructure/mail/disabled"
+import { smtpMailer } from "@audit/infrastructure/mail/smtp"
 import { mediaProcessorLayer } from "@audit/infrastructure/media"
 import { pgBossLayer } from "@audit/infrastructure/jobs"
 import { Layer, Option, Redacted } from "effect"
@@ -25,8 +26,8 @@ const notificationTransports = (config: AppConfigShape) =>
   Layer.mergeAll(
     PushTransport.live(vapidConfig).pipe(Layer.provide(secretsLayer)),
     Option.match(Option.all({ smtp: config.smtpUrl, from: config.mailFrom }), {
-      onNone: () => Mailer.disabled,
-      onSome: ({ smtp, from }) => Mailer.smtp(Redacted.value(smtp), from),
+      onNone: () => disabledMailer,
+      onSome: ({ smtp, from }) => smtpMailer(Redacted.value(smtp), from),
     }),
   )
 

@@ -7,7 +7,7 @@ import {
 } from "@audit/application/admin/signup"
 import { updateSecurity } from "@audit/application/admin/commands"
 import { inviteMailJob } from "@audit/application/notifications/account-mail"
-import { Mailer } from "@audit/application/notifications/mail"
+import { disabledMailer } from "@audit/infrastructure/mail/disabled"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import {
   addPerson,
@@ -137,7 +137,7 @@ describe("sign-up invites and approval", () => {
     const result = await runAs(
       database,
       system,
-    )(signup.execute(newcomer("approve@example.test")).pipe(Effect.provide(Mailer.disabled)))
+    )(signup.execute(newcomer("approve@example.test")).pipe(Effect.provide(disabledMailer)))
     expect(result.delivery).toBe("approval")
     expect(await pendingCount("approve@example.test")).toBe(1)
     expect(await liveInviteCount("approve@example.test")).toBe(0)
@@ -157,7 +157,7 @@ describe("sign-up invites and approval", () => {
     await runAs(
       database,
       system,
-    )(signup.execute(newcomer("reject@example.test")).pipe(Effect.provide(Mailer.disabled)))
+    )(signup.execute(newcomer("reject@example.test")).pipe(Effect.provide(disabledMailer)))
     const [request] = await runAs(database, owner.actor)(pendingSignups)
     expect(request?.email).toBe("reject@example.test")
 
