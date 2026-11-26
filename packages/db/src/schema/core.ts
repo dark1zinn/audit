@@ -441,13 +441,19 @@ export const trailAnchor = pgTable("trail_anchor", {
   purgedAt: timestamptz("purged_at").notNull().defaultNow(),
 })
 
+/**
+ * Claimed `Idempotency-Key`s. A command claims its key and stores its result in its own
+ * transaction, so `result` is only null inside that transaction.
+ */
 export const idempotencyKeys = pgTable(
   "idempotency_keys",
   {
     key: text("key").notNull(),
     actorId: uuid("actor_id").notNull(),
     command: text("command").notNull(),
-    result: jsonb("result").notNull(),
+    /** SHA-256 of the command name and its JSON-encoded input. */
+    fingerprint: text("fingerprint").notNull(),
+    result: jsonb("result"),
     expiresAt: timestamptz("expires_at").notNull(),
   },
   (t) => [

@@ -46,10 +46,13 @@ const harness = () => {
       Effect.provideService(TrailStore, {
         append: () => Effect.void,
       } as unknown as TrailStoreShape),
-      Effect.provideService(Command.IdempotencyStore, {
-        find: () => Effect.succeed(undefined),
-        save: () => Effect.void,
-      } as unknown as Command.IdempotencyStoreShape),
+      Effect.provideService(
+        Command.IdempotencyStore,
+        Command.IdempotencyStore.of({
+          claim: () => Effect.succeed({ _tag: "Claimed" }),
+          complete: () => Effect.void,
+        }),
+      ),
       Effect.provideService(CurrentActor, {
         _tag: "user",
         userId: "00000000-0000-7000-8000-000000000001" as UserId,

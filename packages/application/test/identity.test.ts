@@ -131,6 +131,15 @@ describe("audit trail", () => {
   })
 })
 
+const createTeamWithKey = (key: string, slug: string) =>
+  exitAs(
+    database,
+    admin.actor,
+  )(identity.createTeam.execute({ name: slug, slug }, { idempotencyKey: key }))
+
+const teamCount = async (slug: string) =>
+  (await database.superuser`select count(*)::int as n from teams where slug = ${slug}`)[0].n
+
 describe("idempotency keys", () => {
   test("a retried command returns the stored result without running again", async () => {
     const run = () =>
@@ -144,6 +153,46 @@ describe("idempotency keys", () => {
     const [row] =
       await database.superuser`select count(*)::int as n from teams where slug = 'retry'`
     expect(row.n).toBe(1)
+  })
+
+  test("a key reused with a different input is refused and runs nothing", async () => {
+    expect(failureTag(await createTeamWithKey("k-input", "input-a"))).toBe("success")
+    expect(failureTag(await createTeamWithKey("k-input", "input-b"))).toBe("ValidationError")
+    expect(await teamCount("input-b")).toBe(0)
+  })
+
+  test("concurrent calls with the same key run the command once", async () => {
+    const exits = await Promise.all(
+      Array.from({ length: 4 }, () => createTeamWithKey("k-race", "race")),
+    )
+    expect(exits.map(failureTag)).toEqual(["success", "success", "success", "success"])
+    const ids = new Set(exits.map((exit) => (Exit.isSuccess(exit) ? exit.value : null)))
+    expect(ids.size).toBe(1)
+    expect(await teamCount("race")).toBe(1)
+  })
+
+  test("an expired key is claimed again, then replays the new result", async () => {
+    expect(failureTag(await createTeamWithKey("k-expire", "expire-a"))).toBe("success")
+    await database.superuser`update idempotency_keys set expires_at = now() - interval '1 second'
+      where key = 'k-expire'`
+    const renewed = await createTeamWithKey("k-expire", "expire-b")
+    const replayed = await createTeamWithKey("k-expire", "expire-b")
+    expect(failureTag(renewed)).toBe("success")
+    expect(failureTag(replayed)).toBe("success")
+    expect(Exit.isSuccess(replayed) && Exit.isSuccess(renewed) && replayed.value).toBe(
+      Exit.isSuccess(renewed) && renewed.value,
+    )
+    expect(await teamCount("expire-b")).toBe(1)
+  })
+
+  test("claiming a key purges expired keys", async () => {
+    await database.superuser`insert into idempotency_keys
+      (key, actor_id, command, fingerprint, result, expires_at)
+      values ('stale', ${member.userId}, 'team.create', 'x', 'null', now() - interval '1 day')`
+    expect(failureTag(await createTeamWithKey("k-purge", "purge"))).toBe("success")
+    const [row] =
+      await database.superuser`select count(*)::int as n from idempotency_keys where key = 'stale'`
+    expect(row.n).toBe(0)
   })
 })
 

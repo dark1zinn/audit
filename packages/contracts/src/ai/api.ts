@@ -76,7 +76,7 @@ export const AiAdminApi = HttpApiGroup.make("aiAdmin")
     HttpApiEndpoint.delete("deleteProvider", "/api/admin/ai/providers/:providerId", {
       ...providerParams,
       success: Schema.Void,
-      error: [Forbidden, NotFound, Conflict],
+      error: [Forbidden, NotFound, Conflict, ValidationError],
     }),
   )
   .add(
@@ -127,7 +127,7 @@ export const AiApi = HttpApiGroup.make("ai")
     HttpApiEndpoint.delete("deleteConversation", "/api/ai/conversations/:conversationId", {
       ...conversationParams,
       success: Schema.Void,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .add(
@@ -155,7 +155,7 @@ export const AiApi = HttpApiGroup.make("ai")
     HttpApiEndpoint.post("rejectProposal", "/api/ai/proposals/:proposalId/reject", {
       ...proposalParams,
       success: AiProposal,
-      error: [Forbidden, NotFound, Conflict],
+      error: [Forbidden, NotFound, Conflict, ValidationError],
     }),
   )
   .add(

@@ -8,8 +8,9 @@ export const peopleHandlers: GroupHandlers<"people", ServerServices> = {
   transferOwnership: ({ params }) =>
     peopleCommands.transferOwnership.execute({ userId: params.userId }),
   deleteMember: ({ params }) => peopleCommands.deleteMember.execute(params.userId),
+  // A GET never carries an Idempotency-Key, so the key-reuse ValidationError cannot happen.
   exportMine: () =>
     peopleCommands.exportMine
       .execute(undefined)
-      .pipe(Effect.catchTag("NotFound", (e) => Effect.die(e))),
+      .pipe(Effect.catchTags({ NotFound: Effect.die, ValidationError: Effect.die })),
 }

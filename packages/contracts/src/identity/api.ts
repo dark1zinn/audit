@@ -81,38 +81,38 @@ export const MembersApi = HttpApiGroup.make("members")
   .add(
     HttpApiEndpoint.post("changeRole", "/api/members/role", {
       payload: ChangeRoleInput,
-      error: [Forbidden, NotFound, Conflict],
+      error: [Forbidden, NotFound, Conflict, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("deactivate", "/api/members/:userId/deactivate", {
       ...userParams,
-      error: [Forbidden, NotFound, Conflict],
+      error: [Forbidden, NotFound, Conflict, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("reactivate", "/api/members/:userId/reactivate", {
       ...userParams,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("revokeSessions", "/api/members/:userId/revoke-sessions", {
       ...userParams,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("resetTwoFactor", "/api/members/:userId/reset-2fa", {
       ...userParams,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("passwordResetLink", "/api/members/:userId/password-reset-link", {
       ...userParams,
       success: PasswordResetLink,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .middleware(Authentication)
@@ -134,7 +134,7 @@ export const InvitesApi = HttpApiGroup.make("invites")
   .add(
     HttpApiEndpoint.post("revoke", "/api/invites/:inviteId/revoke", {
       params: { inviteId: InviteId },
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .middleware(Authentication)
@@ -145,14 +145,14 @@ export const TeamsApi = HttpApiGroup.make("teams")
     HttpApiEndpoint.post("create", "/api/teams", {
       payload: CreateTeamInput,
       success: Team,
-      error: [Forbidden, Conflict],
+      error: [Forbidden, Conflict, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.patch("update", "/api/teams", {
       payload: UpdateTeamInput,
       success: Team,
-      error: [Forbidden, NotFound, Conflict],
+      error: [Forbidden, NotFound, Conflict, ValidationError],
     }),
   )
   .add(
@@ -165,13 +165,13 @@ export const TeamsApi = HttpApiGroup.make("teams")
   .add(
     HttpApiEndpoint.post("setMember", "/api/teams/members", {
       payload: SetTeamMemberInput,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("removeMember", "/api/teams/members/remove", {
       payload: RemoveTeamMemberInput,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .middleware(Authentication)

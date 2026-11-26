@@ -16,7 +16,7 @@ export const PeopleApi = HttpApiGroup.make("people")
   .add(
     HttpApiEndpoint.delete("deleteMember", "/api/members/:userId", {
       ...userParams,
-      error: [Forbidden, NotFound, Conflict],
+      error: [Forbidden, NotFound, Conflict, ValidationError],
     }),
   )
   .add(

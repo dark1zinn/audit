@@ -69,7 +69,7 @@ export const AdminApi = HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.post("runOrphanCleanup", "/api/admin/storage/orphan-cleanup", {
       success: OrphanCleanupResult,
-      error: [Forbidden],
+      error: [Forbidden, ValidationError],
     }),
   )
   .add(
@@ -81,19 +81,19 @@ export const AdminApi = HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.post("rebalanceBoards", "/api/admin/maintenance/rebalance-boards", {
       success: MaintenanceQueued,
-      error: [Forbidden],
+      error: [Forbidden, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("compactDocs", "/api/admin/maintenance/compact-docs", {
       success: MaintenanceQueued,
-      error: [Forbidden],
+      error: [Forbidden, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("reembed", "/api/admin/maintenance/reembed", {
       success: MaintenanceQueued,
-      error: [Forbidden],
+      error: [Forbidden, ValidationError],
     }),
   )
   .add(
@@ -124,14 +124,14 @@ export const AdminApi = HttpApiGroup.make("admin")
     HttpApiEndpoint.post("approveSignup", "/api/admin/signups/:id/approve", {
       ...signupParams,
       success: ApprovedSignup,
-      error: [Forbidden, NotFound, Conflict],
+      error: [Forbidden, NotFound, Conflict, ValidationError],
     }),
   )
   .add(
     HttpApiEndpoint.post("rejectSignup", "/api/admin/signups/:id/reject", {
       ...signupParams,
       success: Schema.Void,
-      error: [Forbidden, NotFound],
+      error: [Forbidden, NotFound, ValidationError],
     }),
   )
   .middleware(Authentication)

@@ -174,3 +174,44 @@ describe("HTTP shell", () => {
     expect(response.headers.get("upgrade")).toBe("websocket")
   })
 })
+
+const createTeam = (key: string, slug: string) =>
+  fetch(`${origin}/api/teams`, {
+    method: "POST",
+    headers: { cookie, origin, "content-type": "application/json", "idempotency-key": key },
+    body: JSON.stringify({ name: slug, slug }),
+  })
+
+const readAllNotifications = (key: string) =>
+  fetch(`${origin}/api/notifications/read-all`, {
+    method: "POST",
+    headers: { cookie, origin, "idempotency-key": key },
+  })
+
+describe("Idempotency-Key", () => {
+  test("a retried write with the same key returns the first result and runs once", async () => {
+    const first = await createTeam("http-retry", "http-retry")
+    const second = await createTeam("http-retry", "http-retry")
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(await second.json()).toEqual(await first.json())
+    const [row] = await db.superuser`select count(*)::int as n from teams where slug = 'http-retry'`
+    expect(row.n).toBe(1)
+  })
+
+  test("the same key on a different request is a 422", async () => {
+    expect((await createTeam("http-other", "http-other-a")).status).toBe(200)
+    const reused = await createTeam("http-other", "http-other-b")
+    expect(reused.status).toBe(422)
+    expect(await reused.json()).toMatchObject({ _tag: "ValidationError" })
+  })
+
+  test("a write without a result replays as 204", async () => {
+    expect((await readAllNotifications("http-void")).status).toBe(204)
+    expect((await readAllNotifications("http-void")).status).toBe(204)
+  })
+
+  test("a malformed key is a 400", async () => {
+    expect((await createTeam("has space", "http-bad")).status).toBe(400)
+  })
+})

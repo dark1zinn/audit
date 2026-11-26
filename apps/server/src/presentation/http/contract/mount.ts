@@ -2,8 +2,13 @@
  * Serves `AuditApi` through Hono: one route per endpoint, each running authentication, decoding and
  * its handler as one effect on the server runtime.
  */
-import { RequestMeta } from "@audit/application/request"
+import {
+  RequestIdempotencyKey,
+  requestIdempotencyKey,
+  RequestMeta,
+} from "@audit/application/request"
 import { AuditApi } from "@audit/contracts/api"
+import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENCY_KEY_PATTERN } from "@audit/contracts/idempotency"
 import { CurrentActor } from "@audit/domain/actor"
 import { Effect, type ManagedRuntime } from "effect"
 import type { Hono } from "hono"
@@ -50,7 +55,17 @@ export const mountApi = <R>(
             ? yield* authenticate(row.group.identifier, c.req.raw.headers)
             : undefined
           const request = yield* decode(c)
-          const run = handler(request).pipe(Effect.provideService(RequestMeta, requestMeta(c)))
+          // Writes may carry an Idempotency-Key; the first command the handler runs claims it.
+          const key = row.method === "GET" ? undefined : c.req.header(IDEMPOTENCY_KEY_HEADER)
+          if (key !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(key)) {
+            return new Response(null, { status: 400 })
+          }
+          const run = handler(request).pipe(
+            Effect.provideService(RequestMeta, requestMeta(c)),
+            key === undefined
+              ? (effect) => effect
+              : Effect.provideService(RequestIdempotencyKey, requestIdempotencyKey(key)),
+          )
           const value = yield* actor === undefined
             ? run
             : run.pipe(Effect.provideService(CurrentActor, actor))

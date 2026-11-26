@@ -1,4 +1,5 @@
 import { HttpApi, OpenApi } from "effect/http-api"
+import { documentIdempotencyKey } from "./idempotency.ts"
 import {
   InvitesApi,
   JoinApi,
@@ -45,3 +46,4 @@ export const AuditApi = HttpApi.make("audit")
   .add(AiAdminApi)
   .add(AiApi)
   .annotateMerge(OpenApi.annotations({ title: "audit API", version: "1.0.0" }))
+  .annotate(OpenApi.Transform, documentIdempotencyKey)
