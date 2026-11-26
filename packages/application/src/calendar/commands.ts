@@ -625,6 +625,7 @@ const updateFollowing = (
     })
     const attendees = patch.attendees ?? (yield* store.listAttendees(series.id))
     yield* replaceAttendees(id, attendees)
+    yield* store.copyAttendeeResponses(series.id, id)
     yield* store.replaceReminders(
       id,
       patch.reminders ?? (yield* store.listReminderMinutes(series.id)),

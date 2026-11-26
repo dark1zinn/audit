@@ -866,3 +866,97 @@ describe("calendar deletion", () => {
     expect(stamps[0]!.deleted_at).not.toBeNull()
   })
 })
+
+describe("RSVPs survive event edits", () => {
+  const range = { from: "2027-05-01T00:00:00Z", to: "2027-06-01T00:00:00Z" }
+  const responses = (occ: {
+    attendees: ReadonlyArray<{ principalId: string; response: string }>
+  }) => Object.fromEntries(occ.attendees.map((a) => [a.principalId, a.response]))
+
+  test("a title-only edit that resends the attendees keeps their responses", async () => {
+    const cal = await newCalendar("RSVP keep")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      createEvent.execute(
+        seriesInput({
+          calendarId: cal,
+          title: "Keep RSVP",
+          startsAt: new Date("2027-05-03T10:00:00Z"),
+          endsAt: new Date("2027-05-03T11:00:00Z"),
+          timezone: "UTC",
+          rrule: null,
+          attendees: [{ principalType: "user", principalId: carol.userId }],
+        }),
+      ),
+    )
+    const event = (await listAs(owner, range)).find((o) => o.title === "Keep RSVP")!
+    await runAs(
+      database,
+      carol.actor,
+    )(rsvp.execute({ eventId: event.eventId, response: "accepted" }))
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      updateEvent.execute({
+        eventId: event.eventId,
+        patch: {
+          scope: "all",
+          title: "Keep RSVP renamed",
+          attendees: [
+            { principalType: "user", principalId: carol.userId },
+            { principalType: "user", principalId: bob.userId },
+          ],
+          version: (await listAs(owner, range)).find((o) => o.eventId === event.eventId)!.version,
+        },
+      }),
+    )
+    const after = (await listAs(owner, range)).find((o) => o.title === "Keep RSVP renamed")!
+    expect(responses(after)).toEqual({ [carol.userId]: "accepted", [bob.userId]: "needs_action" })
+  })
+
+  test("splitting a series with scope following carries the responses over", async () => {
+    const cal = await newCalendar("RSVP split")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      createEvent.execute(
+        seriesInput({
+          calendarId: cal,
+          title: "Split RSVP",
+          startsAt: new Date("2027-05-10T10:00:00Z"),
+          endsAt: new Date("2027-05-10T11:00:00Z"),
+          timezone: "UTC",
+          rrule: "FREQ=DAILY;COUNT=4",
+          attendees: [{ principalType: "user", principalId: carol.userId }],
+        }),
+      ),
+    )
+    const occ = (await listAs(owner, range)).filter((o) => o.title === "Split RSVP")
+    await runAs(
+      database,
+      carol.actor,
+    )(rsvp.execute({ eventId: occ[0]!.eventId, response: "tentative" }))
+    const third = occ[2]!
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      updateEvent.execute({
+        eventId: third.eventId,
+        patch: {
+          scope: "following",
+          occurrenceStart: third.occurrenceStart,
+          title: "Split RSVP later",
+          version: third.version,
+        },
+      }),
+    )
+    const later = (await listAs(owner, range)).find((o) => o.title === "Split RSVP later")!
+    expect(later.eventId).not.toBe(third.eventId)
+    expect(responses(later)).toEqual({ [carol.userId]: "tentative" })
+  })
+})

@@ -22,7 +22,7 @@ import {
 } from "@audit/db/schema"
 import type * as S from "@audit/domain/calendar/schema"
 import type { CalendarId, EventId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
-import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm"
+import { and, eq, gte, inArray, isNull, ne, notInArray, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibleTo } from "./access.ts"
@@ -164,15 +164,55 @@ export const CalendarStoreLive = Layer.effect(
 
       replaceAttendees: (seriesId, attendees) =>
         Effect.gen(function* () {
-          yield* db.delete(eventAttendees).where(eq(eventAttendees.eventId, seriesId))
-          if (attendees.length > 0)
-            yield* db.insert(eventAttendees).values(
-              attendees.map((a) => ({
-                eventId: seriesId,
-                principalType: a.principalType,
-                principalId: a.principalId,
-              })),
+          const keep = attendees.map((a) => `${a.principalType}:${a.principalId}`)
+          yield* db
+            .delete(eventAttendees)
+            .where(
+              and(
+                eq(eventAttendees.eventId, seriesId),
+                keep.length === 0
+                  ? undefined
+                  : notInArray(
+                      sql`${eventAttendees.principalType} || ':' || ${eventAttendees.principalId}`,
+                      keep,
+                    ),
+              ),
             )
+          if (attendees.length > 0)
+            yield* db
+              .insert(eventAttendees)
+              .values(
+                attendees.map((a) => ({
+                  eventId: seriesId,
+                  principalType: a.principalType,
+                  principalId: a.principalId,
+                })),
+              )
+              .onConflictDoNothing()
+        }).pipe(Effect.orDie),
+
+      copyAttendeeResponses: (fromSeriesId, toSeriesId) =>
+        Effect.gen(function* () {
+          const answered = yield* db
+            .select()
+            .from(eventAttendees)
+            .where(
+              and(
+                eq(eventAttendees.eventId, fromSeriesId),
+                ne(eventAttendees.response, "needs_action"),
+              ),
+            )
+          for (const row of answered)
+            yield* db
+              .update(eventAttendees)
+              .set({ response: row.response })
+              .where(
+                and(
+                  eq(eventAttendees.eventId, toSeriesId),
+                  eq(eventAttendees.principalType, row.principalType),
+                  eq(eventAttendees.principalId, row.principalId),
+                ),
+              )
         }).pipe(Effect.orDie),
 
       replaceAttendeeGrants: (rowIds, attendees) =>

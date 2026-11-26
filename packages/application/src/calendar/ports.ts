@@ -132,10 +132,16 @@ export interface CalendarStoreShape {
   ) => Effect.Effect<void>
 
   readonly listAttendees: (seriesId: EventId) => Effect.Effect<ReadonlyArray<AttendeeInput>>
-  /** Replaces the attendee rows of a series. */
+  /** Sets the attendee rows of a series: removes the ones not listed, adds the new ones as
+   * `needs_action` and keeps the response of the ones already invited. */
   readonly replaceAttendees: (
     seriesId: EventId,
     attendees: ReadonlyArray<AttendeeInput>,
+  ) => Effect.Effect<void>
+  /** Copies the responses of `fromSeriesId`'s attendees to the same attendees of `toSeriesId`. */
+  readonly copyAttendeeResponses: (
+    fromSeriesId: EventId,
+    toSeriesId: EventId,
   ) => Effect.Effect<void>
   /** Replaces the access entries of `rowIds` with viewer grants for `attendees`. */
   readonly replaceAttendeeGrants: (
