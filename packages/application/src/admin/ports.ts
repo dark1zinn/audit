@@ -60,6 +60,13 @@ export interface SealedAiKey {
   readonly nonce: string | null
 }
 
+/** A user's TOTP secret and backup codes, both encrypted by the authentication provider. */
+export interface EncryptedTwoFactor {
+  readonly id: string
+  readonly secret: string
+  readonly backupCodes: string
+}
+
 export interface AdminStoreShape {
   /** Writes the settings JSON (and `columns`) back and bumps `updated_at`. */
   readonly updateWorkspace: (
@@ -103,6 +110,15 @@ export interface AdminStoreShape {
     { readonly ciphertext: string | null; readonly nonce: string | null } | undefined
   >
   readonly updateTrailKey: (sealed: Sealed) => Effect.Effect<void>
+  /**
+   * Every enrolled second factor. Must run inside `Transactions.withTransaction`; takes
+   * `FOR UPDATE`.
+   */
+  readonly lockTwoFactorSecrets: () => Effect.Effect<ReadonlyArray<EncryptedTwoFactor>>
+  readonly updateTwoFactorSecrets: (
+    id: string,
+    encrypted: { readonly secret: string; readonly backupCodes: string },
+  ) => Effect.Effect<void>
   /** Replaces only the `vapid` key of the settings JSON. */
   readonly updateVapid: (value: {
     readonly publicKey: string

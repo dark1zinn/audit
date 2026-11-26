@@ -9,7 +9,7 @@ import type {
   Workspace,
 } from "@audit/domain/identity/schema"
 import type { TeamRole, WorkspaceRole } from "@audit/domain/roles"
-import { Context, type Effect } from "effect"
+import { Context, type Effect, type Redacted } from "effect"
 import type { UniqueViolation } from "../shared/persistence.ts"
 
 /** The credential session behind a request, as the authentication provider stores it. */
@@ -39,6 +39,22 @@ export interface PasswordHasherShape {
 
 export class PasswordHasher extends Context.Service<PasswordHasher, PasswordHasherShape>()(
   "@audit/application/PasswordHasher",
+) {}
+
+export interface AuthCipherShape {
+  /**
+   * Encrypts the way the authentication provider stores its own secrets at rest (TOTP secrets and
+   * backup codes), under a key derived from the server secret.
+   */
+  readonly encrypt: (plaintext: string) => Effect.Effect<string>
+  /** Dies when the value was not encrypted under this server secret. */
+  readonly decrypt: (ciphertext: string) => Effect.Effect<string>
+  /** The same cipher under another server secret, e.g. the previous one during a rotation. */
+  readonly withKey: (secret: Redacted.Redacted<string>) => AuthCipherShape
+}
+
+export class AuthCipher extends Context.Service<AuthCipher, AuthCipherShape>()(
+  "@audit/application/AuthCipher",
 ) {}
 
 // --- Records -----------------------------------------------------------------

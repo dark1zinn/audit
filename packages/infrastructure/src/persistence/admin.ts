@@ -19,6 +19,7 @@ import {
   teams,
   trailEvents,
   trailKey,
+  twoFactor,
   user,
   workspace,
   workspaceMembers,
@@ -227,6 +228,22 @@ export const AdminStoreLive = Layer.effect(
           .update(trailKey)
           .set({ keyCiphertext: sealed.ciphertext, keyNonce: sealed.nonce })
           .where(eq(trailKey.id, 1))
+          .pipe(Effect.asVoid, Effect.orDie),
+      lockTwoFactorSecrets: () =>
+        db
+          .select({
+            id: twoFactor.id,
+            secret: twoFactor.secret,
+            backupCodes: twoFactor.backupCodes,
+          })
+          .from(twoFactor)
+          .for("update")
+          .pipe(Effect.orDie),
+      updateTwoFactorSecrets: (id, encrypted) =>
+        db
+          .update(twoFactor)
+          .set({ secret: encrypted.secret, backupCodes: encrypted.backupCodes })
+          .where(eq(twoFactor.id, id))
           .pipe(Effect.asVoid, Effect.orDie),
       updateVapid: (value) =>
         db

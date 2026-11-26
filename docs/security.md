@@ -66,7 +66,8 @@ signup is a `member`. Invited accounts take the role on the invite (`member` or 
 - `AUDIT_SECRET_KEY` derives keys with HKDF. AI provider API keys and generated VAPID private keys are
   sealed with AES-256-GCM. Only the last four characters of an AI key are shown.
 - Calendar subscription tokens are stored as SHA-256 hashes.
-- `audit rotate-secret --from <old>` reseals AI keys, VAPID keys, and the trail HMAC key under a new secret.
+- `audit rotate-secret --from <old>` reseals AI keys, VAPID keys, the trail HMAC key, and the TOTP
+  secrets and backup codes of two-factor enrolments under a new secret, in one transaction.
 
 ## Audit trail
 

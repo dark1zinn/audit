@@ -19,7 +19,7 @@ import type { DevReads } from "./dev/ports.ts"
 import type { DocsReads, DocsStore } from "./docs/ports.ts"
 import type { EntityStore } from "./entities.ts"
 import type { FileReads, FileStore, MediaProcessor } from "./files/ports.ts"
-import type { IdentityReads, IdentityStore, PasswordHasher } from "./identity/ports.ts"
+import type { AuthCipher, IdentityReads, IdentityStore, PasswordHasher } from "./identity/ports.ts"
 import type { Mailer } from "./notifications/mail.ts"
 import type { NotificationReads, NotificationStore } from "./notifications/ports.ts"
 import type { PushTransport } from "./notifications/push.ts"
@@ -97,4 +97,5 @@ export type ApplicationServices =
   | AiModels
   | AiProviderGateway
   | PasswordHasher
+  | AuthCipher
   | PasswordBreaches
