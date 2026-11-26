@@ -1,11 +1,7 @@
+import type { PersistencePorts } from "@audit/application/services"
 import type { AiModels } from "@audit/application/ai/models"
 import type { AiProviderGateway } from "@audit/application/ai/ports"
 import type { Authz } from "@audit/application/authz"
-import type { IdempotencyStore } from "@audit/application/command"
-import type { EntityStore } from "@audit/application/entities"
-import type { ReferenceStore } from "@audit/application/references"
-import type { Transactions } from "@audit/application/shared/transactions"
-import type { TrailStore } from "@audit/application/trail"
 import type { EventBus } from "@audit/application/shared/event-bus"
 import type { IdGenerator } from "@audit/application/shared/ids"
 import type { Mailer } from "@audit/application/notifications/mail"
@@ -28,11 +24,7 @@ export type ServerServices =
   | Db
   | SqlClient.SqlClient
   | Authz
-  | Transactions
-  | IdempotencyStore
-  | EntityStore
-  | ReferenceStore
-  | TrailStore
+  | PersistencePorts
   | EventBus
   | IdGenerator
   | AppConfig

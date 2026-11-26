@@ -6,13 +6,9 @@
  * commenters connect read-only; editors and managers read-write. Stores run `saveDocContent` as the
  * last editing user. Restores are pushed into live documents from the EventBus.
  */
+import type { PersistencePorts } from "@audit/application/services"
 import { Authz } from "@audit/application/authz"
 import { EventBus } from "@audit/application/shared/event-bus"
-import type { IdempotencyStore } from "@audit/application/command"
-import type { EntityStore } from "@audit/application/entities"
-import type { ReferenceStore } from "@audit/application/references"
-import type { Transactions } from "@audit/application/shared/transactions"
-import type { TrailStore } from "@audit/application/trail"
 import { loadDocState, saveDocContent } from "@audit/application/docs/content"
 import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@audit/domain/actor"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
@@ -66,11 +62,7 @@ export type CollabServices =
   | Secrets
   | Sessions
   | SqlClient.SqlClient
-  | Transactions
-  | IdempotencyStore
-  | TrailStore
-  | EntityStore
-  | ReferenceStore
+  | PersistencePorts
 
 export interface CollabOptions {
   readonly runtime: ManagedRuntime.ManagedRuntime<CollabServices, unknown>

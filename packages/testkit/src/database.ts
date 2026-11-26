@@ -1,15 +1,11 @@
 /**
  * A fresh, migrated database per test file, so suites run in parallel without sharing state.
  */
+import type { PersistencePorts } from "@audit/application/services"
 import { AiModels } from "@audit/application/ai/models"
 import type { AiProviderGateway } from "@audit/application/ai/ports"
 import { aiProviderGatewayLayer } from "@audit/infrastructure/ai/gateway"
 import type { Authz } from "@audit/application/authz"
-import type { IdempotencyStore } from "@audit/application/command"
-import type { EntityStore } from "@audit/application/entities"
-import type { ReferenceStore } from "@audit/application/references"
-import type { Transactions } from "@audit/application/shared/transactions"
-import type { TrailStore } from "@audit/application/trail"
 import { PersistenceLive } from "@audit/infrastructure/persistence/index"
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import type { EventBus } from "@audit/application/shared/event-bus"
@@ -76,11 +72,7 @@ export type TestServices =
   | Db
   | SqlClient.SqlClient
   | Authz
-  | Transactions
-  | IdempotencyStore
-  | EntityStore
-  | ReferenceStore
-  | TrailStore
+  | PersistencePorts
   | EventBus
   | IdGenerator
   | BlobStore
