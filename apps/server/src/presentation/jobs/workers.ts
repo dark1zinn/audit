@@ -70,8 +70,8 @@ export const jobWorkersLayer = Layer.effectDiscard(
     const jobs = yield* Jobs
     const context = yield* Effect.context<ApplicationServices>()
     const liveDocuments = yield* LiveDocuments
-    yield* jobs.work(boardRebalance, ({ boardId }) =>
-      rebalanceBoard(boardId).pipe(Effect.provide(context)),
+    yield* jobs.work(boardRebalance, (data) =>
+      rebalanceBoard.execute(data).pipe(asSystem, Effect.provide(context)),
     )
     yield* jobs.work(boardsRebalanceJob, () =>
       rebalanceAllBoards.execute({}).pipe(asSystem, Effect.provide(context)),

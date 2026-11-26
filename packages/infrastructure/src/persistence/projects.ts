@@ -372,6 +372,38 @@ export const ProjectStoreLive = Layer.effect(
             Effect.map((rows) => rows.map((row) => row.id as BoardId)),
             Effect.orDie,
           ),
+      lockBoardPositions: (boardId) =>
+        Effect.gen(function* () {
+          const [board] = yield* db
+            .select({ projectId: boards.projectId })
+            .from(boards)
+            .where(eq(boards.id, boardId))
+          if (board === undefined) return undefined
+          yield* db
+            .select({ id: projects.id })
+            .from(projects)
+            .where(eq(projects.id, board.projectId))
+            .for("update")
+          yield* db
+            .select({ id: entities.id })
+            .from(entities)
+            .where(eq(entities.id, boardId))
+            .for("update")
+          yield* db
+            .select({ id: boardColumns.id })
+            .from(boardColumns)
+            .where(eq(boardColumns.boardId, boardId))
+            .orderBy(asc(boardColumns.id))
+            .for("update")
+          yield* db
+            .select({ id: entities.id })
+            .from(entities)
+            .innerJoin(tasks, eq(tasks.id, entities.id))
+            .where(and(eq(tasks.boardId, boardId), isNull(entities.deletedAt)))
+            .orderBy(asc(entities.id))
+            .for("update", { of: entities })
+          return board.projectId as ProjectId
+        }).pipe(Effect.orDie),
       listColumnPositions: (boardId) =>
         db
           .select({ id: boardColumns.id, position: boardColumns.position })

@@ -239,6 +239,13 @@ export interface ProjectStoreShape {
   readonly softDeleteBoard: (boardId: BoardId, at: Date) => Effect.Effect<void>
   /** Every board id, soft-deleted ones included. */
   readonly listAllBoardIds: () => Effect.Effect<ReadonlyArray<BoardId>>
+  /**
+   * Locks what decides the board's positions, for a rebalance: the project's task sequence (task
+   * creation), the board, its columns and its live tasks' entity rows (task moves). Must run inside
+   * `Transactions.withTransaction`; takes `FOR UPDATE`. Returns the board's project, or `undefined`
+   * when the board does not exist.
+   */
+  readonly lockBoardPositions: (boardId: BoardId) => Effect.Effect<ProjectId | undefined>
   /** The board's column ids and positions in position order. */
   readonly listColumnPositions: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnPosition>>
   readonly findColumn: (columnId: ColumnId) => Effect.Effect<ColumnRecord | undefined>
