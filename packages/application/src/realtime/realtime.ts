@@ -3,17 +3,15 @@
  * stays in a five-minute replay buffer; subscribers get the events in their scopes that they may
  * see, checked per event, and replay missed events after a reconnect.
  */
-import { Authz } from "@audit/application/authz"
-import { EventBus } from "@audit/application/event-bus"
+import { Authz } from "../authz.ts"
+import { EventBus } from "../event-bus.ts"
 import { projects } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
-import { RealtimeRpcs } from "@audit/contracts/realtime"
 import type { DomainEvent } from "@audit/domain/events"
 import type { Hello, RealtimeMessage, SubscribeInput } from "@audit/domain/realtime"
 import { Db } from "@audit/infrastructure/database"
 import { inArray } from "drizzle-orm"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
-import { Presence } from "./presence.ts"
 
 const BUFFER_MS = 5 * 60_000
 
@@ -64,7 +62,9 @@ export interface RealtimeShape {
   ) => Stream.Stream<Hello | RealtimeMessage, never, CurrentActor>
 }
 
-export class Realtime extends Context.Service<Realtime, RealtimeShape>()("@audit/server/Realtime") {
+export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
+  "@audit/application/Realtime",
+) {
   static readonly layer = Layer.effect(
     Realtime,
     Effect.gen(function* () {
@@ -72,7 +72,7 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()("@audit
       const authz = yield* Authz
       const db = yield* Db
       /** A fresh id per process start: resuming across restarts always resyncs. */
-      const bootId = Bun.randomUUIDv7()
+      const bootId = crypto.randomUUID()
       const buffer: Array<Sequenced> = []
       const live = yield* Effect.acquireRelease(PubSub.unbounded<Sequenced>(), PubSub.shutdown)
       let seq = 0
@@ -168,15 +168,3 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()("@audit
     }),
   )
 }
-
-export const RealtimeRpcLive = RealtimeRpcs.toLayer(
-  Effect.gen(function* () {
-    const realtime = yield* Realtime
-    const presence = yield* Presence
-    return {
-      "realtime.subscribe": (input) => realtime.subscribe(input),
-      "presence.join": (input) => presence.join(input.scope),
-      "presence.update": (input) => presence.update(input),
-    }
-  }),
-)

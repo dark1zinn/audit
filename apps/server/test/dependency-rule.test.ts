@@ -370,6 +370,16 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
+  "packages/application/src/realtime/presence.ts": [
+    "@audit/db",
+    "@audit/infrastructure",
+    "drizzle-orm",
+  ],
+  "packages/application/src/realtime/realtime.ts": [
+    "@audit/db",
+    "@audit/infrastructure",
+    "drizzle-orm",
+  ],
   "packages/application/src/references.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/search/queries.ts": ["@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/search/recent.ts": [

@@ -6,7 +6,7 @@ import type { EntityId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Effect, Fiber, Stream } from "effect"
-import { Presence } from "../src/presence.ts"
+import { Presence } from "@audit/application/realtime/presence"
 
 let database: TestDatabase
 let owner: Person
