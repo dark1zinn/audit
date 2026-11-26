@@ -51,6 +51,25 @@ describe("trail integrity", () => {
     expect((await verify(database)).ok).toBe(false)
   })
 
+  test("a chained row cannot lose its hash", async () => {
+    const database = await seeded()
+    await database.superuser`alter table trail_events disable trigger trail_events_append_only`
+    const attempt = database.superuser`update trail_events set hash = null where chain_pos = 3`
+    await expect(attempt).rejects.toThrow(/trail_events_chain_hash_check/)
+    await database.superuser`alter table trail_events enable trigger trail_events_append_only`
+  })
+
+  test("a forged row whose hash was nulled is detected", async () => {
+    const database = await seeded()
+    // An attacker with owner rights can drop the constraint; verification must still catch it.
+    await database.superuser`alter table trail_events drop constraint if exists trail_events_chain_hash_check`
+    await database.superuser`alter table trail_events disable trigger trail_events_append_only`
+    await database.superuser`update trail_events set action = 'forged', hash = null where chain_pos = 3`
+    await database.superuser`alter table trail_events enable trigger trail_events_append_only`
+    const verdict = await verify(database)
+    expect(verdict.ok).toBe(false)
+  })
+
   test("tail truncation is detected against an expected head", async () => {
     const database = await seeded()
     const [last] =

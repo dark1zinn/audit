@@ -98,7 +98,7 @@ export const TrailStoreLive = Layer.effect(
           .execute<{ checked: number; first_broken: number | null }>(
             sql`
               select count(*)::int as checked,
-                min(chain_pos) filter (where not valid)::int as first_broken
+                min(chain_pos) filter (where valid is not true)::int as first_broken
               from (
                 select chain_pos,
                   (
@@ -107,10 +107,12 @@ export const TrailStoreLive = Layer.effect(
                       else hash = trail_event_mac(t, ${key})
                     end
                   )
-                    and (lag(hash) over (order by chain_pos) is null
-                      or prev_hash = lag(hash) over (order by chain_pos))
+                    -- Only the first row has no predecessor; its prev_hash is checked against the
+                    -- purge anchor. Every later row must link to the hash before it, and a NULL
+                    -- anywhere makes the row invalid (valid is not true).
                     and (lag(chain_pos) over (order by chain_pos) is null
-                      or chain_pos = lag(chain_pos) over (order by chain_pos) + 1)
+                      or (prev_hash = lag(hash) over (order by chain_pos)
+                        and chain_pos = lag(chain_pos) over (order by chain_pos) + 1))
                     as valid
                 from trail_events t
                 where chain_pos is not null

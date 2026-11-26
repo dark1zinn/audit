@@ -403,6 +403,8 @@ export const trailEvents = pgTable(
   },
   (t) => [
     check("trail_events_actor_type_check", inList(t.actorType, ["user", "ai", "system"])),
+    // A chained row always carries its hash, so nulling one cannot hide it from verification.
+    check("trail_events_chain_hash_check", sql`(${t.chainPos} is null) = (${t.hash} is null)`),
     index("trail_events_entity_idx").on(t.entityId, t.at.desc()),
     index("trail_events_at_idx").on(t.at.desc()),
     index("trail_events_actor_idx").on(t.actorId, t.at.desc()),
