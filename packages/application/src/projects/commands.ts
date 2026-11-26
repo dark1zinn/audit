@@ -776,6 +776,17 @@ export const grantBoardAccess = Command.make("board.grant", {
       const userId = yield* currentUser("board.grant")
       const projectId = yield* boardProject(input.boardId)
       yield* grantAccess(input.boardId, input)
+      yield* record({
+        action: "board.access_granted",
+        entityId: input.boardId,
+        entityType: "board",
+        projectId,
+        details: {
+          principalType: input.principalType,
+          principalId: input.principalId,
+          role: input.role,
+        },
+      })
       yield* emit({
         _tag: "BoardChanged",
         kind: "access_changed",
@@ -798,6 +809,13 @@ export const revokeBoardAccess = Command.make("board.revoke", {
       const userId = yield* currentUser("board.revoke")
       const projectId = yield* boardProject(input.boardId)
       yield* revokeAccess(input.boardId, input)
+      yield* record({
+        action: "board.access_revoked",
+        entityId: input.boardId,
+        entityType: "board",
+        projectId,
+        details: { principalType: input.principalType, principalId: input.principalId },
+      })
       yield* emit({
         _tag: "BoardChanged",
         kind: "access_changed",
@@ -930,6 +948,13 @@ export const moveColumn = Command.make("column.move", {
       )
       const position = yield* placeAfter(others, input.afterColumnId)
       yield* store.updateColumnPosition(input.columnId, position)
+      yield* record({
+        action: "column.moved",
+        entityId: row.boardId,
+        entityType: "board",
+        projectId,
+        details: { columnId: input.columnId, afterColumnId: input.afterColumnId },
+      })
       yield* emit({
         _tag: "BoardChanged",
         kind: "column_moved",
@@ -1036,6 +1061,13 @@ export const createLabel = Command.make("label.create", {
             Effect.fail(new Conflict({ message: "A label with this name already exists" })),
           ),
         )
+      yield* record({
+        action: "label.created",
+        entityId: input.projectId,
+        entityType: "project",
+        projectId: input.projectId,
+        details: { labelId, name: input.name, color: input.color },
+      })
       yield* emit({
         _tag: "BoardChanged",
         kind: "label_changed",
@@ -1077,6 +1109,14 @@ export const updateLabel = Command.make("label.update", {
             Effect.fail(new Conflict({ message: "A label with this name already exists" })),
           ),
         )
+      yield* record({
+        action: "label.updated",
+        entityId: projectId,
+        entityType: "project",
+        projectId,
+        diff: diff(before, after, ["name", "color"]),
+        details: { labelId: input.labelId },
+      })
       yield* emit({
         _tag: "BoardChanged",
         kind: "label_changed",
@@ -1102,9 +1142,17 @@ export const deleteLabel = Command.make("label.delete", {
     Effect.gen(function* () {
       const store = yield* ProjectStore
       const userId = yield* currentUser("label.delete")
-      const projectId = (yield* labelRow(input.labelId)).projectId
+      const label = yield* labelRow(input.labelId)
+      const projectId = label.projectId
       yield* readOnlyCheck(projectId)
       yield* store.deleteLabel(input.labelId)
+      yield* record({
+        action: "label.deleted",
+        entityId: projectId,
+        entityType: "project",
+        projectId,
+        details: { labelId: input.labelId, name: label.name },
+      })
       yield* emit({
         _tag: "BoardChanged",
         kind: "label_changed",
