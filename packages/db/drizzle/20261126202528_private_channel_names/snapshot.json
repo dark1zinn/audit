@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e14b6b9e-2bb0-4aa2-a934-93b8682fc065",
+  "prevIds": [
+    "85ff796a-44f7-4217-ac55-30222b99bfd1"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "channels",
+        "channels_name_uq"
+      ],
+      "writes": [
+        "s|idx|public.channels_name_uq",
+        "n|idx|public.channels_name_uq",
+        "e|idx|public.channels_name_uq",
+        "n|rel|public.channels_name_uq"
+      ],
+      "reads": [
+        "n|tbl|public.channels",
+        "n|sch|public",
+        "n|col|public.channels.name"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "412fe72db7d07a54"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"channels_name_uq\"]",
+      "set": {
+        "where": "\"kind\" = 'public'"
+      }
+    }
+  ]
+}

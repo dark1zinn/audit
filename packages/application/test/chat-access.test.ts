@@ -111,3 +111,56 @@ describe("channel membership removal", () => {
     expect(Exit.isFailure(joined)).toBe(true)
   })
 })
+
+describe("channel names", () => {
+  test("a hidden private channel's name never clashes with someone else's channel or project", async () => {
+    await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "hushed", kind: "private" }))
+
+    const asPublic = await exitAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "hushed", kind: "public" }))
+    expect(Exit.isSuccess(asPublic)).toBe(true)
+    const asPrivate = await exitAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "hushed", kind: "private" }))
+    expect(Exit.isSuccess(asPrivate)).toBe(true)
+
+    const mine = await runAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "mia-notes", kind: "private" }))
+    await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "quiet", kind: "private" }))
+    const renamed = await exitAs(
+      database,
+      mia.actor,
+    )(chat.updateChannel.execute({ channelId: mine.id, name: "quiet" }))
+    expect(Exit.isSuccess(renamed)).toBe(true)
+
+    await runAs(database, owner.actor)(chat.createChannel.execute({ name: "zqx", kind: "private" }))
+    const project = await exitAs(
+      database,
+      mia.actor,
+    )(createProject.execute({ key: "ZQX", name: "Zqx" }))
+    expect(Exit.isSuccess(project)).toBe(true)
+  })
+
+  test("public channel names stay unique", async () => {
+    await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "town-square", kind: "public" }))
+    const clash = await exitAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "town-square", kind: "public" }))
+    expect(Exit.isFailure(clash)).toBe(true)
+  })
+})

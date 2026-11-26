@@ -44,9 +44,11 @@ export const channels = pgTable(
       "channels_dm_key_check",
       sql`(${t.kind} in ('dm', 'group_dm')) = (${t.dmKey} is not null)`,
     ),
+    // Only public (and project) channel names share one namespace. A private channel's name may
+    // repeat, so a clash never reveals a private channel the creator cannot see.
     uniqueIndex("channels_name_uq")
       .on(t.name)
-      .where(sql`${t.kind} in ('public', 'private')`),
+      .where(sql`${t.kind} = 'public'`),
     index("channels_project_idx").on(t.projectId),
   ],
 )
