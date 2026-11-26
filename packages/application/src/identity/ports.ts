@@ -23,3 +23,12 @@ export interface AuthSessionLookupShape {
 export class AuthSessionLookup extends Context.Service<AuthSessionLookup, AuthSessionLookupShape>()(
   "@audit/application/AuthSessionLookup",
 ) {}
+
+export interface PasswordHasherShape {
+  /** A hash of the password in the format the authentication provider verifies. */
+  readonly hash: (password: string) => Effect.Effect<string>
+}
+
+export class PasswordHasher extends Context.Service<PasswordHasher, PasswordHasherShape>()(
+  "@audit/application/PasswordHasher",
+) {}

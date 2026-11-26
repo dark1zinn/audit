@@ -14,6 +14,7 @@ import type { Jobs } from "@audit/application/shared/jobs"
 import type { HttpClient } from "effect/http/HttpClient"
 import type { SqlClient } from "effect/sql"
 import type { RateLimiter } from "@audit/application/shared/rate-limiter"
+import type { PasswordHasher } from "@audit/application/identity/ports"
 import type { Sessions } from "@audit/application/identity/sessions"
 import type { SetupToken } from "@audit/application/identity/setup-token"
 
@@ -34,6 +35,7 @@ export type ServerServices =
   | Jobs
   | BlobStore
   | MediaProcessor
+  | PasswordHasher
   | Sessions
   | RateLimiter
   | SetupToken

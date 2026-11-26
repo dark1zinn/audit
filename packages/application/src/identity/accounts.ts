@@ -13,6 +13,7 @@ import { Authz } from "../authz.ts"
 import { isUniqueViolation } from "../command.ts"
 import { emit, record } from "../trail.ts"
 import { newId } from "../shared/ids.ts"
+import { PasswordHasher } from "./ports.ts"
 
 export type NewAccount = {
   readonly name: string
@@ -23,9 +24,6 @@ export type NewAccount = {
   readonly timezone?: string
 } & ({ readonly password: string } | { readonly passwordHash: string })
 
-export const hashPassword = (password: string) =>
-  Effect.promise(() => Bun.password.hash(password, { algorithm: "argon2id" }))
-
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()
 
 export const createAccount = (input: NewAccount) =>
@@ -34,7 +32,9 @@ export const createAccount = (input: NewAccount) =>
     const email = normalizeEmail(input.email)
     const userId = yield* newId<UserId>()
     const passwordHash =
-      "passwordHash" in input ? input.passwordHash : yield* hashPassword(input.password)
+      "passwordHash" in input
+        ? input.passwordHash
+        : yield* (yield* PasswordHasher).hash(input.password)
 
     yield* db
       .insert(user)

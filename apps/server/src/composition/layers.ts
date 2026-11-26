@@ -11,6 +11,7 @@ import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
+import { argon2PasswordHasher } from "@audit/infrastructure/passwords/argon2"
 import { hibpPasswordBreaches } from "@audit/infrastructure/passwords/hibp"
 import { vapidConfig } from "@audit/infrastructure/push/vapid"
 import { webPushTransport } from "@audit/infrastructure/push/web-push"
@@ -46,6 +47,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
     blobStoreLayer,
     mediaProcessorLayer,
     hibpPasswordBreaches,
+    argon2PasswordHasher,
     outboundHttp,
     liveAiModels.pipe(Layer.provide(outboundHttp)),
     aiProviderGatewayLayer.pipe(Layer.provide(outboundHttp)),

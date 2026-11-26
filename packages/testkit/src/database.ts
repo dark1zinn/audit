@@ -15,6 +15,8 @@ import { mediaProcessorLayer } from "@audit/infrastructure/media"
 import type { MailMessage, Mailer } from "@audit/application/notifications/mail"
 import { recordingMailer } from "@audit/infrastructure/mail/recording"
 import { PasswordBreaches } from "@audit/application/admin/passwords"
+import type { PasswordHasher } from "@audit/application/identity/ports"
+import { argon2PasswordHasher } from "@audit/infrastructure/passwords/argon2"
 import type { PushTransport } from "@audit/application/notifications/push"
 import { type PostFn, webPushTransport } from "@audit/infrastructure/push/web-push"
 import type { Resolve } from "@audit/infrastructure/address"
@@ -76,6 +78,7 @@ export type TestServices =
   | Jobs
   | Mailer
   | PasswordBreaches
+  | PasswordHasher
   | PushTransport
   | AiModels
   | AiProviderGateway
@@ -147,6 +150,7 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
     secretsLayer,
     jobs.layer,
     recordingMailer(mail),
+    argon2PasswordHasher,
     Layer.succeed(PasswordBreaches, {
       isBreached: (password) => Effect.succeed(breachedPasswords.has(password)),
     }),

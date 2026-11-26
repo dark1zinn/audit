@@ -17,6 +17,7 @@ import { RESET_IDENTIFIER_PREFIX, resetIdentifier } from "@audit/application/ide
 import { Redacted } from "effect"
 import { makeSignInLockout } from "@audit/application/identity/signin-lockout"
 import { makeResetRequestLimit } from "@audit/application/identity/reset-request-limit"
+import { hashPassword, verifyPassword } from "../passwords/argon2.ts"
 
 const recordOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
@@ -155,8 +156,8 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
       },
       minPasswordLength: 10,
       password: {
-        hash: (password) => Bun.password.hash(password, { algorithm: "argon2id" }),
-        verify: ({ hash, password }) => Bun.password.verify(password, hash),
+        hash: hashPassword,
+        verify: ({ hash, password }) => verifyPassword(password, hash),
       },
     },
     session: {
