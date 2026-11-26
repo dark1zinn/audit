@@ -3,21 +3,17 @@
  * the clear: views carry the last four characters only.
  */
 import { type ProviderConfig, supportsEmbeddings } from "@audit/domain/ai/provider"
-import { aiProviders } from "@audit/db/schema"
 import { NotFound } from "@audit/domain/errors"
 import type { AiProvider } from "@audit/domain/ai/schema"
 import type { AiProviderId } from "@audit/domain/ids"
 import { Secrets } from "../shared/secrets.ts"
-import { Db } from "@audit/infrastructure/database"
-import { eq } from "drizzle-orm"
-import { Effect, Redacted } from "effect"
+import { Effect, type Redacted } from "effect"
+import { AiConfigStore, type ProviderRecord } from "./ports.ts"
 
 export const KEY_PURPOSE = "ai-key"
 
-export type ProviderRow = typeof aiProviders.$inferSelect
-
-export const toProviderView = (row: ProviderRow): AiProvider => ({
-  id: row.id as AiProviderId,
+export const toProviderView = (row: ProviderRecord): AiProvider => ({
+  id: row.id,
   kind: row.kind,
   name: row.name,
   baseUrl: row.baseUrl,
@@ -33,12 +29,8 @@ export const toProviderView = (row: ProviderRow): AiProvider => ({
 
 export const loadProvider = (providerId: AiProviderId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select()
-      .from(aiProviders)
-      .where(eq(aiProviders.id, providerId))
-      .pipe(Effect.orDie)
+    const store = yield* AiConfigStore
+    const row = yield* store.findProvider(providerId)
     if (row === undefined) return yield* new NotFound({ entity: "ai_provider", id: providerId })
     return row
   })
@@ -68,7 +60,10 @@ export const providerConfigFor = (providerId: AiProviderId) =>
   })
 
 /** Builds the provider config from a row and an already-opened key. */
-export const configOf = (row: ProviderRow, apiKey: Redacted.Redacted | null): ProviderConfig => ({
+export const configOf = (
+  row: ProviderRecord,
+  apiKey: Redacted.Redacted | null,
+): ProviderConfig => ({
   kind: row.kind,
   apiKey,
   baseUrl: row.baseUrl,
@@ -78,5 +73,5 @@ export const configOf = (row: ProviderRow, apiKey: Redacted.Redacted | null): Pr
 })
 
 /** Whether a stored provider can produce embeddings (kind supports it and a model is set). */
-export const hasEmbeddings = (row: ProviderRow): boolean =>
+export const hasEmbeddings = (row: ProviderRecord): boolean =>
   supportsEmbeddings(row.kind) && row.embeddingModel !== "" && row.embeddingDimensions > 0

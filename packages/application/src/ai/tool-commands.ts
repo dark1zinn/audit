@@ -2,13 +2,10 @@
  * What each tool does, as typed calls. Reads use the same queries the UI uses. Writes build the
  * command input and a preview; `proposals` stores them.
  */
-import { boardColumns, docs } from "@audit/db/schema"
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import type { CalendarId, ChannelId, ColumnId, TaskId, UserId } from "@audit/domain/ids"
 import { BoardId, DocId, EntityId } from "@audit/domain/ids"
 import type { RelationKind } from "@audit/domain/tasks/schema"
-import { Db } from "@audit/infrastructure/database"
-import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { createEvent } from "../calendar/commands.ts"
 import { listEvents as listEventsQuery } from "../calendar/queries.ts"
@@ -19,6 +16,7 @@ import { getMe } from "../identity/queries.ts"
 import { retrieveContext } from "./retrieval.ts"
 import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
 import { myTasks as myTasksQuery, taskDetail } from "../tasks/queries.ts"
+import { AiReads } from "./ports.ts"
 import type { ProposalDraft, ProposalPreview } from "./proposals.ts"
 import { richDocFromText } from "./text.ts"
 import { jsonToText } from "@audit/editor/text"
@@ -79,20 +77,16 @@ export const createTaskRequest = (input: {
   readonly description?: string
 }) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [column] = yield* db
-      .select({ boardId: boardColumns.boardId })
-      .from(boardColumns)
-      .where(eq(boardColumns.id, input.columnId))
-      .pipe(Effect.orDie)
-    if (column === undefined) {
+    const reads = yield* AiReads
+    const boardId = yield* reads.findColumnBoard(input.columnId)
+    if (boardId === undefined) {
       return yield* new ValidationError({ message: "Unknown column", field: "columnId" })
     }
     return yield* request({
       command: "task.create",
       schema: createTask.input,
       input: {
-        boardId: BoardId.make(column.boardId),
+        boardId: BoardId.make(boardId),
         columnId: input.columnId,
         title: input.title,
         ...(input.description === undefined
@@ -189,13 +183,9 @@ export const createDocRequest = (input: { readonly parentId: string; readonly ti
 export const docEditRequest = (input: { readonly docId: string; readonly markdown: string }) =>
   Effect.gen(function* () {
     const docId = DocId.make(input.docId)
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ text: docs.contentText })
-      .from(docs)
-      .where(eq(docs.id, docId))
-      .pipe(Effect.orDie)
-    if (row === undefined) return yield* new NotFound({ entity: "doc", id: docId })
+    const reads = yield* AiReads
+    const text = yield* reads.findDocText(docId)
+    if (text === undefined) return yield* new NotFound({ entity: "doc", id: docId })
     return yield* request({
       command: "doc.edit.apply",
       schema: applyDocEdit.input,
@@ -203,7 +193,7 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
       preview: {
         summary: "Replace the document content",
         fields: [],
-        diff: { before: row.text, after: jsonToText(markdownToJson(input.markdown)) },
+        diff: { before: text, after: jsonToText(markdownToJson(input.markdown)) },
       },
       target: input.docId,
     })

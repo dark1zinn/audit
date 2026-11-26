@@ -1,10 +1,8 @@
 /** Workspace AI administration reads: settings, provider accounts and token usage. */
-import { aiProviders } from "@audit/db/schema"
 import { ValidationError } from "@audit/domain/errors"
-import { Db } from "@audit/infrastructure/database"
-import { asc } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
+import { AiConfigStore } from "./ports.ts"
 import { readAiSettings } from "./settings.ts"
 import { toProviderView } from "./providers.ts"
 import { currentMonth, usageReport } from "./usage.ts"
@@ -21,12 +19,8 @@ export const aiSettings = Effect.gen(function* () {
 
 export const providerList = Effect.gen(function* () {
   yield* requireConfigure
-  const db = yield* Db
-  const rows = yield* db
-    .select()
-    .from(aiProviders)
-    .orderBy(asc(aiProviders.name))
-    .pipe(Effect.orDie)
+  const store = yield* AiConfigStore
+  const rows = yield* store.listProviders
   return rows.map(toProviderView)
 })
 

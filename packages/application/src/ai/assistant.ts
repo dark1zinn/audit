@@ -3,15 +3,12 @@
  * until the caller pulls it, so closing the RPC stream stops further model calls. Tool calls run
  * here as the AI actor; write tools only create proposals.
  */
-import { aiConversations, aiMessages } from "@audit/db/schema"
 import type { AiActor } from "@audit/domain/actor"
 import { CurrentActor } from "@audit/domain/actor"
 import type { AiChatStreamMessage, AiSettings } from "@audit/domain/ai/schema"
 import { AiMessageId, AiProposalId } from "@audit/domain/ids"
 import { Forbidden, NotFound } from "@audit/domain/errors"
 import type { AiConversationId, AiProviderId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
-import { eq } from "drizzle-orm"
 import { Effect, Schema, Stream } from "effect"
 import * as LanguageModel from "effect/ai/LanguageModel"
 import type * as Prompt from "effect/ai/Prompt"
@@ -19,6 +16,7 @@ import { Authz } from "../authz.ts"
 import { recipientLocale } from "../notifications/locale.ts"
 import { loadAiContext } from "./guard.ts"
 import { AiModels } from "./models.ts"
+import { AiConversationStore } from "./ports.ts"
 import type { ToolRequirements } from "./requirements.ts"
 import { findTool, toolkit } from "./tools.ts"
 import { checkBudget, recordUsage } from "./usage.ts"
@@ -124,17 +122,9 @@ const saveMessage = (
   parts: ReadonlyArray<AiPartRow>,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* AiConversationStore
     const id = crypto.randomUUID()
-    yield* db
-      .insert(aiMessages)
-      .values({ id, conversationId, role, parts: [...parts] })
-      .pipe(Effect.orDie)
-    yield* db
-      .update(aiConversations)
-      .set({ updatedAt: new Date() })
-      .where(eq(aiConversations.id, conversationId))
-      .pipe(Effect.orDie)
+    yield* store.insertMessage({ id, conversationId, role, parts })
     return id
   })
 
@@ -312,13 +302,8 @@ export const chatTurn = (input: {
       }
       const userId = actor.userId
       const loaded = yield* loadAiContext(userId, "assistant")
-      const db = yield* Db
-      const [conversation] = yield* db
-        .select({ id: aiConversations.id })
-        .from(aiConversations)
-        .where(eq(aiConversations.id, input.conversationId))
-        .limit(1)
-        .pipe(Effect.orDie)
+      const store = yield* AiConversationStore
+      const conversation = yield* store.findConversation(input.conversationId)
       if (conversation === undefined) {
         return yield* new NotFound({ entity: "ai_conversation", id: input.conversationId })
       }
@@ -328,12 +313,7 @@ export const chatTurn = (input: {
         return yield* new Forbidden({ action: "ai.use", message: "No workspace role" })
       const locale = yield* recipientLocale(userId)
       yield* saveMessage(input.conversationId, "user", [{ type: "text", text: input.text }])
-      const history = yield* db
-        .select({ role: aiMessages.role, parts: aiMessages.parts })
-        .from(aiMessages)
-        .where(eq(aiMessages.conversationId, input.conversationId))
-        .orderBy(aiMessages.createdAt)
-        .pipe(Effect.orDie)
+      const history = yield* store.listMessages(input.conversationId)
       const ctx: StepContext = {
         userId,
         conversationId: input.conversationId,

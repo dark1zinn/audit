@@ -4,7 +4,6 @@
  * one is set.
  */
 import { supportsEmbeddings } from "@audit/domain/ai/provider"
-import { aiProviders } from "@audit/db/schema"
 import { ValidationError, NotFound } from "@audit/domain/errors"
 import {
   AiProvider,
@@ -15,14 +14,12 @@ import {
 } from "@audit/domain/ai/schema"
 import type { AiProviderKind } from "@audit/domain/ai/schema"
 import { AiProviderId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "../shared/jobs.ts"
-import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { reembedJob } from "./reembed.ts"
-import { AiProviderGateway } from "./ports.ts"
+import { AiConfigStore, AiProviderGateway } from "./ports.ts"
 import { readAiSettings, writeAiSettings } from "./settings.ts"
 import {
   hasEmbeddings,
@@ -126,7 +123,7 @@ export const createProvider = Command.make("ai.createProvider", {
   authorize: () => requireConfigure(),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AiConfigStore
       const baseUrl = input.baseUrl ?? ""
       const embeddingModel = input.embeddingModel ?? ""
       const dimensions = input.embeddingDimensions ?? 0
@@ -134,23 +131,18 @@ export const createProvider = Command.make("ai.createProvider", {
       yield* checkBaseUrl(baseUrl)
       const sealed =
         input.apiKey === undefined || input.apiKey === "" ? null : yield* sealKey(input.apiKey)
-      const [row] = yield* db
-        .insert(aiProviders)
-        .values({
-          kind: input.kind,
-          name: input.name,
-          baseUrl,
-          chatModel: input.chatModel,
-          embeddingModel,
-          embeddingDimensions: dimensions,
-          keyCiphertext: sealed?.keyCiphertext ?? null,
-          keyNonce: sealed?.keyNonce ?? null,
-          keyLast4: sealed?.keyLast4 ?? null,
-          status: "untested",
-        })
-        .returning()
-        .pipe(Effect.orDie)
-      if (row === undefined) return yield* Effect.die("insert returned no row")
+      const row = yield* store.insertProvider({
+        kind: input.kind,
+        name: input.name,
+        baseUrl,
+        chatModel: input.chatModel,
+        embeddingModel,
+        embeddingDimensions: dimensions,
+        keyCiphertext: sealed?.keyCiphertext ?? null,
+        keyNonce: sealed?.keyNonce ?? null,
+        keyLast4: sealed?.keyLast4 ?? null,
+        status: "untested",
+      })
       yield* record({
         action: "ai.provider_created",
         entityId: null,
@@ -173,7 +165,7 @@ export const updateProvider = Command.make("ai.updateProvider", {
   authorize: () => requireConfigure(),
   run: ({ providerId, patch }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AiConfigStore
       const row = yield* loadProvider(providerId)
       if (patch.baseUrl !== undefined && patch.baseUrl !== row.baseUrl) {
         if (patch.apiKey === undefined || patch.apiKey === "") {
@@ -199,19 +191,13 @@ export const updateProvider = Command.make("ai.updateProvider", {
             : yield* sealKey(patch.apiKey)
       const connectionChanged =
         patch.baseUrl !== undefined || patch.apiKey !== undefined || patch.chatModel !== undefined
-      const [updated] = yield* db
-        .update(aiProviders)
-        .set({
-          ...next,
-          ...key,
-          ...(connectionChanged
-            ? { status: "untested" as const, lastTestedAt: null, lastTestError: null }
-            : {}),
-          updatedAt: new Date(),
-        })
-        .where(eq(aiProviders.id, providerId))
-        .returning()
-        .pipe(Effect.orDie)
+      const updated = yield* store.updateProvider(providerId, {
+        ...next,
+        ...key,
+        ...(connectionChanged
+          ? { status: "untested" as const, lastTestedAt: null, lastTestError: null }
+          : {}),
+      })
       if (updated === undefined)
         return yield* new NotFound({ entity: "ai_provider", id: providerId })
       const settings = yield* readAiSettings
@@ -237,9 +223,9 @@ export const deleteProvider = Command.make("ai.deleteProvider", {
   authorize: () => requireConfigure(),
   run: ({ providerId }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AiConfigStore
       const row = yield* loadProvider(providerId)
-      yield* db.delete(aiProviders).where(eq(aiProviders.id, providerId)).pipe(Effect.orDie)
+      yield* store.deleteProvider(providerId)
       yield* record({
         action: "ai.provider_deleted",
         entityId: null,
@@ -254,21 +240,16 @@ export const testProvider = Command.make("ai.testProvider", {
   authorize: () => requireConfigure(),
   run: ({ providerId }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AiConfigStore
       const config = yield* providerConfigFor(providerId)
       if (config.baseUrl !== null) yield* checkBaseUrl(config.baseUrl)
       const gateway = yield* AiProviderGateway
       const result = yield* gateway.testConnection(config)
-      yield* db
-        .update(aiProviders)
-        .set({
-          status: result.ok ? "ok" : "failed",
-          lastTestedAt: new Date(),
-          lastTestError: result.ok ? null : result.message,
-          updatedAt: new Date(),
-        })
-        .where(eq(aiProviders.id, providerId))
-        .pipe(Effect.orDie)
+      yield* store.updateProvider(providerId, {
+        status: result.ok ? "ok" : "failed",
+        lastTestedAt: new Date(),
+        lastTestError: result.ok ? null : result.message,
+      })
       yield* record({
         action: "ai.provider_tested",
         entityId: null,

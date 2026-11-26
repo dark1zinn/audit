@@ -4,18 +4,16 @@
  * user, so permissions are checked again at approval time. Auto-approved low-risk tools run at once
  * as the AI actor on behalf of the user.
  */
-import { aiProposals, aiUserPreferences } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { AiProposal } from "@audit/domain/ai/schema"
 import { Conflict, Forbidden, NotFound } from "@audit/domain/errors"
 import { type AiConversationId, EntityId, type UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
 import { defineJob } from "../shared/jobs.ts"
-import { and, desc, eq, lt } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { notify } from "../notifications/notify.ts"
 import { record } from "../trail.ts"
+import { AiConversationStore, AiProposalStore } from "./ports.ts"
 import { proposalCommands } from "./proposal-commands.ts"
 
 export const PROPOSAL_TTL_MS = 24 * 60 * 60 * 1000
@@ -70,22 +68,15 @@ const setStatus = (
   result: unknown,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .update(aiProposals)
-      .set({ status, result, decidedAt: new Date() })
-      .where(eq(aiProposals.id, proposalId))
+    const store = yield* AiProposalStore
+    yield* store.decideProposal(proposalId, status, result)
   })
 
 const autoApprovedFor = (userId: UserId, tool: string) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [prefs] = yield* db
-      .select({ tools: aiUserPreferences.autoApproveTools })
-      .from(aiUserPreferences)
-      .where(eq(aiUserPreferences.userId, userId))
-      .limit(1)
-    return prefs !== undefined && prefs.tools.includes(tool)
+    const store = yield* AiConversationStore
+    const tools = yield* store.findAutoApproveTools(userId)
+    return tools !== undefined && tools.includes(tool)
   })
 
 /** The outcome of running a command: approved with its result, or failed with the reason. */
@@ -134,23 +125,20 @@ export const proposeChange = Command.make("ai.propose", {
   authorize: () => Effect.void,
   run: (request) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AiProposalStore
       const userId = yield* actingUser("ai.propose")
       const id = crypto.randomUUID()
       const target = Schema.decodeUnknownSync(EntityId)(request.target)
-      yield* db
-        .insert(aiProposals)
-        .values({
-          id,
-          userId,
-          conversationId: request.conversationId as AiConversationId,
-          command: request.command,
-          input: request.input,
-          preview: request.preview,
-          status: "pending",
-          expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS),
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertProposal({
+        id,
+        userId,
+        conversationId: request.conversationId as AiConversationId,
+        command: request.command,
+        input: request.input,
+        preview: request.preview,
+        status: "pending",
+        expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS),
+      })
       yield* record({
         action: "ai.proposal_created",
         entityId: target,
@@ -181,13 +169,9 @@ export const proposeChange = Command.make("ai.propose", {
 
 const ownProposal = (proposalId: string, action: string) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* AiProposalStore
     const userId = yield* actingUser(action)
-    const [row] = yield* db
-      .select()
-      .from(aiProposals)
-      .where(and(eq(aiProposals.id, proposalId), eq(aiProposals.userId, userId)))
-      .limit(1)
+    const row = yield* store.findOwnProposal(userId, proposalId)
     if (row === undefined) return yield* new NotFound({ entity: "ai_proposal", id: proposalId })
     return row
   })
@@ -204,12 +188,8 @@ const requirePending = (row: { readonly status: string; readonly expiresAt: Date
 
 const reload = (proposalId: string) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select()
-      .from(aiProposals)
-      .where(eq(aiProposals.id, proposalId))
-      .limit(1)
+    const store = yield* AiProposalStore
+    const row = yield* store.findProposal(proposalId)
     if (row === undefined) return yield* new NotFound({ entity: "ai_proposal", id: proposalId })
     return Schema.decodeUnknownSync(AiProposal)(row)
   })
@@ -258,28 +238,15 @@ export const aiProposalExpireJob = defineJob("ai.proposal_expire", Schema.Struct
 /** Marks pending proposals past their 24 h window as expired. Runs hourly from the job queue. */
 export const expireProposals = () =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .update(aiProposals)
-      .set({ status: "expired", decidedAt: new Date() })
-      .where(and(eq(aiProposals.status, "pending"), lt(aiProposals.expiresAt, new Date())))
+    const store = yield* AiProposalStore
+    yield* store.expirePendingProposals(new Date())
   })
 
 /** The current user's proposals, newest first, optionally for one conversation. */
 export const listProposals = (conversationId: AiConversationId | null) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* AiProposalStore
     const userId = yield* actingUser("ai.proposal.list")
-    const rows = yield* db
-      .select()
-      .from(aiProposals)
-      .where(
-        conversationId === null
-          ? eq(aiProposals.userId, userId)
-          : and(eq(aiProposals.userId, userId), eq(aiProposals.conversationId, conversationId)),
-      )
-      .orderBy(desc(aiProposals.createdAt))
-      .limit(100)
-      .pipe(Effect.orDie)
+    const rows = yield* store.listProposals(userId, conversationId, 100)
     return rows.map((row) => Schema.decodeUnknownSync(AiProposal)(row))
   })

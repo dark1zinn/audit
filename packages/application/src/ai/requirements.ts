@@ -6,7 +6,6 @@ import type { IdGenerator } from "../shared/ids.ts"
 import type { CurrentActor } from "@audit/domain/actor"
 import type { Db } from "@audit/infrastructure/database"
 import type { Jobs } from "../shared/jobs.ts"
-import type { SqlClient } from "effect/sql"
 import type { AiModels } from "./models.ts"
 import type { Secrets } from "../shared/secrets.ts"
 
@@ -19,5 +18,4 @@ export type ToolRequirements =
   | Jobs
   | EventBus
   | IdGenerator
-  | SqlClient.SqlClient
   | PersistencePorts

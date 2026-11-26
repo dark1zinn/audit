@@ -1,0 +1,102 @@
+/**
+ * AI read models: visibility-filtered retrieval candidates and the lookups write tools preview
+ * with.
+ */
+import { AiReads, type ChunkCandidate, type ChunkFilter } from "@audit/application/ai/ports"
+import { boardColumns, docs } from "@audit/db/schema"
+import type { Actor } from "@audit/domain/actor"
+import type { BoardId } from "@audit/domain/ids"
+import { eq, type SQL, sql } from "drizzle-orm"
+import { Effect, Layer } from "effect"
+import { Db } from "../../database.ts"
+import { visibilityCondition } from "../authz.ts"
+
+const inList = (values: ReadonlyArray<string>): SQL =>
+  sql.join(
+    values.map((v) => sql`${v}`),
+    sql`, `,
+  )
+
+const scopeWhere = (filter: ChunkFilter): SQL => {
+  const parts: SQL[] = [sql`e.type in (${inList(filter.indexableTypes)})`]
+  if (filter.projectId !== undefined) parts.push(sql`e.project_id = ${filter.projectId}`)
+  if (filter.types !== undefined && filter.types.length > 0) {
+    parts.push(sql`e.type in (${inList(filter.types)})`)
+  }
+  return sql.join(parts, sql` and `)
+}
+
+/** Live, in scope and visible to `viewer`. */
+const candidateWhere = (viewer: Actor, filter: ChunkFilter): SQL =>
+  sql.join(
+    [sql`e.deleted_at is null`, scopeWhere(filter), visibilityCondition(viewer, sql`e.id`)],
+    sql` and `,
+  )
+
+const chunkColumns = sql`
+  e.id as entity_id, e.type, e.title, c.chunk, c.text, e.project_id,
+  p.key as project_key, t.number as task_number, m.channel_id`
+
+const chunkJoins = sql`
+  from embeddings c
+  join entities e on e.id = c.entity_id
+  left join projects p on p.id = e.project_id
+  left join tasks t on t.id = e.id
+  left join messages m on m.id = e.id`
+
+export const AiReadsLive = Layer.effect(
+  AiReads,
+  Effect.gen(function* () {
+    const db = yield* Db
+    return AiReads.of({
+      // Full-text picks visible entities through the indexed `entities.search` (GIN); their chunks
+      // are then mapped in by entity id.
+      fullTextChunks: (viewer, query, filter, limit) => {
+        const tsquery = sql`plainto_tsquery(audit_search_config(), ${query})`
+        return db
+          .execute<ChunkCandidate>(sql`with hits as (
+            select e.id, ts_rank_cd(e.search, ${tsquery}) as hit_rank
+            from entities e
+            where ${candidateWhere(viewer, filter)} and e.search @@ ${tsquery}
+            order by hit_rank desc, e.id
+            limit ${limit})
+            select ${chunkColumns} ${chunkJoins}
+            join hits h on h.id = c.entity_id
+            order by h.hit_rank desc, e.id, c.chunk
+            limit ${limit}`)
+          .pipe(
+            Effect.map((result) => result.rows),
+            Effect.orDie,
+          )
+      },
+      nearestChunks: (viewer, vector, model, filter, limit) =>
+        db
+          .execute<ChunkCandidate>(sql`select ${chunkColumns} ${chunkJoins}
+            where ${candidateWhere(viewer, filter)} and c.vector is not null and c.model = ${model}
+            order by c.vector <=> ${`[${vector.join(",")}]`}::halfvec, e.id, c.chunk
+            limit ${limit}`)
+          .pipe(
+            Effect.map((result) => result.rows),
+            Effect.orDie,
+          ),
+      findColumnBoard: (columnId) =>
+        db
+          .select({ boardId: boardColumns.boardId })
+          .from(boardColumns)
+          .where(eq(boardColumns.id, columnId))
+          .pipe(
+            Effect.map(([row]) => row?.boardId as BoardId | undefined),
+            Effect.orDie,
+          ),
+      findDocText: (docId) =>
+        db
+          .select({ text: docs.contentText })
+          .from(docs)
+          .where(eq(docs.id, docId))
+          .pipe(
+            Effect.map(([row]) => row?.text),
+            Effect.orDie,
+          ),
+    })
+  }),
+)

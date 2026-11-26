@@ -1,11 +1,7 @@
 /** The workspace's AI configuration: one singleton row, read with safe defaults when absent. */
-import { aiSettings } from "@audit/db/schema"
 import type { AiFeatureFlags, AiSettings, AiSettingsInput } from "@audit/domain/ai/schema"
-import type { AiProviderId } from "@audit/domain/ids"
-import type { WorkspaceRole } from "@audit/domain/roles"
-import { Db } from "@audit/infrastructure/database"
-import { eq } from "drizzle-orm"
 import { Effect } from "effect"
+import { AiConfigStore } from "./ports.ts"
 
 export const defaultFeatures: AiFeatureFlags = {
   assistant: false,
@@ -33,39 +29,23 @@ export const defaultAiSettings: AiSettings = {
 
 /** Reads the singleton; a workspace that never saved AI settings gets `defaultAiSettings`. */
 export const readAiSettings = Effect.gen(function* () {
-  const db = yield* Db
-  const [row] = yield* db.select().from(aiSettings).where(eq(aiSettings.id, 1)).pipe(Effect.orDie)
+  const store = yield* AiConfigStore
+  const row = yield* store.findSettings
   if (row === undefined) return defaultAiSettings
   return {
     enabled: row.enabled,
-    defaultProviderId: row.defaultProviderId as AiProviderId | null,
-    embeddingProviderId: row.embeddingProviderId as AiProviderId | null,
-    allowedRoles: row.allowedRoles as Array<WorkspaceRole>,
+    defaultProviderId: row.defaultProviderId,
+    embeddingProviderId: row.embeddingProviderId,
+    allowedRoles: [...row.allowedRoles],
     monthlyTokenBudget: row.monthlyTokenBudget,
     conversationRetentionDays: row.conversationRetentionDays,
-    features: { ...defaultFeatures, ...(row.features as Partial<AiFeatureFlags>) },
+    features: { ...defaultFeatures, ...row.features },
   } satisfies AiSettings
 })
 
 /** Upserts the singleton. Callers check the capability and validate the provider references. */
 export const writeAiSettings = (input: AiSettingsInput) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const values = {
-      enabled: input.enabled,
-      defaultProviderId: input.defaultProviderId,
-      embeddingProviderId: input.embeddingProviderId,
-      allowedRoles: [...input.allowedRoles],
-      monthlyTokenBudget: input.monthlyTokenBudget,
-      conversationRetentionDays: input.conversationRetentionDays,
-      features: { ...input.features },
-    }
-    yield* db
-      .insert(aiSettings)
-      .values({ id: 1, ...values })
-      .onConflictDoUpdate({
-        target: aiSettings.id,
-        set: { ...values, updatedAt: new Date() },
-      })
-      .pipe(Effect.orDie)
+    const store = yield* AiConfigStore
+    yield* store.saveSettings(input)
   })

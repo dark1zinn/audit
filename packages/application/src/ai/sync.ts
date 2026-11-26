@@ -9,13 +9,12 @@
  *
  * Unchanged chunks keep their vector and are never sent to the model again.
  */
-import { Db } from "@audit/infrastructure/database"
 import { defineJob } from "../shared/jobs.ts"
-import { sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { currentEmbeddingModel, embedTexts } from "./embeddings.ts"
 import { contentHash } from "./chunk.ts"
+import { AiIndexStore } from "./ports.ts"
 import { loadChunks } from "./sources.ts"
 
 export const embeddingSyncJob = defineJob(
@@ -31,43 +30,19 @@ export const prepareIndex = Command.make("ai.index.prepare", {
   authorize: () => Effect.void,
   run: ({ entityId }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AiIndexStore
       const loaded = yield* loadChunks(entityId)
       const model = yield* currentEmbeddingModel
       const chunks = loaded?.chunks ?? []
       const items = chunks.map((c) => ({ ...c, hash: contentHash(c.text) }))
 
-      yield* db
-        .execute(
-          sql`delete from embeddings where entity_id = ${entityId} and chunk >= ${items.length}`,
-        )
-        .pipe(Effect.orDie)
-      for (const item of items) {
-        // A changed hash clears the vector; an unchanged one keeps it.
-        yield* db
-          .execute(sql`
-            insert into embeddings (entity_id, chunk, text, content_hash)
-            values (${entityId}, ${item.chunk}, ${item.text}, ${item.hash})
-            on conflict (entity_id, chunk) do update set
-              text = excluded.text,
-              vector = case when embeddings.content_hash = excluded.content_hash
-                then embeddings.vector else null end,
-              model = case when embeddings.content_hash = excluded.content_hash
-                then embeddings.model else null end,
-              content_hash = excluded.content_hash`)
-          .pipe(Effect.orDie)
-      }
+      yield* store.deleteChunksFrom(entityId, items.length)
+      // A changed hash clears the vector; an unchanged one keeps it.
+      for (const item of items) yield* store.upsertChunk(entityId, item)
 
       if (model === null) return { needsVector: [] }
-      const embedded = yield* db
-        .execute<{ chunk: number; content_hash: string }>(sql`
-          select chunk, content_hash from embeddings
-          where entity_id = ${entityId} and model = ${model.model} and vector is not null`)
-        .pipe(
-          Effect.map((result) => result.rows),
-          Effect.orDie,
-        )
-      const done = new Set(embedded.map((row) => `${row.chunk}:${row.content_hash}`))
+      const embedded = yield* store.listEmbeddedChunks(entityId, model.model)
+      const done = new Set(embedded.map((row) => `${row.chunk}:${row.hash}`))
       const needsVector = items
         .filter((item) => !done.has(`${item.chunk}:${item.hash}`))
         .map(({ chunk, hash, text }) => ({ chunk, hash, text }))
@@ -91,14 +66,8 @@ export const storeVectors = Command.make("ai.index.store", {
   authorize: () => Effect.void,
   run: ({ entityId, model, vectors }) =>
     Effect.gen(function* () {
-      const db = yield* Db
-      for (const { chunk, hash, vector } of vectors) {
-        yield* db
-          .execute(sql`
-            update embeddings set vector = ${`[${vector.join(",")}]`}::halfvec, model = ${model}
-            where entity_id = ${entityId} and chunk = ${chunk} and content_hash = ${hash}`)
-          .pipe(Effect.orDie)
-      }
+      const store = yield* AiIndexStore
+      for (const vector of vectors) yield* store.storeVector(entityId, model, vector)
       return { stored: vectors.length }
     }),
 })

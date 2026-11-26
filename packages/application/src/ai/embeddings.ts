@@ -4,11 +4,11 @@
  */
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import type { AiProviderId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
 import type { Secrets } from "../shared/secrets.ts"
 import { Effect } from "effect"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import { AiModels } from "./models.ts"
+import type { AiConfigStore, AiUsageStore } from "./ports.ts"
 import { readAiSettings } from "./settings.ts"
 import { providerConfigFor } from "./providers.ts"
 import { recordUsage } from "./usage.ts"
@@ -43,7 +43,11 @@ export const currentEmbeddingModel = Effect.gen(function* () {
  */
 export const embedTexts = (
   texts: ReadonlyArray<string>,
-): Effect.Effect<EmbeddingBatch, AiUnavailable, Db | Secrets | AiModels> =>
+): Effect.Effect<
+  EmbeddingBatch,
+  AiUnavailable,
+  AiConfigStore | AiUsageStore | Secrets | AiModels
+> =>
   Effect.gen(function* () {
     const settings = yield* readAiSettings
     if (!settings.enabled || !settings.features.semantic_search) {

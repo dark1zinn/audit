@@ -4,11 +4,10 @@
  * window, so a burst of edits becomes one sync that reads the latest content when it runs.
  */
 import type { DomainEvent } from "@audit/domain/events"
-import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "../shared/jobs.ts"
-import { sql } from "drizzle-orm"
 import { Effect, Stream } from "effect"
 import { EventBus } from "../shared/event-bus.ts"
+import { AiIndexStore } from "./ports.ts"
 import { embeddingSyncJob } from "./sync.ts"
 
 /** Quiet period before a changed entity is re-indexed. */
@@ -38,16 +37,8 @@ const changedEntities = (event: DomainEvent): ReadonlyArray<string | null> => {
  */
 const indexTarget = (entityId: string) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .execute<{ id: string }>(
-        sql`select coalesce(thread_root_id, id) as id from messages where id = ${entityId}`,
-      )
-      .pipe(
-        Effect.map((result) => result.rows),
-        Effect.orDie,
-      )
-    return row?.id ?? entityId
+    const store = yield* AiIndexStore
+    return yield* store.findIndexTarget(entityId)
   })
 
 /** Enqueues the debounced sync for every entity the event touched. */

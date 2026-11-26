@@ -2,6 +2,13 @@
  * Every Postgres persistence adapter. Requires `Db` and `SqlClient` from `databaseLayer`.
  */
 import { Layer } from "effect"
+import { AiConfigStoreLive } from "./ai/config.ts"
+import { AiConversationStoreLive } from "./ai/conversations.ts"
+import { AiIndexStoreLive } from "./ai/index-store.ts"
+import { AiProposalStoreLive } from "./ai/proposals.ts"
+import { AiReadsLive } from "./ai/reads.ts"
+import { AiUpkeepStoreLive } from "./ai/upkeep.ts"
+import { AiUsageStoreLive } from "./ai/usage.ts"
 import { AuthzLive } from "./authz.ts"
 import { DocsReadsLive, DocsStoreLive } from "./docs.ts"
 import { EntityStoreLive } from "./entities.ts"
@@ -56,4 +63,11 @@ export const PersistenceLive = Layer.mergeAll(
   AdminStoreLive,
   AdminReadsLive,
   DevReadsLive,
+  AiConfigStoreLive,
+  AiUsageStoreLive,
+  AiConversationStoreLive,
+  AiProposalStoreLive,
+  AiIndexStoreLive,
+  AiUpkeepStoreLive,
+  AiReadsLive,
 )

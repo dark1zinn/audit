@@ -1,21 +1,24 @@
 /**
- * Retrieval over embedded chunks. Full-text and vector candidates are both filtered by
- * `authz.visible` before ranking, so nothing the actor cannot see reaches the ranking or the
+ * Retrieval over embedded chunks. Full-text and vector candidates are both filtered by the
+ * actor's visibility before ranking, so nothing the actor cannot see reaches the ranking or the
  * output. The two lists are fused with reciprocal rank fusion. Without a usable embedding model
  * (AI off, `semantic_search` off, or the provider failing) the result is full-text only.
  */
 import type { RetrievalScope, RetrievedChunk } from "@audit/domain/ai/retrieval"
 import { CurrentActor } from "@audit/domain/actor"
 import type { EntityId, ProjectId } from "@audit/domain/ids"
-import type { EntityType } from "@audit/domain/entity"
-import { Db } from "@audit/infrastructure/database"
-import { type SQL, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { Authz } from "../authz.ts"
 import { rrf } from "./chunk.ts"
 import { currentEmbeddingModel, embedTexts } from "./embeddings.ts"
 import type { Secrets } from "../shared/secrets.ts"
 import type { AiModels } from "./models.ts"
+import {
+  type AiConfigStore,
+  AiReads,
+  type AiUsageStore,
+  type ChunkCandidate,
+  type ChunkFilter,
+} from "./ports.ts"
 import { INDEXABLE_TYPES } from "./sources.ts"
 
 const DEFAULT_LIMIT = 10
@@ -27,40 +30,13 @@ export interface RetrieveOptions {
   readonly limit?: number
 }
 
-interface CandidateRow {
-  readonly entity_id: string
-  readonly type: EntityType
-  readonly title: string
-  readonly chunk: number
-  readonly text: string
-  readonly project_id: string | null
-  readonly project_key: string | null
-  readonly task_number: number | null
-  readonly channel_id: string | null
-}
-
 interface Ranked {
-  readonly row: CandidateRow
+  readonly row: ChunkCandidate
   readonly score: number
 }
 
-const inList = (values: ReadonlyArray<string>): SQL =>
-  sql.join(
-    values.map((v) => sql`${v}`),
-    sql`, `,
-  )
-
-const scopeWhere = (scope: RetrievalScope): SQL => {
-  const parts: SQL[] = [sql`e.type in (${inList(INDEXABLE_TYPES)})`]
-  if (scope.projectId !== undefined) parts.push(sql`e.project_id = ${scope.projectId}`)
-  if (scope.types !== undefined && scope.types.length > 0) {
-    parts.push(sql`e.type in (${inList(scope.types)})`)
-  }
-  return sql.join(parts, sql` and `)
-}
-
 /** Same link shape the search hits use. */
-const urlFor = (row: CandidateRow): string => {
+const urlFor = (row: ChunkCandidate): string => {
   if (row.type === "task" && row.project_key !== null)
     return `/p/${row.project_key}/t/${row.task_number ?? ""}`
   if (row.type === "doc")
@@ -72,7 +48,7 @@ const urlFor = (row: CandidateRow): string => {
   return "/"
 }
 
-const keyOf = (row: CandidateRow) => `${row.entity_id}:${row.chunk}`
+const keyOf = (row: ChunkCandidate) => `${row.entity_id}:${row.chunk}`
 
 /**
  * Visible candidates ranked best first. Fused with RRF when vectors are usable, otherwise the
@@ -80,38 +56,10 @@ const keyOf = (row: CandidateRow) => `${row.entity_id}:${row.chunk}`
  */
 const candidates = (query: string, scope: RetrievalScope) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const authz = yield* Authz
-    const visible = yield* authz.visible(sql`e.id`)
-    const where = sql.join([sql`e.deleted_at is null`, scopeWhere(scope), visible], sql` and `)
-    const chunkColumns = sql`
-      e.id as entity_id, e.type, e.title, c.chunk, c.text, e.project_id,
-      p.key as project_key, t.number as task_number, m.channel_id`
-    const chunkJoins = sql`
-      from embeddings c
-      join entities e on e.id = c.entity_id
-      left join projects p on p.id = e.project_id
-      left join tasks t on t.id = e.id
-      left join messages m on m.id = e.id`
-    const tsquery = sql`plainto_tsquery(audit_search_config(), ${query})`
-
-    // Full-text picks visible entities through the indexed `entities.search` (GIN); their chunks
-    // are then mapped in by entity id.
-    const fts = yield* db
-      .execute<CandidateRow>(sql`with hits as (
-        select e.id, ts_rank_cd(e.search, ${tsquery}) as hit_rank
-        from entities e
-        where ${where} and e.search @@ ${tsquery}
-        order by hit_rank desc, e.id
-        limit ${POOL})
-        select ${chunkColumns} ${chunkJoins}
-        join hits h on h.id = c.entity_id
-        order by h.hit_rank desc, e.id, c.chunk
-        limit ${POOL}`)
-      .pipe(
-        Effect.map((result) => result.rows),
-        Effect.orDie,
-      )
+    const reads = yield* AiReads
+    const actor = yield* CurrentActor
+    const filter: ChunkFilter = { indexableTypes: INDEXABLE_TYPES, ...scope }
+    const fts = yield* reads.fullTextChunks(actor, query, filter, POOL)
     const ftsOnly = (): ReadonlyArray<Ranked> =>
       fts.map((row, index) => ({ row, score: 1 / (index + 1) }))
 
@@ -122,17 +70,9 @@ const candidates = (query: string, scope: RetrievalScope) =>
     const queryVector = embedded.vectors[0]
     if (queryVector === undefined) return ftsOnly()
 
-    const vectorRows = yield* db
-      .execute<CandidateRow>(sql`select ${chunkColumns} ${chunkJoins}
-        where ${where} and c.vector is not null and c.model = ${embedded.model}
-        order by c.vector <=> ${`[${queryVector.join(",")}]`}::halfvec, e.id, c.chunk
-        limit ${POOL}`)
-      .pipe(
-        Effect.map((result) => result.rows),
-        Effect.orDie,
-      )
+    const vectorRows = yield* reads.nearestChunks(actor, queryVector, embedded.model, filter, POOL)
 
-    const byKey = new Map<string, CandidateRow>()
+    const byKey = new Map<string, ChunkCandidate>()
     for (const row of [...fts, ...vectorRows]) byKey.set(keyOf(row), row)
     return rrf([fts.map(keyOf), vectorRows.map(keyOf)]).flatMap(({ key, score }) => {
       const row = byKey.get(key)
@@ -148,7 +88,7 @@ export const retrieveContext = (
 ): Effect.Effect<
   ReadonlyArray<RetrievedChunk>,
   never,
-  Db | Authz | CurrentActor | Secrets | AiModels
+  AiReads | AiConfigStore | AiUsageStore | CurrentActor | Secrets | AiModels
 > =>
   Effect.gen(function* () {
     const trimmed = query.trim()
@@ -171,7 +111,11 @@ export const retrieveContext = (
 export const semanticEntityIds = (
   query: string,
   scope: RetrievalScope,
-): Effect.Effect<ReadonlyArray<string>, never, Db | Authz | CurrentActor | Secrets | AiModels> =>
+): Effect.Effect<
+  ReadonlyArray<string>,
+  never,
+  AiReads | AiConfigStore | AiUsageStore | CurrentActor | Secrets | AiModels
+> =>
   Effect.gen(function* () {
     const trimmed = query.trim()
     if (trimmed === "") return []

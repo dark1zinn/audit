@@ -4,17 +4,13 @@
  * edits a doc on its own: a person accepts a suggestion, which applies it as that person, or
  * dismisses it. Jobs are debounced per doc so a burst of source edits runs one review.
  */
-import { comments, docs, entities, references, user } from "@audit/db/schema"
 import type { DomainEvent } from "@audit/domain/events"
 import { Conflict, NotFound } from "@audit/domain/errors"
-import { CommentId, DocId, ProjectId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
+import type { CommentId, DocId, UserId } from "@audit/domain/ids"
 import { defineJob, Jobs } from "../shared/jobs.ts"
 import { jsonToState } from "@audit/editor/ydoc"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
-import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { Effect, Schema, Stream } from "effect"
-import { visibleTo } from "@audit/infrastructure/persistence/access"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
@@ -23,6 +19,7 @@ import { EventBus } from "../shared/event-bus.ts"
 import { saveDocContent } from "../docs/content.ts"
 import { record } from "../trail.ts"
 import { generateStructured } from "./generate.ts"
+import { AiUpkeepStore } from "./ports.ts"
 
 /** Quiet period before a doc is reviewed after a linked source changed. */
 export const DOC_UPKEEP_DEBOUNCE_SECONDS = 60
@@ -69,17 +66,6 @@ export const replaceFirst = (
   return null
 }
 
-const docsLinkedTo = (entityId: string) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    return yield* db
-      .selectDistinct({ id: docs.id })
-      .from(references)
-      .innerJoin(docs, eq(docs.id, references.sourceId))
-      .where(eq(references.targetId, entityId))
-      .pipe(Effect.orDie)
-  })
-
 /** Enqueues the debounced review for every doc that links to a changed source. */
 export const scheduleDocUpkeep = (event: DomainEvent) =>
   Effect.gen(function* () {
@@ -92,12 +78,13 @@ export const scheduleDocUpkeep = (event: DomainEvent) =>
     }
     const jobs = yield* Jobs
     if (event.entityId === null) return
-    for (const doc of yield* docsLinkedTo(event.entityId)) {
+    const store = yield* AiUpkeepStore
+    for (const docId of yield* store.listDocsLinkingTo(event.entityId)) {
       yield* jobs.enqueue(
         docUpkeepJob,
-        { docId: doc.id },
+        { docId },
         {
-          singletonKey: `doc-upkeep:${doc.id}`,
+          singletonKey: `doc-upkeep:${docId}`,
           singletonSeconds: DOC_UPKEEP_DEBOUNCE_SECONDS,
           startAfter: DOC_UPKEEP_DEBOUNCE_SECONDS,
         },
@@ -132,48 +119,41 @@ const createSuggestion = Command.make("doc.upkeep.suggest", {
   authorize: () => Effect.void,
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* AiUpkeepStore
       const docId = input.docId as DocId
-      const [doc] = yield* db
-        .select({ projectId: docs.projectId })
-        .from(docs)
-        .where(eq(docs.id, docId))
-        .pipe(Effect.orDie)
+      const doc = yield* store.findDoc(docId)
       if (doc === undefined) return
       const id = (yield* createEntity({
         type: "comment",
         title: "",
         searchText: input.reason,
         parentId: docId,
-        projectId: doc.projectId as ProjectId | null,
+        projectId: doc.projectId,
       })) as CommentId
       const body = {
         type: "doc",
         content: [{ type: "paragraph", content: [{ type: "text", text: input.reason }] }],
       }
-      yield* db
-        .insert(comments)
-        .values({
-          id,
-          targetId: docId,
-          authorId: input.authorId as UserId,
-          anchor: { quote: input.quote },
-          body,
-          bodyText: input.reason,
-          ai: {
-            kind: "doc_upkeep",
-            status: "open",
-            quote: input.quote,
-            replacement: input.replacement,
-            reason: input.reason,
-          },
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertSuggestion({
+        id,
+        docId,
+        authorId: input.authorId as UserId,
+        quote: input.quote,
+        body,
+        bodyText: input.reason,
+        ai: {
+          kind: "doc_upkeep",
+          status: "open",
+          quote: input.quote,
+          replacement: input.replacement,
+          reason: input.reason,
+        },
+      })
       yield* record({
         action: "doc.ai_suggested",
         entityId: docId,
         entityType: "doc",
-        projectId: doc.projectId as ProjectId | null,
+        projectId: doc.projectId,
         details: { commentId: id },
       })
     }),
@@ -183,40 +163,16 @@ const createSuggestion = Command.make("doc.upkeep.suggest", {
  * Sources the upkeep may cite: live targets the author can see and that every reader of the doc
  * can see too, so a finding never reveals a source to someone who could not read it.
  */
-const sourcesOf = (docId: string, authorId: UserId) =>
+const sourcesOf = (docId: DocId, authorId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const readers = yield* db
-      .select({ id: user.id })
-      .from(user)
-      .where(visibleTo(sql`${user.id}`, sql`${docId}`))
-      .pipe(Effect.orDie)
-    const candidates = yield* db
-      .select({
-        id: entities.id,
-        title: entities.title,
-        searchText: entities.searchText,
-      })
-      .from(references)
-      .innerJoin(entities, eq(entities.id, references.targetId))
-      .where(
-        and(
-          eq(references.sourceId, docId),
-          isNull(entities.deletedAt),
-          visibleTo(authorId, sql`${entities.id}`),
-        ),
-      )
-      .pipe(Effect.orDie)
+    const store = yield* AiUpkeepStore
+    const readers = yield* store.listDocReaders(docId)
+    const candidates = yield* store.listLinkedSources(authorId, docId)
     if (candidates.length === 0) return []
     const ids = candidates.map((row) => row.id)
     let allowed = new Set(ids)
     for (const reader of readers) {
-      const seen = yield* db
-        .select({ id: entities.id })
-        .from(entities)
-        .where(and(inArray(entities.id, ids), visibleTo(sql`${reader.id}`, sql`${entities.id}`)))
-        .pipe(Effect.orDie)
-      const readable = new Set(seen.map((row) => row.id))
+      const readable = new Set(yield* store.listVisibleIds(reader, ids))
       allowed = new Set([...allowed].filter((id) => readable.has(id)))
     }
     return candidates
@@ -250,26 +206,16 @@ const buildPrompt = (
  */
 export const reviewDoc = (docId: DocId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [doc] = yield* db
-      .select({
-        content: docs.content,
-        contentText: docs.contentText,
-        lastEditedBy: docs.lastEditedBy,
-        ownerUserId: docs.ownerUserId,
-      })
-      .from(docs)
-      .innerJoin(entities, eq(entities.id, docs.id))
-      .where(and(eq(docs.id, docId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
+    const store = yield* AiUpkeepStore
+    const doc = yield* store.findUpkeepDoc(docId)
     if (doc === undefined || !isJsonNode(doc.content)) return
     const authorId = doc.lastEditedBy ?? doc.ownerUserId
     const content = doc.content
     if (authorId === null) return
-    const sources = yield* sourcesOf(docId, authorId as UserId)
+    const sources = yield* sourcesOf(docId, authorId)
     if (sources.length === 0) return
     const generated = yield* generateStructured(
-      authorId as UserId,
+      authorId,
       "doc_upkeep",
       buildPrompt(doc.contentText, sources),
       Findings,
@@ -277,18 +223,7 @@ export const reviewDoc = (docId: DocId) =>
       Effect.catch((error) => Effect.logInfo("doc upkeep skipped", error).pipe(Effect.as(null))),
     )
     if (generated === null) return
-    const open = yield* db
-      .select({ quote: sql<string>`${comments.ai}->>'quote'` })
-      .from(comments)
-      .where(
-        and(
-          eq(comments.targetId, docId),
-          sql`${comments.ai}->>'kind' = 'doc_upkeep'`,
-          sql`${comments.ai}->>'status' = 'open'`,
-        ),
-      )
-      .pipe(Effect.orDie)
-    const openQuotes = new Set(open.map((row) => row.quote))
+    const openQuotes = new Set(yield* store.listOpenSuggestionQuotes(docId))
     const usable = generated.findings
       .filter((finding) => !openQuotes.has(finding.quote))
       .filter((finding) => replaceFirst(content, finding.quote, finding.replacement) !== null)
@@ -308,15 +243,8 @@ export const docUpkeep = Command.make("doc.upkeep.run", {
 /** Loads an AI suggestion comment on a doc, failing when it is missing or not a suggestion. */
 const loadSuggestion = (commentId: CommentId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        targetId: comments.targetId,
-        ai: comments.ai,
-      })
-      .from(comments)
-      .where(eq(comments.id, commentId))
-      .pipe(Effect.orDie)
+    const store = yield* AiUpkeepStore
+    const row = yield* store.findSuggestion(commentId)
     if (row === undefined || row.ai === null || row.ai["kind"] !== "doc_upkeep") {
       return yield* new NotFound({ entity: "doc_suggestion", id: commentId })
     }
@@ -344,12 +272,8 @@ export const acceptDocSuggestion = Command.make("doc.upkeep.accept", {
       const suggestion = yield* loadSuggestion(id)
       yield* authz.requireOn("doc.update", suggestion.docId)
       yield* openOnly(suggestion.ai)
-      const db = yield* Db
-      const [doc] = yield* db
-        .select({ content: docs.content, projectId: docs.projectId })
-        .from(docs)
-        .where(eq(docs.id, suggestion.docId))
-        .pipe(Effect.orDie)
+      const store = yield* AiUpkeepStore
+      const doc = yield* store.findDoc(suggestion.docId)
       if (doc === undefined || !isJsonNode(doc.content)) {
         return yield* new NotFound({ entity: "doc", id: suggestion.docId })
       }
@@ -365,19 +289,16 @@ export const acceptDocSuggestion = Command.make("doc.upkeep.accept", {
         docId: suggestion.docId,
         ydocState: jsonToState(updated),
       })
-      yield* db
-        .update(comments)
-        .set({
-          ai: { ...suggestion.ai, status: "accepted", acceptedBy: userId },
-          resolvedAt: new Date(),
-        })
-        .where(eq(comments.id, id))
-        .pipe(Effect.orDie)
+      yield* store.resolveSuggestion(id, {
+        ...suggestion.ai,
+        status: "accepted",
+        acceptedBy: userId,
+      })
       yield* record({
         action: "doc.ai_edit_accepted",
         entityId: suggestion.docId,
         entityType: "doc",
-        projectId: doc.projectId as ProjectId | null,
+        projectId: doc.projectId,
         details: { commentId: id, quote, replacement },
       })
     }),
@@ -396,15 +317,12 @@ export const dismissDocSuggestion = Command.make("doc.upkeep.dismiss", {
       const suggestion = yield* loadSuggestion(id)
       yield* authz.requireOn("doc.comment", suggestion.docId)
       yield* openOnly(suggestion.ai)
-      const db = yield* Db
-      yield* db
-        .update(comments)
-        .set({
-          ai: { ...suggestion.ai, status: "dismissed", dismissedBy: userId },
-          resolvedAt: new Date(),
-        })
-        .where(eq(comments.id, id))
-        .pipe(Effect.orDie)
+      const store = yield* AiUpkeepStore
+      yield* store.resolveSuggestion(id, {
+        ...suggestion.ai,
+        status: "dismissed",
+        dismissedBy: userId,
+      })
       yield* record({
         action: "doc.ai_suggestion_dismissed",
         entityId: suggestion.docId,

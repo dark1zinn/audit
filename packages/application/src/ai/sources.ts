@@ -4,8 +4,6 @@
  */
 import { childrenOf, isJsonNode } from "@audit/editor/json"
 import { jsonToText } from "@audit/editor/text"
-import { Db } from "@audit/infrastructure/database"
-import { sql } from "drizzle-orm"
 import { Effect } from "effect"
 import {
   type Chunk,
@@ -15,15 +13,9 @@ import {
   chunkThread,
   type Section,
 } from "./chunk.ts"
+import { AiIndexStore } from "./ports.ts"
 
 export const INDEXABLE_TYPES = ["doc", "task", "message", "event"] as const
-
-interface EntityRow {
-  readonly id: string
-  readonly type: string
-  readonly title: string
-  readonly deleted_at: Date | null
-}
 
 /** Top-level blocks of a rich-text document; a heading starts a new section. */
 const docSections = (root: unknown): ReadonlyArray<Section> => {
@@ -46,101 +38,41 @@ export interface LoadedChunks {
 }
 
 /** Loads the entity and its chunks. `null` when the entity is gone or not indexable. */
-export const loadChunks = (entityId: string): Effect.Effect<LoadedChunks | null, never, Db> =>
+export const loadChunks = (
+  entityId: string,
+): Effect.Effect<LoadedChunks | null, never, AiIndexStore> =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const entity = yield* db
-      .execute<EntityRow>(
-        sql`select id, type, title, deleted_at from entities where id = ${entityId}`,
-      )
-      .pipe(
-        Effect.map((result) => result.rows[0]),
-        Effect.orDie,
-      )
-    if (entity === undefined || entity.deleted_at !== null) return null
+    const store = yield* AiIndexStore
+    const entity = yield* store.findIndexedEntity(entityId)
+    if (entity === undefined || entity.deletedAt !== null) return null
     const title = entity.title
 
     if (entity.type === "doc") {
-      const doc = yield* db
-        .execute<{ content: unknown }>(sql`select content from docs where id = ${entityId}`)
-        .pipe(
-          Effect.map((result) => result.rows[0]),
-          Effect.orDie,
-        )
+      const doc = yield* store.findDocContent(entityId)
       if (doc === undefined) return null
       return { type: "doc", chunks: chunkSections(title, docSections(doc.content)) }
     }
 
     if (entity.type === "task") {
-      const task = yield* db
-        .execute<{ description: unknown }>(
-          sql`select description from tasks where id = ${entityId}`,
-        )
-        .pipe(
-          Effect.map((result) => result.rows[0]),
-          Effect.orDie,
-        )
+      const task = yield* store.findTaskDescription(entityId)
       if (task === undefined) return null
-      const comments = yield* db
-        .execute<{ body_text: string }>(sql`
-          select c.body_text from comments c
-          join entities e on e.id = c.id
-          where c.target_id = ${entityId} and e.deleted_at is null
-          order by e.created_at desc limit 5`)
-        .pipe(
-          Effect.map((result) => result.rows),
-          Effect.orDie,
-        )
+      const comments = yield* store.listRecentTaskComments(entityId)
       return {
         type: "task",
-        chunks: chunkTask(
-          title,
-          richText(task.description),
-          comments.map((c) => c.body_text).reverse(),
-        ),
+        chunks: chunkTask(title, richText(task.description), comments.toReversed()),
       }
     }
 
     if (entity.type === "message") {
-      const root = yield* db
-        .execute<{ body_text: string; thread_root_id: string | null; deleted_at: Date | null }>(
-          sql`select body_text, thread_root_id, deleted_at from messages where id = ${entityId}`,
-        )
-        .pipe(
-          Effect.map((result) => result.rows[0]),
-          Effect.orDie,
-        )
-      if (root === undefined || root.thread_root_id !== null) return null
-      if (root.deleted_at !== null) return { type: "message", chunks: [] }
-      const replies = yield* db
-        .execute<{ body_text: string }>(sql`
-          select m.body_text from messages m
-          join entities e on e.id = m.id
-          where m.thread_root_id = ${entityId} and m.deleted_at is null
-          order by e.created_at`)
-        .pipe(
-          Effect.map((result) => result.rows),
-          Effect.orDie,
-        )
-      return {
-        type: "message",
-        chunks: chunkThread(
-          title,
-          root.body_text,
-          replies.map((r) => r.body_text),
-        ),
-      }
+      const root = yield* store.findMessageSource(entityId)
+      if (root === undefined || root.threadRootId !== null) return null
+      if (root.deletedAt !== null) return { type: "message", chunks: [] }
+      const replies = yield* store.listThreadReplies(entityId)
+      return { type: "message", chunks: chunkThread(title, root.bodyText, replies) }
     }
 
     if (entity.type === "event") {
-      const event = yield* db
-        .execute<{ location: string; description: unknown }>(
-          sql`select location, description from events where id = ${entityId}`,
-        )
-        .pipe(
-          Effect.map((result) => result.rows[0]),
-          Effect.orDie,
-        )
+      const event = yield* store.findEventSource(entityId)
       if (event === undefined) return null
       return {
         type: "event",

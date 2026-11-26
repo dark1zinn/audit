@@ -3,11 +3,10 @@
  * their messages (the foreign key cascades). The purge runs as a nightly job and records a trail
  * entry with how many conversations it removed.
  */
-import { Db } from "@audit/infrastructure/database"
 import { defineJob } from "../shared/jobs.ts"
-import { sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
+import { AiConversationStore } from "./ports.ts"
 import { readAiSettings } from "./settings.ts"
 import { record } from "../trail.ts"
 
@@ -20,16 +19,8 @@ export const purgeAiConversations = Command.make("ai.retention.purge", {
   run: () =>
     Effect.gen(function* () {
       const settings = yield* readAiSettings
-      const db = yield* Db
-      const removed = yield* db
-        .execute<{ id: string }>(sql`
-          delete from ai_conversations
-          where updated_at < now() - make_interval(days => ${settings.conversationRetentionDays})
-          returning id`)
-        .pipe(
-          Effect.map((result) => result.rows.length),
-          Effect.orDie,
-        )
+      const store = yield* AiConversationStore
+      const removed = yield* store.deleteConversationsIdleFor(settings.conversationRetentionDays)
       if (removed > 0)
         yield* record({ action: "ai.conversations_purged", details: { count: removed } })
       return { deleted: removed }

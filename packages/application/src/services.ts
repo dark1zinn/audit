@@ -1,3 +1,12 @@
+import type {
+  AiConfigStore,
+  AiConversationStore,
+  AiIndexStore,
+  AiProposalStore,
+  AiReads,
+  AiUpkeepStore,
+  AiUsageStore,
+} from "./ai/ports.ts"
 import type { IdempotencyStore } from "./command.ts"
 import type { DocsReads, DocsStore } from "./docs/ports.ts"
 import type { EntityStore } from "./entities.ts"
@@ -49,3 +58,10 @@ export type PersistencePorts =
   | AdminStore
   | AdminReads
   | DevReads
+  | AiConfigStore
+  | AiUsageStore
+  | AiConversationStore
+  | AiProposalStore
+  | AiIndexStore
+  | AiUpkeepStore
+  | AiReads
