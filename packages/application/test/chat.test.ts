@@ -7,7 +7,7 @@ import { defaultBoardId } from "@audit/application/projects/read"
 import type { ChannelId, MessageId, ProjectId, UserId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { Exit } from "effect"
+import { Cause, Exit, Option } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -44,6 +44,14 @@ const trailCount = async (action: string) => {
     await database.superuser`select count(*)::int as n from trail_events where action = ${action}`
   return rows[0]?.n ?? 0
 }
+
+const failureTag = (exit: Exit.Exit<unknown, { readonly _tag: string }>) =>
+  Exit.isFailure(exit)
+    ? Cause.findErrorOption(exit.cause).pipe(
+        Option.map((error) => error._tag),
+        Option.getOrElse(() => "defect"),
+      )
+    : "success"
 
 const summaryFor = async (person: Person, channelId: ChannelId) => {
   const list = await runAs(database, person.actor)(chatQueries.sidebar(person.userId))
@@ -321,6 +329,32 @@ describe("admin reads of private channels", () => {
     expect(page.adminRead).toBe(true)
     expect(page.messages.length).toBe(1)
     expect(await trailCount("admin.read_private")).toBe(before + 1)
+  })
+
+  test("an owner cannot read a DM or group DM they are not in through the admin path", async () => {
+    const dm = await runAs(database, mia.actor)(chat.openDm.execute({ userIds: [sam.userId] }))
+    const group = await runAs(
+      database,
+      mia.actor,
+    )(chat.openDm.execute({ userIds: [sam.userId, pool[2]!.userId] }))
+    for (const channel of [dm, group]) {
+      await runAs(
+        database,
+        mia.actor,
+      )(chat.postMessage.execute({ channelId: channel.id, body: paragraph("just us") }))
+      const before = await trailCount("admin.read_private")
+      const messages = await exitAs(
+        database,
+        owner.actor,
+      )(chatQueries.adminMessages(channel.id, {}, owner.userId as UserId))
+      expect(failureTag(messages)).toBe("NotFound")
+      const header = await exitAs(
+        database,
+        owner.actor,
+      )(chatQueries.adminChannel(channel.id, owner.userId as UserId))
+      expect(failureTag(header)).toBe("NotFound")
+      expect(await trailCount("admin.read_private")).toBe(before)
+    }
   })
 })
 

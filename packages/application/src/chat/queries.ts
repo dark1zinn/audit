@@ -329,13 +329,19 @@ export const threads = (viewerId: UserId) =>
     )
   })
 
-/** Admin path: owners and admins read a private channel or DM they are not in. Always recorded. */
+/**
+ * Admin path: owners and admins read a private channel they are not in. Always recorded.
+ * DMs and group DMs stay private to their participants, so they answer NotFound here.
+ */
 const adminAccess = (channelId: ChannelId, viewerId: UserId) =>
   Effect.gen(function* () {
     const reads = yield* ChatReads
     const authz = yield* Authz
     yield* authz.requireCapability("private.read")
     const row = yield* channelRow(channelId)
+    if (row.kind === "dm" || row.kind === "group_dm") {
+      return yield* new NotFound({ entity: "channel", id: channelId })
+    }
     if (row.kind === "public") {
       return yield* new Forbidden({
         action: "private.read",
