@@ -18,7 +18,7 @@ import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { emit } from "../trail.ts"
 import { NotificationStore, type NotificationStatePatch } from "./ports.ts"
-import { PushTransport } from "./push.ts"
+import { MAX_PUSH_SUBSCRIPTIONS, PushTransport } from "./push.ts"
 
 /** The caller's notification, or NotFound (never reveals another user's row). */
 const ownNotification = (notificationId: NotificationId) =>
@@ -181,6 +181,7 @@ export const subscribePush = Command.make("notification.push_subscribe", {
         return yield* new Conflict({
           message: "This push endpoint is already registered to another account",
         })
+      yield* store.prunePushSubscriptions(userId, MAX_PUSH_SUBSCRIPTIONS)
     }),
 })
 

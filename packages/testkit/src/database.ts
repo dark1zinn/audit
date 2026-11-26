@@ -175,10 +175,14 @@ export interface PushRequest {
   readonly init: RequestInit
 }
 
-/** The stubbed push service: records every request and answers with `status`. */
+/** The stubbed push service: records every request and answers with `status` after `delayMs`. */
 export interface PushStub {
   readonly requests: PushRequest[]
   status: number
+  delayMs: number
+  /** Requests open at the same time, and the highest that count reached. */
+  inFlight: number
+  maxInFlight: number
   /** Addresses a host resolves to; hosts not listed resolve to a public documentation address. */
   readonly addresses: Map<string, string[]>
 }
@@ -214,11 +218,25 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
   const config = testConfig(databaseUrl, dataDir)
   const jobs = recordingJobs()
   const mail: MailMessage[] = []
-  const push: PushStub = { requests: [], status: 201, addresses: new Map() }
+  const push: PushStub = {
+    requests: [],
+    status: 201,
+    delayMs: 0,
+    inFlight: 0,
+    maxInFlight: 0,
+    addresses: new Map(),
+  }
   const breachedPasswords = new Set<string>()
   const post: PostFn = async (url, init) => {
     push.requests.push({ url, init })
-    return new Response(null, { status: push.status })
+    push.inFlight++
+    push.maxInFlight = Math.max(push.maxInFlight, push.inFlight)
+    try {
+      if (push.delayMs > 0) await Bun.sleep(push.delayMs)
+      return new Response(null, { status: push.status })
+    } finally {
+      push.inFlight--
+    }
   }
   const resolve: Resolve = async (hostname) => push.addresses.get(hostname) ?? ["203.0.113.10"]
   const base = Layer.mergeAll(

@@ -12,6 +12,12 @@ export interface PushSubscription {
 /** `delivered`, `gone` (the subscription is dead and must be removed) or `failed` (retry later). */
 export type PushOutcome = "delivered" | "gone" | "failed"
 
+/** Subscriptions one person may hold; subscribing past it drops the oldest. */
+export const MAX_PUSH_SUBSCRIPTIONS = 10
+
+/** Pushes sent at once for one notification, so slow endpoints do not run one after another. */
+export const PUSH_CONCURRENCY = 4
+
 export interface PushTransportShape {
   /** The VAPID public key that subscribers pass to `pushManager.subscribe`. */
   readonly publicKey: Effect.Effect<string>

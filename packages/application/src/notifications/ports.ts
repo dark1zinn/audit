@@ -132,6 +132,8 @@ export interface NotificationStoreShape {
   readonly deletePushSubscription: (id: string) => Effect.Effect<void>
   /** Removes the person's subscription for `endpoint`, if any. */
   readonly deletePushEndpoint: (userId: UserId, endpoint: string) => Effect.Effect<void>
+  /** Removes the person's subscriptions beyond the `keep` most recently created. */
+  readonly prunePushSubscriptions: (userId: UserId, keep: number) => Effect.Effect<void>
   /** The account's name and email, or `undefined`. */
   readonly findAccount: (
     userId: UserId,

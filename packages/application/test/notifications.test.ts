@@ -9,6 +9,7 @@ import {
   updateNotificationPref,
   updateQuietHours,
 } from "@audit/application/notifications/commands"
+import { MAX_PUSH_SUBSCRIPTIONS } from "@audit/application/notifications/push"
 import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications/account-mail"
 import { deliverNotification } from "@audit/application/notifications/deliver"
 import { deliverJob, notify, quietHoursEnd } from "@audit/application/notifications/notify"
@@ -449,6 +450,37 @@ describe("push endpoints", () => {
     }
     expect(database.push.requests.some((request) => request.url === endpoint)).toBe(false)
     expect(await pushCount(person.userId)).toBe(1)
+  })
+
+  test("a person keeps at most the newest MAX_PUSH_SUBSCRIPTIONS endpoints", async () => {
+    const person = await addPerson(database, owner, "Tara", "member")
+    for (let index = 0; index < MAX_PUSH_SUBSCRIPTIONS + 2; index++) {
+      await subscribeAs(person, `https://push.example.test/cap-${index}`)
+    }
+    expect(await pushCount(person.userId)).toBe(MAX_PUSH_SUBSCRIPTIONS)
+    const kept = await database.superuser`
+      select endpoint from push_subscriptions where user_id = ${person.userId}`
+    const endpoints = kept.map((row: { endpoint: string }) => row.endpoint)
+    expect(endpoints).not.toContain("https://push.example.test/cap-0")
+    expect(endpoints).not.toContain("https://push.example.test/cap-1")
+    expect(endpoints).toContain(`https://push.example.test/cap-${MAX_PUSH_SUBSCRIPTIONS + 1}`)
+  })
+
+  test("one notification's pushes are sent concurrently, not one after another", async () => {
+    const person = await addPerson(database, owner, "Uma", "member")
+    for (let index = 0; index < 3; index++) {
+      await subscribeAs(person, `https://push.example.test/slow-${index}`)
+    }
+    await notifyTo(person, "mention", person.userId, "slow")
+    const id = (await inboxOf(person)).find((item) => item.entityId === person.userId)!.id
+    database.push.delayMs = 50
+    database.push.maxInFlight = 0
+    try {
+      await runAs(database, system)(deliverNotification({ notificationId: id, channel: "push" }))
+    } finally {
+      database.push.delayMs = 0
+    }
+    expect(database.push.maxInFlight).toBe(3)
   })
 })
 

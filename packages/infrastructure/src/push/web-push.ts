@@ -25,8 +25,19 @@ export interface VapidConfig {
 
 export type PostFn = (url: string, init: RequestInit) => Promise<Response>
 
-/** The real HTTP call. Redirects are not followed: a 3xx counts as failed, as the host was checked. */
-export const postPush: PostFn = (url, init) => fetch(url, { ...init, redirect: "manual" })
+/** How long one push request may take before it counts as failed. */
+export const PUSH_TIMEOUT_MS = 10_000
+
+/**
+ * The real HTTP call, abandoned after `timeoutMs` so an endpoint that never answers cannot hold a
+ * delivery worker. Redirects are not followed: a 3xx counts as failed, as the host was checked.
+ */
+export const postPushWithin =
+  (timeoutMs: number): PostFn =>
+  (url, init) =>
+    fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) })
+
+export const postPush: PostFn = postPushWithin(PUSH_TIMEOUT_MS)
 
 /**
  * Web Push over HTTP. `vapid` resolves the keys once, on first use (see `vapid.ts`); `post` is the

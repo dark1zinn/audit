@@ -19,7 +19,7 @@ import {
 } from "@audit/db/schema"
 import type { EntityId, NotificationId, ProjectId, UserId } from "@audit/domain/ids"
 import type { Notification } from "@audit/domain/notifications/schema"
-import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibleTo } from "./access.ts"
@@ -261,6 +261,24 @@ export const NotificationStoreLive = Layer.effect(
           .delete(pushSubscriptions)
           .where(
             and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, userId)),
+          )
+          .pipe(Effect.asVoid, Effect.orDie),
+      prunePushSubscriptions: (userId, keep) =>
+        db
+          .delete(pushSubscriptions)
+          .where(
+            and(
+              eq(pushSubscriptions.userId, userId),
+              notInArray(
+                pushSubscriptions.id,
+                db
+                  .select({ id: pushSubscriptions.id })
+                  .from(pushSubscriptions)
+                  .where(eq(pushSubscriptions.userId, userId))
+                  .orderBy(desc(pushSubscriptions.createdAt), desc(pushSubscriptions.id))
+                  .limit(keep),
+              ),
+            ),
           )
           .pipe(Effect.asVoid, Effect.orDie),
       findAccount: (userId) =>

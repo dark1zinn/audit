@@ -10,7 +10,7 @@ import { Authz } from "../authz.ts"
 import { channelEnabled, type NotificationChannel } from "./notify.ts"
 import { Mailer } from "./mail.ts"
 import { NotificationStore } from "./ports.ts"
-import { PushTransport } from "./push.ts"
+import { PUSH_CONCURRENCY, PushTransport } from "./push.ts"
 import { recipientLocale } from "./locale.ts"
 
 /** Notification kinds with their own catalog message; anything else uses the generic text. */
@@ -75,10 +75,18 @@ export const deliverNotification = (input: {
     if (input.channel === "push") {
       const subscriptions = yield* store.listPushSubscriptions(userId)
       const payload = JSON.stringify({ title: message.title, body: message.body, url: "/inbox" })
-      for (const subscription of subscriptions) {
-        const outcome = yield* push.send(subscription, payload)
-        if (outcome === "gone") yield* store.deletePushSubscription(subscription.id)
-      }
+      yield* Effect.forEach(
+        subscriptions,
+        (subscription) =>
+          push
+            .send(subscription, payload)
+            .pipe(
+              Effect.flatMap((outcome) =>
+                outcome === "gone" ? store.deletePushSubscription(subscription.id) : Effect.void,
+              ),
+            ),
+        { concurrency: PUSH_CONCURRENCY, discard: true },
+      )
       return
     }
     if (!account) return
