@@ -535,6 +535,7 @@ export const openDm = Command.make("dm.open", {
         const channelId = existing
         if ((yield* memberRow(channelId, userId)) === undefined) {
           yield* channelStore.insertMember(channelId, userId, "member")
+          yield* channelStore.updateMemberNotify(channelId, userId, "all", null)
           yield* channelStore.setUserGrant(channelId, userId, "commenter", userId)
           yield* authz.rebuild({ containerId: entityOf(channelId) })
         }
@@ -555,9 +556,11 @@ export const openDm = Command.make("dm.open", {
         })
         .pipe(Effect.catchTag("UniqueViolation", Effect.die))
       // Every participant holds the same role: nobody manages a DM, so nobody can archive it or
-      // delete someone else's messages.
+      // delete someone else's messages. Every message in a DM is addressed to its members, so they
+      // are notified of each one until they choose otherwise.
       for (const memberId of everyone) {
         yield* channelStore.insertMember(channelId, memberId as UserId, "member")
+        yield* channelStore.updateMemberNotify(channelId, memberId as UserId, "all", null)
         yield* channelStore.setUserGrant(channelId, memberId as UserId, "commenter", userId)
       }
       yield* authz.rebuild({ containerId: entityOf(channelId) })
@@ -647,14 +650,21 @@ const syncMentions = (
     return notified
   })
 
-/** A follower or DM member gets a ping only when they chose every message, and not while muted. */
-const wantsEveryMessage = (
-  member: { notifyLevel: string; mutedUntil: Date | null } | undefined,
-  now: Date,
-) =>
-  member === undefined
-    ? true
-    : member.notifyLevel === "all" && (member.mutedUntil === null || member.mutedUntil <= now)
+type MemberNotify = { notifyLevel: string; mutedUntil: Date | null }
+
+const isMuted = (member: MemberNotify, now: Date) =>
+  member.mutedUntil !== null && member.mutedUntil > now
+
+/** A DM member gets a ping only when they chose every message, and not while muted. */
+const wantsEveryMessage = (member: MemberNotify, now: Date) =>
+  member.notifyLevel === "all" && !isMuted(member, now)
+
+/**
+ * A thread follower gets every reply unless they silenced the channel (`none`) or muted it. A
+ * follower who is not a channel member (the channel was left) keeps following the thread.
+ */
+const wantsReplies = (member: MemberNotify | undefined, now: Date) =>
+  member === undefined || (member.notifyLevel !== "none" && !isMuted(member, now))
 
 const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, channelId: ChannelId) =>
   Effect.gen(function* () {
@@ -733,7 +743,7 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
       const followers = yield* messageStore.listThreadFollowerIds(root.id)
       for (const followerId of followers) {
         if (followerId === userId || notified.has(followerId)) continue
-        if (!wantsEveryMessage(byId.get(followerId), now)) continue
+        if (!wantsReplies(byId.get(followerId), now)) continue
         yield* notify({
           userId: followerId,
           kind: "thread_reply",

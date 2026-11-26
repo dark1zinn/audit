@@ -158,6 +158,22 @@ describe("channels and unread state", () => {
     expect(failureTag(own)).toBe("success")
   })
 
+  test("a DM notifies the other participants of every message by default", async () => {
+    const sender = pool[5]!
+    const receiver = pool[6]!
+    const dm = await runAs(
+      database,
+      sender.actor,
+    )(chat.openDm.execute({ userIds: [receiver.userId] }))
+    const before = await notificationCount(receiver.userId, "direct_message")
+    await runAs(
+      database,
+      sender.actor,
+    )(chat.postMessage.execute({ channelId: dm.id, body: paragraph("are you there?") }))
+    expect(await notificationCount(receiver.userId, "direct_message")).toBe(before + 1)
+    expect(await notificationCount(sender.userId, "direct_message")).toBe(0)
+  })
+
   test("a non-member cannot post in a private channel", async () => {
     const channel = await newChannel("secret", "private")
     const exit = await exitAs(
@@ -307,6 +323,35 @@ describe("threads", () => {
     )(chatQueries.threadView(root.id as MessageId, {}, mia.userId as UserId))
     expect(view.root.replyCount).toBe(1)
     expect(view.following).toBe(true)
+  })
+
+  test("followers hear about replies unless they set the channel to none or muted it", async () => {
+    const channel = await newChannel("thread-pings", "public")
+    await runAs(database, mia.actor)(chat.joinChannel.execute({ channelId: channel.id }))
+    await runAs(database, sam.actor)(chat.joinChannel.execute({ channelId: channel.id }))
+    const root = await runAs(
+      database,
+      mia.actor,
+    )(chat.postMessage.execute({ channelId: channel.id, body: paragraph("thread root") }))
+    await runAs(database, sam.actor)(chat.followThread.execute({ messageId: root.id }))
+    await runAs(
+      database,
+      sam.actor,
+    )(chat.setNotify.execute({ channelId: channel.id, level: "none", mutedUntil: null }))
+    const miaBefore = await notificationCount(mia.userId, "thread_reply")
+    const samBefore = await notificationCount(sam.userId, "thread_reply")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      chat.postMessage.execute({
+        channelId: channel.id,
+        body: paragraph("a reply"),
+        threadRootId: root.id,
+      }),
+    )
+    expect(await notificationCount(mia.userId, "thread_reply")).toBe(miaBefore + 1)
+    expect(await notificationCount(sam.userId, "thread_reply")).toBe(samBefore)
   })
 
   test("a thread in a private channel is hidden from people outside it", async () => {
