@@ -20,7 +20,7 @@ import type {
   UserId,
 } from "@audit/domain/ids"
 import { Data, Effect } from "effect"
-import { SqlClient } from "effect/sql"
+import { DevReads } from "./ports.ts"
 
 /** The workspace state forbids seeding: content exists, or members exist without `--force`. */
 export class SeedRefused extends Data.TaggedError("SeedRefused")<{ readonly message: string }> {}
@@ -187,15 +187,6 @@ interface Person {
   readonly actor: Actor
 }
 
-interface Counts {
-  readonly members: number
-  readonly projects: number
-  readonly tasks: number
-  readonly docs: number
-  readonly messages: number
-  readonly events: number
-}
-
 interface Owner {
   readonly userId: UserId
   readonly actor: Actor
@@ -204,16 +195,8 @@ interface Owner {
 const log = (message: string) => Effect.sync(() => console.log(message))
 
 const readCounts = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient
-  const rows = yield* sql<Counts>`
-    select
-      (select count(*)::int from workspace_members) as members,
-      (select count(*)::int from projects) as projects,
-      (select count(*)::int from tasks) as tasks,
-      (select count(*)::int from docs) as docs,
-      (select count(*)::int from messages) as messages,
-      (select count(*)::int from events) as events`
-  const counts = rows[0]
+  const reads = yield* DevReads
+  const counts = yield* reads.countSeedContent()
   if (counts === undefined) {
     return yield* Effect.fail(new SeedFailed({ message: "could not read workspace state" }))
   }
@@ -236,16 +219,14 @@ const ensureOwner = (members: number) =>
       yield* log(`workspace created; owner ${OWNER_EMAIL}`)
       return { userId, actor: { _tag: "user", userId, role: "owner" } } satisfies Owner
     }
-    const sql = yield* SqlClient.SqlClient
-    const rows = yield* sql<{ readonly id: UserId }>`
-      select user_id as id from workspace_members where role = 'owner' limit 1`
-    const owner = rows[0]
-    if (owner === undefined) {
+    const reads = yield* DevReads
+    const ownerId = yield* reads.findOwnerId()
+    if (ownerId === undefined) {
       return yield* Effect.fail(new SeedFailed({ message: "no workspace owner found" }))
     }
     return {
-      userId: owner.id,
-      actor: { _tag: "user", userId: owner.id, role: "owner" },
+      userId: ownerId,
+      actor: { _tag: "user", userId: ownerId, role: "owner" },
     } satisfies Owner
   })
 

@@ -13,6 +13,7 @@ import type { TrailStore } from "./trail.ts"
 import type { ChannelStore, ChatReads, MessageStore } from "./chat/ports.ts"
 import type { CalendarReads, CalendarStore } from "./calendar/ports.ts"
 import type { TaskReads, TaskStore } from "./tasks/ports.ts"
+import type { DevReads } from "./dev/ports.ts"
 import type { AdminStore, AdminReads } from "./admin/ports.ts"
 import type { SearchStore, SearchReads } from "./search/ports.ts"
 
@@ -47,3 +48,4 @@ export type PersistencePorts =
   | SearchReads
   | AdminStore
   | AdminReads
+  | DevReads
