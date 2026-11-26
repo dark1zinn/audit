@@ -3,24 +3,15 @@
  * entity, so a later permission change never leaks through an old reminder. Repeated changes to the
  * same item within a burst window fold into the open notification instead of adding new ones.
  */
-import {
-  notificationChannels,
-  notificationKinds,
-  notificationPrefs,
-  notifications,
-  userProfiles,
-  watchers,
-} from "@audit/db/schema"
-import type { EntityId, NotificationId, ProjectId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
+import type { EntityId, ProjectId, UserId } from "@audit/domain/ids"
+import type { NotificationChannel, NotificationKind } from "@audit/domain/notifications/schema"
 import { defineJob, Jobs } from "../shared/jobs.ts"
-import { and, desc, eq, gte, isNull } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { emit } from "../trail.ts"
+import { NotificationStore } from "./ports.ts"
 
-export type NotificationKind = (typeof notificationKinds)[number]
-export type NotificationChannel = (typeof notificationChannels)[number]
+export type { NotificationChannel, NotificationKind }
 
 /** Changes to the same item (same user and group key) within this window fold into one notification. */
 export const BURST_WINDOW_MS = 5 * 60 * 1000
@@ -52,20 +43,8 @@ export const channelEnabled = (
   channel: NotificationChannel,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ enabled: notificationPrefs.enabled })
-      .from(notificationPrefs)
-      .where(
-        and(
-          eq(notificationPrefs.userId, userId),
-          eq(notificationPrefs.kind, kind),
-          eq(notificationPrefs.channel, channel),
-        ),
-      )
-      .limit(1)
-      .pipe(Effect.orDie)
-    return row?.enabled ?? true
+    const store = yield* NotificationStore
+    return (yield* store.findPref(userId, kind, channel)) ?? true
   })
 
 const minutesOfDay = (hhmm: string): number => {
@@ -110,24 +89,15 @@ export const quietHoursEnd = (
 
 const quietHoursOf = (userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [profile] = yield* db
-      .select({
-        timezone: userProfiles.timezone,
-        quietStart: userProfiles.quietStart,
-        quietEnd: userProfiles.quietEnd,
-      })
-      .from(userProfiles)
-      .where(eq(userProfiles.userId, userId))
-      .limit(1)
-      .pipe(Effect.orDie)
+    const store = yield* NotificationStore
+    const profile = yield* store.findQuietHours(userId)
     return profile ?? { timezone: "UTC", quietStart: null, quietEnd: null }
   })
 
 /** Writes a notification if the recipient can see `entityId`. Returns whether it was written or folded. */
 export const notify = (input: NotifyInput) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* NotificationStore
     const authz = yield* Authz
     const jobs = yield* Jobs
     const role = yield* authz.roleOn(input.userId, input.entityId)
@@ -135,33 +105,19 @@ export const notify = (input: NotifyInput) =>
     if (!(yield* channelEnabled(input.userId, input.kind, "in_app"))) return false
 
     const now = new Date()
-    const [open] = yield* db
-      .select({ id: notifications.id, payload: notifications.payload })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.userId, input.userId),
-          eq(notifications.groupKey, input.groupKey),
-          isNull(notifications.archivedAt),
-          gte(notifications.createdAt, new Date(now.getTime() - BURST_WINDOW_MS)),
-        ),
-      )
-      .orderBy(desc(notifications.createdAt))
-      .limit(1)
-      .pipe(Effect.orDie)
+    const open = yield* store.findOpenNotification(
+      input.userId,
+      input.groupKey,
+      new Date(now.getTime() - BURST_WINDOW_MS),
+    )
 
     if (open !== undefined) {
       const count = typeof open.payload.count === "number" ? open.payload.count : 1
-      yield* db
-        .update(notifications)
-        .set({
-          payload: { ...input.payload, count: count + 1 },
-          actorId: input.actorId,
-          readAt: null,
-          createdAt: now,
-        })
-        .where(eq(notifications.id, open.id))
-        .pipe(Effect.orDie)
+      yield* store.refoldNotification(open.id, {
+        payload: { ...input.payload, count: count + 1 },
+        actorId: input.actorId,
+        createdAt: now,
+      })
       yield* emit({
         _tag: "NotificationChanged",
         kind: "updated",
@@ -170,24 +126,20 @@ export const notify = (input: NotifyInput) =>
         actorId: input.actorId,
         version: 0,
         userId: input.userId,
-        notificationId: open.id as NotificationId,
+        notificationId: open.id,
       })
       return true
     }
 
-    const [row] = yield* db
-      .insert(notifications)
-      .values({
-        userId: input.userId,
-        kind: input.kind,
-        entityId: input.entityId,
-        actorId: input.actorId,
-        payload: { ...input.payload, count: 1 },
-        groupKey: input.groupKey,
-      })
-      .returning({ id: notifications.id })
-      .pipe(Effect.orDie)
-    if (row === undefined) return false
+    const id = yield* store.insertNotification({
+      userId: input.userId,
+      kind: input.kind,
+      entityId: input.entityId,
+      actorId: input.actorId,
+      payload: { ...input.payload, count: 1 },
+      groupKey: input.groupKey,
+    })
+    if (id === undefined) return false
     yield* emit({
       _tag: "NotificationChanged",
       kind: "created",
@@ -196,7 +148,7 @@ export const notify = (input: NotifyInput) =>
       actorId: input.actorId,
       version: 0,
       userId: input.userId,
-      notificationId: row.id as NotificationId,
+      notificationId: id,
     })
 
     const quiet = yield* quietHoursOf(input.userId)
@@ -205,7 +157,7 @@ export const notify = (input: NotifyInput) =>
       if (!(yield* channelEnabled(input.userId, input.kind, channel))) continue
       yield* jobs.enqueue(
         deliverJob,
-        { notificationId: row.id, channel },
+        { notificationId: id, channel },
         deferUntil === null ? undefined : { startAfter: deferUntil },
       )
     }
@@ -215,22 +167,18 @@ export const notify = (input: NotifyInput) =>
 /** Follows an entity's changes. Idempotent. */
 export const watch = (entityId: EntityId, userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db.insert(watchers).values({ entityId, userId }).onConflictDoNothing().pipe(Effect.orDie)
+    const store = yield* NotificationStore
+    yield* store.insertWatcher(entityId, userId)
   })
 
 /** Notifies everyone watching an entity except the actor, with the same payload. */
 export const notifyWatchers = (input: Omit<NotifyInput, "userId">) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ userId: watchers.userId })
-      .from(watchers)
-      .where(eq(watchers.entityId, input.entityId))
-      .pipe(Effect.orDie)
-    for (const row of rows) {
-      if (row.userId === input.actorId) continue
-      yield* notify({ ...input, userId: row.userId as UserId })
+    const store = yield* NotificationStore
+    const userIds = yield* store.listWatchers(input.entityId)
+    for (const userId of userIds) {
+      if (userId === input.actorId) continue
+      yield* notify({ ...input, userId })
     }
   })
 

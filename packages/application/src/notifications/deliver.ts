@@ -3,15 +3,13 @@
  * permission and preferences at send time, so a revoked role or a turned-off channel never leaks
  * or sends late content.
  */
-import { notifications, pushSubscriptions, user as userTable } from "@audit/db/schema"
-import type { EntityId, NotificationId, UserId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
+import type { NotificationId } from "@audit/domain/ids"
 import { translate } from "@audit/i18n/server"
-import { eq } from "drizzle-orm"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
-import { channelEnabled, type NotificationChannel, type NotificationKind } from "./notify.ts"
+import { channelEnabled, type NotificationChannel } from "./notify.ts"
 import { Mailer } from "./mail.ts"
+import { NotificationStore } from "./ports.ts"
 import { PushTransport } from "./push.ts"
 import { recipientLocale } from "./locale.ts"
 
@@ -58,53 +56,28 @@ export const deliverNotification = (input: {
   readonly channel: NotificationChannel
 }) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* NotificationStore
     const authz = yield* Authz
     const push = yield* PushTransport
     const mailer = yield* Mailer
     if (input.channel === "email" && !mailer.enabled) return
-    const [row] = yield* db
-      .select()
-      .from(notifications)
-      .where(eq(notifications.id, input.notificationId as NotificationId))
-      .pipe(Effect.orDie)
+    const row = yield* store.findNotification(input.notificationId as NotificationId)
     if (!row || row.archivedAt !== null) return
-    const userId = row.userId as UserId
-    const entityId = row.entityId as EntityId
+    const userId = row.userId
+    const entityId = row.entityId
     if ((yield* authz.roleOn(userId, entityId)) === null) return
-    const enabled = yield* channelEnabled(userId, row.kind as NotificationKind, input.channel)
+    const enabled = yield* channelEnabled(userId, row.kind, input.channel)
     if (!enabled) return
     const locale = yield* recipientLocale(userId)
-    const [account] = yield* db
-      .select({ name: userTable.name, email: userTable.email })
-      .from(userTable)
-      .where(eq(userTable.id, userId))
-      .pipe(Effect.orDie)
-    const actor = row.actorId
-      ? yield* db
-          .select({ name: userTable.name })
-          .from(userTable)
-          .where(eq(userTable.id, row.actorId))
-          .pipe(
-            Effect.orDie,
-            Effect.map((rows) => rows[0]?.name ?? ""),
-          )
-      : ""
+    const account = yield* store.findAccount(userId)
+    const actor = row.actorId ? ((yield* store.findAccount(row.actorId))?.name ?? "") : ""
     const message = render(row.kind, row.payload, actor, locale)
     if (input.channel === "push") {
-      const subscriptions = yield* db
-        .select()
-        .from(pushSubscriptions)
-        .where(eq(pushSubscriptions.userId, userId))
-        .pipe(Effect.orDie)
+      const subscriptions = yield* store.listPushSubscriptions(userId)
       const payload = JSON.stringify({ title: message.title, body: message.body, url: "/inbox" })
       for (const subscription of subscriptions) {
         const outcome = yield* push.send(subscription, payload)
-        if (outcome === "gone")
-          yield* db
-            .delete(pushSubscriptions)
-            .where(eq(pushSubscriptions.id, subscription.id))
-            .pipe(Effect.orDie)
+        if (outcome === "gone") yield* store.deletePushSubscription(subscription.id)
       }
       return
     }

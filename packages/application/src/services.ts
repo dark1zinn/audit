@@ -1,5 +1,6 @@
 import type { IdempotencyStore } from "./command.ts"
 import type { EntityStore } from "./entities.ts"
+import type { NotificationReads, NotificationStore } from "./notifications/ports.ts"
 import type { ReferenceStore } from "./references.ts"
 import type { Transactions } from "./shared/transactions.ts"
 import type { TrailStore } from "./trail.ts"
@@ -11,3 +12,5 @@ export type PersistencePorts =
   | TrailStore
   | EntityStore
   | ReferenceStore
+  | NotificationStore
+  | NotificationReads

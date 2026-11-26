@@ -1,12 +1,10 @@
-import { workspace } from "@audit/db/schema"
 import type { UserId } from "@audit/domain/ids"
 import { translate } from "@audit/i18n/server"
-import { Db } from "@audit/infrastructure/database"
 import { defineJob } from "../shared/jobs.ts"
-import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { recipientLocale, workspaceLocale } from "./locale.ts"
 import { Mailer } from "./mail.ts"
+import { NotificationStore } from "./ports.ts"
 
 /** Password reset mail, in the account's locale (profile, then workspace default, then English). */
 export const sendResetPasswordEmail = (input: {
@@ -32,17 +30,17 @@ export const sendInviteEmail = (input: { readonly email: string; readonly url: s
   Effect.gen(function* () {
     const mailer = yield* Mailer
     if (!mailer.enabled) return
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ name: workspace.name })
-      .from(workspace)
-      .where(eq(workspace.id, 1))
-      .pipe(Effect.orDie)
+    const store = yield* NotificationStore
+    const workspaceName = yield* store.findWorkspaceName()
     const locale = yield* workspaceLocale
     yield* mailer
       .send({
         to: input.email,
-        subject: translate(locale, { id: "email.invite_subject" }, { workspace: row?.name ?? "" }),
+        subject: translate(
+          locale,
+          { id: "email.invite_subject" },
+          { workspace: workspaceName ?? "" },
+        ),
         text: translate(locale, { id: "email.invite_body" }, { url: input.url }),
       })
       .pipe(Effect.orDie)
