@@ -141,6 +141,13 @@ const ensureMember = (channel: ChannelRow, userId: UserId) =>
 const requireActive = (channel: ChannelRow) =>
   channel.archivedAt === null ? Effect.void : Effect.fail(invalid("This channel is archived"))
 
+/** Content writes need a live channel outside any archived project. */
+const requireWritable = (channel: ChannelRow) =>
+  Effect.gen(function* () {
+    yield* requireActive(channel)
+    if (channel.projectId !== null) yield* assertWritable(channel.projectId as ProjectId)
+  })
+
 const requireNotDirect = (channel: ChannelRow, message: string) =>
   channel.kind === "dm" || channel.kind === "group_dm" ? Effect.fail(invalid(message)) : Effect.void
 
@@ -255,7 +262,7 @@ export const updateChannel = Command.make("channel.update", {
       const channelStore = yield* ChannelStore
       const userId = yield* currentUser("channel.update")
       const channel = yield* channelRow(input.channelId)
-      yield* requireActive(channel)
+      yield* requireWritable(channel)
       const lock = yield* lockEntity(entityOf(input.channelId), "channel")
       yield* checkVersion(lock, input.version, { channel: input.channelId })
       let name = channel.name
@@ -409,7 +416,7 @@ export const addMembers = Command.make("channel.members.add", {
       const authz = yield* Authz
       const userId = yield* currentUser("channel.members.add")
       const channel = yield* channelRow(input.channelId)
-      yield* requireActive(channel)
+      yield* requireWritable(channel)
       yield* requireNotDirect(channel, "Direct messages have fixed members")
       for (const memberId of input.userIds) {
         yield* requireActiveWorkspaceUser(memberId)
@@ -443,6 +450,7 @@ export const removeMember = Command.make("channel.members.remove", {
       const authz = yield* Authz
       const userId = yield* currentUser("channel.members.remove")
       const channel = yield* channelRow(input.channelId)
+      if (channel.projectId !== null) yield* assertWritable(channel.projectId as ProjectId)
       yield* requireNotDirect(channel, "Direct messages have fixed members")
       for (const memberId of input.userIds) {
         yield* channelStore.deleteMember(input.channelId, memberId)
@@ -685,8 +693,7 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
     const reads = yield* ChatReads
     const userId = yield* currentUser("message.post")
     const channel = yield* channelRow(channelId)
-    yield* requireActive(channel)
-    if (channel.projectId !== null) yield* assertWritable(channel.projectId as ProjectId)
+    yield* requireWritable(channel)
     yield* ensureMember(channel, userId)
     const body = yield* cleanRichDoc(input.body, "body", "message")
     const bodyText = plainText(body).trim()
@@ -818,7 +825,7 @@ export const editMessage = Command.make("message.edit", {
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Deleted messages cannot be edited")
       const channel = yield* channelRow(message.channelId as ChannelId)
-      yield* requireActive(channel)
+      yield* requireWritable(channel)
       const lock = yield* lockEntity(entityOf(input.messageId), "message")
       yield* checkVersion(lock, input.version, { message: input.messageId })
       const body = yield* cleanRichDoc(input.body, "body", "message")
@@ -872,6 +879,7 @@ export const deleteMessage = Command.make("message.delete", {
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Message is already deleted")
       const channel = yield* channelRow(message.channelId as ChannelId)
+      yield* requireWritable(channel)
       if (message.authorId !== userId) {
         if (channel.kind === "dm" || channel.kind === "group_dm") {
           return yield* forbidden("message.delete", "Only the author can delete a direct message")
@@ -944,6 +952,7 @@ export const addReaction = Command.make("message.react", {
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Deleted messages cannot be reacted to")
       const channel = yield* channelRow(message.channelId as ChannelId)
+      yield* requireWritable(channel)
       yield* ensureMember(channel, userId)
       const emoji = input.emoji.trim()
       if (emoji === "" || emoji.length > EMOJI_MAX) return yield* invalid("Pick an emoji", "emoji")
@@ -973,6 +982,7 @@ export const removeReaction = Command.make("message.unreact", {
       const userId = yield* currentUser("message.unreact")
       const message = yield* messageRow(input.messageId)
       const channel = yield* channelRow(message.channelId as ChannelId)
+      yield* requireWritable(channel)
       const emoji = input.emoji.trim()
       yield* messageStore.deleteReaction(input.messageId, userId, emoji)
       yield* record({
@@ -993,6 +1003,7 @@ const pinOrUnpin = (messageId: MessageId, pin: boolean) =>
     const message = yield* messageRow(messageId)
     if (message.deletedAt !== null) return yield* invalid("Deleted messages cannot be pinned")
     const channel = yield* channelRow(message.channelId as ChannelId)
+    yield* requireWritable(channel)
     yield* ensureMember(channel, userId)
     if (pin) {
       yield* messageStore.insertPin(message.channelId, messageId, userId, new Date())
