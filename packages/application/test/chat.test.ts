@@ -126,6 +126,38 @@ describe("channels and unread state", () => {
     expect(Exit.isFailure(tooMany)).toBe(true)
   })
 
+  test("the person who opens a DM gets no more rights than the other participants", async () => {
+    const opener = pool[3]!
+    const other = pool[4]!
+    const dm = await runAs(database, opener.actor)(chat.openDm.execute({ userIds: [other.userId] }))
+    const roles = await database.superuser`select role from channel_members
+      where channel_id = ${dm.id} order by role`
+    expect(roles.map((row: { role: string }) => row.role)).toEqual(["member", "member"])
+    const grants = await database.superuser`select role from access_entries
+      where resource_id = ${dm.id} and principal_type = 'user'`
+    expect(grants.map((row: { role: string }) => row.role)).toEqual(["commenter", "commenter"])
+
+    const theirs = await runAs(
+      database,
+      other.actor,
+    )(chat.postMessage.execute({ channelId: dm.id, body: paragraph("mine to keep") }))
+    const deleted = await exitAs(
+      database,
+      opener.actor,
+    )(chat.deleteMessage.execute({ messageId: theirs.id as MessageId }))
+    expect(failureTag(deleted)).toBe("Forbidden")
+    const archived = await exitAs(
+      database,
+      opener.actor,
+    )(chat.archiveChannel.execute({ channelId: dm.id }))
+    expect(failureTag(archived)).not.toBe("success")
+    const own = await exitAs(
+      database,
+      other.actor,
+    )(chat.deleteMessage.execute({ messageId: theirs.id as MessageId }))
+    expect(failureTag(own)).toBe("success")
+  })
+
   test("a non-member cannot post in a private channel", async () => {
     const channel = await newChannel("secret", "private")
     const exit = await exitAs(

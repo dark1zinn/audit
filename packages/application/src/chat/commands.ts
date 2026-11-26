@@ -289,6 +289,7 @@ const setArchived = (channelId: ChannelId, archive: boolean) =>
     const channelStore = yield* ChannelStore
     const userId = yield* currentUser(archive ? "channel.archive" : "channel.unarchive")
     const channel = yield* channelRow(channelId)
+    yield* requireNotDirect(channel, "Direct messages cannot be archived")
     if ((channel.archivedAt !== null) === archive) {
       return yield* invalid(archive ? "Channel is already archived" : "Channel is not archived")
     }
@@ -553,19 +554,11 @@ export const openDm = Command.make("dm.open", {
           createdBy: userId,
         })
         .pipe(Effect.catchTag("UniqueViolation", Effect.die))
+      // Every participant holds the same role: nobody manages a DM, so nobody can archive it or
+      // delete someone else's messages.
       for (const memberId of everyone) {
-        const isCreator = memberId === userId
-        yield* channelStore.insertMember(
-          channelId,
-          memberId as UserId,
-          isCreator ? "manager" : "member",
-        )
-        yield* channelStore.setUserGrant(
-          channelId,
-          memberId as UserId,
-          isCreator ? "manager" : "commenter",
-          userId,
-        )
+        yield* channelStore.insertMember(channelId, memberId as UserId, "member")
+        yield* channelStore.setUserGrant(channelId, memberId as UserId, "commenter", userId)
       }
       yield* authz.rebuild({ containerId: entityOf(channelId) })
       yield* record({
@@ -856,6 +849,9 @@ export const deleteMessage = Command.make("message.delete", {
       if (message.deletedAt !== null) return yield* invalid("Message is already deleted")
       const channel = yield* channelRow(message.channelId as ChannelId)
       if (message.authorId !== userId) {
+        if (channel.kind === "dm" || channel.kind === "group_dm") {
+          return yield* forbidden("message.delete", "Only the author can delete a direct message")
+        }
         const member = yield* memberRow(message.channelId as ChannelId, userId)
         if (member?.role !== "manager") {
           return yield* forbidden(
