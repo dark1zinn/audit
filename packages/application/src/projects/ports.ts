@@ -220,7 +220,8 @@ export interface ProjectStoreShape {
   /** Restores the project's entities soft-deleted at exactly `deletedAt`, bumping versions. */
   readonly restoreProjectEntities: (projectId: ProjectId, deletedAt: Date) => Effect.Effect<void>
   /** The project's own team. */
-  readonly insertProjectTeam: (team: NewProjectTeam) => Effect.Effect<void>
+  /** Fails with `UniqueViolation` when another team already uses the slug. */
+  readonly insertProjectTeam: (team: NewProjectTeam) => Effect.Effect<void, UniqueViolation>
   readonly insertTeamLead: (teamId: TeamId, userId: UserId) => Effect.Effect<void>
   readonly insertAccessGrants: (grants: ReadonlyArray<NewAccessGrant>) => Effect.Effect<void>
   /** Deletes the principal's grant on a container. */

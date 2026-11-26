@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { createTeam } from "@audit/application/identity/commands"
 import { deleteProject, restoreProject, createProject } from "@audit/application/projects/commands"
 import { sidebarProjects } from "@audit/application/projects/queries"
 import { defaultBoardId } from "@audit/application/projects/read"
@@ -76,5 +77,22 @@ describe("project soft delete and restore", () => {
       owner.actor,
     )(createProject.execute({ key: "DUPKEY", name: "Second" }))
     expect(failureTag(exit)).toBe("Conflict")
+  })
+
+  test("a project whose team slug is already taken fails with Conflict and creates nothing", async () => {
+    await runAs(
+      database,
+      owner.actor,
+    )(createTeam.execute({ name: "Slug owner", slug: "slug-team" }))
+    const exit = await exitAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "SLUG", name: "Clashing" }))
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+      _tag: "Conflict",
+      message: "A team with this slug already exists",
+    })
+    const sidebar = await runAs(database, owner.actor)(sidebarProjects())
+    expect(sidebar.some((project) => project.key === "SLUG")).toBe(false)
   })
 })

@@ -304,7 +304,7 @@ export const ProjectStoreLive = Layer.effect(
         db
           .insert(teams)
           .values({ ...team, kind: "project" })
-          .pipe(Effect.asVoid, Effect.orDie),
+          .pipe(Effect.asVoid, Effect.catch(uniqueViolation)),
       insertTeamLead: (teamId, userId) =>
         db
           .insert(teamMembers)

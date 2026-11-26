@@ -239,12 +239,18 @@ export const createProject = Command.make("project.create", {
 
       // The project's own team holds the project's members; its lead can change settings.
       yield* createEntity({ id: teamId, type: "team", title: teamName, projectId })
-      yield* store.insertProjectTeam({
-        id: teamId,
-        name: teamName,
-        slug: `${input.key.toLowerCase()}-team`,
-        projectId,
-      })
+      yield* store
+        .insertProjectTeam({
+          id: teamId,
+          name: teamName,
+          slug: `${input.key.toLowerCase()}-team`,
+          projectId,
+        })
+        .pipe(
+          Effect.catchTag("UniqueViolation", () =>
+            Effect.fail(new Conflict({ message: "A team with this slug already exists" })),
+          ),
+        )
       yield* store.insertTeamLead(teamId, userId)
 
       const accessRows = [
