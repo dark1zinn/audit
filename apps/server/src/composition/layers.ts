@@ -5,14 +5,14 @@ import { PasswordBreaches } from "@audit/application/admin/passwords"
 import { liveAiModels } from "@audit/application/ai/models"
 import { Authz } from "@audit/application/authz"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
-import { PushTransport } from "@audit/application/notifications/push"
-import { vapidConfig } from "@audit/application/notifications/vapid"
 import { blobStoreLayer } from "@audit/infrastructure/blob-store"
 import { AppConfig, type AppConfigShape } from "@audit/application/shared/config"
 import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
+import { vapidConfig } from "@audit/infrastructure/push/vapid"
+import { webPushTransport } from "@audit/infrastructure/push/web-push"
 import { disabledMailer } from "@audit/infrastructure/mail/disabled"
 import { smtpMailer } from "@audit/infrastructure/mail/smtp"
 import { mediaProcessorLayer } from "@audit/infrastructure/media"
@@ -24,7 +24,7 @@ import { observabilityLayer } from "@audit/infrastructure/observability"
 /** Web push always has keys (env or generated per workspace); email stays off until SMTP is set. */
 const notificationTransports = (config: AppConfigShape) =>
   Layer.mergeAll(
-    PushTransport.live(vapidConfig).pipe(Layer.provide(secretsLayer)),
+    webPushTransport(vapidConfig).pipe(Layer.provide(secretsLayer)),
     Option.match(Option.all({ smtp: config.smtpUrl, from: config.mailFrom }), {
       onNone: () => disabledMailer,
       onSome: ({ smtp, from }) => smtpMailer(Redacted.value(smtp), from),

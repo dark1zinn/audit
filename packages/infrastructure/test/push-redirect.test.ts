@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { postPush } from "@audit/application/notifications/push"
+import { postPush } from "@audit/infrastructure/push/web-push"
 
 test("the web push POST does not follow a redirect", async () => {
   let targetHits = 0

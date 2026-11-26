@@ -13,9 +13,10 @@ import { mediaProcessorLayer } from "@audit/infrastructure/media"
 import type { MailMessage, Mailer } from "@audit/application/notifications/mail"
 import { recordingMailer } from "@audit/infrastructure/mail/recording"
 import { PasswordBreaches } from "@audit/application/admin/passwords"
-import { type PostFn, PushTransport } from "@audit/application/notifications/push"
+import type { PushTransport } from "@audit/application/notifications/push"
+import { type PostFn, webPushTransport } from "@audit/infrastructure/push/web-push"
 import type { Resolve } from "@audit/infrastructure/address"
-import { vapidConfig } from "@audit/application/notifications/vapid"
+import { vapidConfig } from "@audit/infrastructure/push/vapid"
 import { AppConfig, type AppConfigShape } from "@audit/application/shared/config"
 import type { BlobStore } from "@audit/application/shared/blob-store"
 import { blobStoreLayer } from "@audit/infrastructure/blob-store"
@@ -144,7 +145,7 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
     Layer.succeed(PasswordBreaches, {
       isBreached: (password) => Effect.succeed(breachedPasswords.has(password)),
     }),
-    PushTransport.live(vapidConfig, post, resolve).pipe(Layer.provide(secretsLayer)),
+    webPushTransport(vapidConfig, post, resolve).pipe(Layer.provide(secretsLayer)),
     // No provider is reachable from tests; AI tests provide fake models explicitly.
     Layer.succeed(AiModels, {
       language: () => Layer.effect(LanguageModel.LanguageModel, Effect.fail(noModels)),
