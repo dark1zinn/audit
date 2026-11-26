@@ -139,6 +139,23 @@ export const FileReadsLive = Layer.effect(
             Effect.map((rows) => rows[0]),
             Effect.orDie,
           ),
+      isWorkspaceLogo: (id) =>
+        db
+          .select({ id: entities.id })
+          .from(workspace)
+          .innerJoin(entities, eq(entities.id, workspace.logoFileId))
+          .where(
+            and(
+              eq(workspace.logoFileId, id),
+              eq(entities.type, "file"),
+              isNull(entities.parentId),
+              isNull(entities.projectId),
+            ),
+          )
+          .pipe(
+            Effect.map((rows) => rows.length > 0),
+            Effect.orDie,
+          ),
     })
   }),
 )

@@ -1,3 +1,4 @@
+import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { NotFound } from "@audit/domain/errors"
 import type { FileLimits } from "@audit/domain/files/schema"
 import type { FileId } from "@audit/domain/ids"
@@ -35,15 +36,21 @@ export interface OpenedFile {
 
 /**
  * Opens a file (or its thumbnail) for download after the access check on the file itself
- * (`file.read`, which resolves through its parent). Invisible, deleted and unreferenced files are
- * not found.
+ * (`file.read`, which resolves through its parent). The workspace's current logo has no parent and
+ * is readable by every active member instead. Invisible, deleted and unreferenced files are not
+ * found.
  */
 export const openFile = (fileId: FileId, variant: "original" | "thumbnail") =>
   Effect.gen(function* () {
     const authz = yield* Authz
     const reads = yield* FileReads
     const blobs = yield* BlobStore
-    yield* authz.requireOn("file.read", fileId)
+    const userId = actorUserId(yield* CurrentActor)
+    const memberReadsLogo =
+      userId !== null &&
+      (yield* reads.isWorkspaceLogo(fileId)) &&
+      (yield* authz.workspaceRole(userId)) !== null
+    if (!memberReadsLogo) yield* authz.requireOn("file.read", fileId)
     const row = yield* reads.findDownload(fileId)
     const key =
       row === undefined ? null : variant === "thumbnail" ? row.thumbnailKey : row.storageKey

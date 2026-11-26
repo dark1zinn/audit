@@ -87,6 +87,11 @@ export interface FileReadsShape {
   readonly sumStoredBytes: () => Effect.Effect<number>
   /** A file whose entity is live and which is not marked unreferenced. */
   readonly findDownload: (id: FileId) => Effect.Effect<FileDownload | undefined>
+  /**
+   * True when the file is the workspace's current logo and has no parent or project, as
+   * `uploadLogo` creates it: a logo id pointing at an attached file grants nothing.
+   */
+  readonly isWorkspaceLogo: (id: FileId) => Effect.Effect<boolean>
 }
 
 export class FileReads extends Context.Service<FileReads, FileReadsShape>()(
