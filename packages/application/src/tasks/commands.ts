@@ -497,6 +497,13 @@ export const updateTask = Command.make("task.update", {
     Effect.gen(function* () {
       const store = yield* TaskStore
       const userId = yield* currentUser("task.update")
+      if (input.parentId !== undefined) {
+        // Reparents on one board run one at a time (board row lock, taken before the task's), so
+        // the cycle walk in `requireParent` sees every committed parent and two concurrent moves
+        // cannot close a loop.
+        const boardId = yield* store.findLiveTaskBoard(input.taskId)
+        if (boardId !== undefined) yield* lockEntity(boardId, "board")
+      }
       const state = yield* loadTaskState(input.taskId)
       const lock = yield* lockEntity(input.taskId, "task")
       yield* checkVersion(lock, input.version, { task: input.taskId })
