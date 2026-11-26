@@ -4,7 +4,8 @@
 import { AiModels } from "@audit/application/ai/models"
 import { Authz } from "@audit/application/authz"
 import { AiUnavailable } from "@audit/domain/ai/errors"
-import { EventBus } from "@audit/application/event-bus"
+import type { EventBus } from "@audit/application/shared/event-bus"
+import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import { type MailMessage, Mailer } from "@audit/application/notifications/mail"
 import { PasswordBreaches } from "@audit/application/admin/passwords"
 import { type PostFn, PushTransport } from "@audit/application/notifications/push"
@@ -126,7 +127,7 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
   )
   const layer = Layer.mergeAll(
     Authz.layer,
-    EventBus.layer,
+    inProcessEventBusLayer,
     blobStoreLayer,
     secretsLayer,
     jobs.layer,

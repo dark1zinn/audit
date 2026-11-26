@@ -4,7 +4,7 @@
  * see, checked per event, and replay missed events after a reconnect.
  */
 import { Authz } from "../authz.ts"
-import { EventBus } from "../event-bus.ts"
+import { EventBus } from "../shared/event-bus.ts"
 import { projects } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"

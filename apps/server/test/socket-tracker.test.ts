@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { EventBus } from "@audit/application/event-bus"
+import { EventBus } from "@audit/application/shared/event-bus"
+import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import type { DomainEvent } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Effect, ManagedRuntime } from "effect"
@@ -12,10 +13,9 @@ import {
 } from "../src/presentation/realtime/socket-tracker.ts"
 
 // The tracker only uses the event bus, so the runtime is built from the bus layer alone.
-const runtime = ManagedRuntime.make(EventBus.layer) as unknown as ManagedRuntime.ManagedRuntime<
-  CollabServices,
-  unknown
->
+const runtime = ManagedRuntime.make(
+  inProcessEventBusLayer,
+) as unknown as ManagedRuntime.ManagedRuntime<CollabServices, unknown>
 
 const USER_A = "00000000-0000-4000-8000-00000000000a" as UserId
 const USER_B = "00000000-0000-4000-8000-00000000000b" as UserId

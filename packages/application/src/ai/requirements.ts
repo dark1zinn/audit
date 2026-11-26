@@ -1,6 +1,6 @@
 /** Services a tool may need. Provided by the assistant turn and the job runner. */
 import type { Authz } from "../authz.ts"
-import type { EventBus } from "../event-bus.ts"
+import type { EventBus } from "../shared/event-bus.ts"
 import type { CurrentActor } from "@audit/domain/actor"
 import type { Db } from "@audit/infrastructure/database"
 import type { Jobs } from "@audit/application/shared/jobs"

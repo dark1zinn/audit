@@ -6,7 +6,7 @@
 import { Db } from "@audit/infrastructure/database"
 import { sql } from "drizzle-orm"
 import { Effect, Queue, Stream } from "effect"
-import { EventBus } from "./event-bus.ts"
+import { EventBus } from "./shared/event-bus.ts"
 import { loadTrailKey } from "./trail-key.ts"
 
 const BATCH = 500

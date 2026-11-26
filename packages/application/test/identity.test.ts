@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import * as identity from "@audit/application/identity/commands"
-import { EventBus } from "@audit/application/event-bus"
+import { EventBus } from "@audit/application/shared/event-bus"
 import { chainTrail } from "@audit/application/trail-chain"
 import { verifyTrail } from "@audit/application/trail-queries"
 import { defaultWorkspaceSettings } from "@audit/domain/identity/schema"

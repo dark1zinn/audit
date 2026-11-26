@@ -10,7 +10,7 @@ import { and, eq, gt } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import type { EffectDrizzleError, EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
 import { SqlClient, type SqlError } from "effect/sql"
-import { EventBus } from "./event-bus.ts"
+import { EventBus } from "./shared/event-bus.ts"
 import { CommandScope, writeTrail } from "./trail.ts"
 
 export interface CommandSpec<I, IE, O, OE, E, R, EA, RA> {

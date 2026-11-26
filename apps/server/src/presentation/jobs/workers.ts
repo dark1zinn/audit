@@ -1,5 +1,5 @@
 import type { Authz } from "@audit/application/authz"
-import type { EventBus } from "@audit/application/event-bus"
+import type { EventBus } from "@audit/application/shared/event-bus"
 import type { AiModels } from "@audit/application/ai/models"
 import type { Secrets } from "@audit/application/shared/secrets"
 import { reembedAll, reembedJob } from "@audit/application/ai/reembed"

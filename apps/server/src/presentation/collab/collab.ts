@@ -7,7 +7,7 @@
  * last editing user. Restores are pushed into live documents from the EventBus.
  */
 import { Authz } from "@audit/application/authz"
-import { EventBus } from "@audit/application/event-bus"
+import { EventBus } from "@audit/application/shared/event-bus"
 import { loadDocState, saveDocContent } from "@audit/application/docs/content"
 import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@audit/domain/actor"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"

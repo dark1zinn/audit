@@ -4,7 +4,7 @@
 import { PasswordBreaches } from "@audit/application/admin/passwords"
 import { liveAiModels } from "@audit/application/ai/models"
 import { Authz } from "@audit/application/authz"
-import { EventBus } from "@audit/application/event-bus"
+import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import { Mailer } from "@audit/application/notifications/mail"
 import { PushTransport } from "@audit/application/notifications/push"
 import { vapidConfig } from "@audit/application/notifications/vapid"
@@ -37,7 +37,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
   )
   const services = Layer.mergeAll(
     Authz.layer,
-    EventBus.layer,
+    inProcessEventBusLayer,
     blobStoreLayer,
     PasswordBreaches.live,
     outboundHttp,

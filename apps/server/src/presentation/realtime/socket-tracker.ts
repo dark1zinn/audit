@@ -6,7 +6,7 @@
  * affected user's sockets. Access-shaped changes re-check every socket. A periodic sweep covers
  * session revocation, which emits no domain event. Clients reconnect and re-authorise.
  */
-import { EventBus } from "@audit/application/event-bus"
+import { EventBus } from "@audit/application/shared/event-bus"
 import {
   BoardChanged,
   DocChanged,
