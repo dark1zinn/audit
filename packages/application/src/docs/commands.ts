@@ -314,6 +314,7 @@ export const deleteDoc = Command.make("doc.delete", {
       const lock = yield* lockEntity(input.docId, "doc")
       yield* checkVersion(lock, input.version, { doc: input.docId })
       const doc = yield* loadDoc(input.docId)
+      if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       const store = yield* DocsStore
       const reads = yield* DocsReads
       // Every live doc below goes too, so the actor must be allowed to delete each one. A hidden
@@ -414,6 +415,8 @@ export const grantDocAccess = Command.make("doc.access.grant", {
     Effect.gen(function* () {
       const store = yield* DocsStore
       const userId = yield* currentUser("doc.access.grant")
+      const doc = yield* loadDoc(input.docId)
+      if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       const principal = yield* resolvePrincipal(input)
       yield* store.deleteAccess(input.docId, principal)
       yield* store.insertAccess({
@@ -422,7 +425,6 @@ export const grantDocAccess = Command.make("doc.access.grant", {
         role: input.role,
         grantedBy: userId,
       })
-      const doc = yield* loadDoc(input.docId)
       yield* record({
         action: "doc.access.grant",
         entityId: input.docId,
@@ -451,9 +453,10 @@ export const revokeDocAccess = Command.make("doc.access.revoke", {
     Effect.gen(function* () {
       const store = yield* DocsStore
       const userId = yield* currentUser("doc.access.revoke")
+      const doc = yield* loadDoc(input.docId)
+      if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       const principal = yield* resolvePrincipal(input)
       yield* store.deleteAccess(input.docId, principal)
-      const doc = yield* loadDoc(input.docId)
       yield* record({
         action: "doc.access.revoke",
         entityId: input.docId,
@@ -482,6 +485,7 @@ export const createDocVersion = Command.make("doc.version.create", {
     Effect.gen(function* () {
       const userId = yield* currentUser("doc.version.create")
       const doc = yield* loadDoc(input.docId)
+      if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       const number = yield* snapshotDoc(input.docId, "named", input.label, userId)
       const reads = yield* DocsReads
       const row = yield* reads.findVersionByNumber(input.docId, number)
