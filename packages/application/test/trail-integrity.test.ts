@@ -96,6 +96,28 @@ describe("trail integrity", () => {
     expect(Exit.isFailure(await attempt)).toBe(true)
   })
 
+  test("the app login cannot move legacy_through, but can still reseal the key", async () => {
+    const database = await seeded()
+    // The test runtime connects as the app login (audit_app).
+    const asApp = (statement: string) =>
+      database.runtime.runPromise(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+          yield* sql.unsafe(statement)
+        }).pipe(Effect.exit),
+      )
+    // Raising legacy_through would downgrade the keyed chain to SHA-256 anyone can rebuild.
+    const raise = await asApp("update trail_key set legacy_through = 1000000")
+    expect(Exit.isFailure(raise) ? Cause.pretty(raise.cause) : "").toContain("permission denied")
+    const reseal = await asApp(
+      "update trail_key set key_ciphertext = key_ciphertext, key_nonce = key_nonce",
+    )
+    expect(Exit.isSuccess(reseal)).toBe(true)
+    const [row] = await database.superuser`select legacy_through::int as n from trail_key`
+    expect(row.n).toBe(0)
+    expect((await verify(database)).ok).toBe(true)
+  })
+
   test("retention, run as the app login, deletes only rows past the cutoff", async () => {
     const database = await seeded()
     await database.superuser`alter table trail_events disable trigger trail_events_append_only`

@@ -417,7 +417,7 @@ export const trailEvents = pgTable(
 /**
  * The sealed HMAC key of the trail chain: one row, created by the migration and filled on first
  * write. Entries with chain_pos <= legacyThrough predate the key and were chained with unkeyed
- * SHA-256.
+ * SHA-256. The app login may only update the sealed key columns: legacyThrough never changes.
  */
 export const trailKey = pgTable(
   "trail_key",
