@@ -1,9 +1,14 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { createProvider } from "@audit/application/ai/commands"
 import { createConversation, deleteConversation } from "@audit/application/ai/conversations"
-import { approveProposal, listProposals, proposeChange } from "@audit/application/ai/proposals"
+import {
+  approveProposal,
+  listProposals,
+  proposeChange,
+  rejectProposal,
+} from "@audit/application/ai/proposals"
 import { docEditRequest } from "@audit/application/ai/tool-commands"
-import { importDoc } from "@audit/application/docs/commands"
+import { importDoc, setDocRestricted } from "@audit/application/docs/commands"
 import { saveDocContent } from "@audit/application/docs/content"
 import { aiSettings, docs, trailEvents } from "@audit/db/schema"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
@@ -12,7 +17,7 @@ import { markdownToJson } from "@audit/editor/markdown"
 import { jsonToState, stateToJson } from "@audit/editor/ydoc"
 import { Db } from "@audit/infrastructure/database"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
-import { type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
+import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 
@@ -219,4 +224,53 @@ test("deleting a conversation deletes its proposals and the doc text they hold",
   const rows = await database.superuser`
     select id from ai_proposals where id = ${outcome.proposalId}`
   expect(rows).toHaveLength(0)
+})
+
+test("a doc edit proposal disappears from the list once its doc is hidden from the proposer", async () => {
+  const member = await addPerson(database, owner, "Nora", "member")
+  const shared = await runAs(
+    database,
+    owner.actor,
+  )(
+    importDoc.execute({
+      parentId: WORKSPACE_SPACE_ID as EntityId,
+      markdown: "# Shared\n\nText Nora could read.",
+      title: "Shared",
+    }),
+  )
+  const sharedId = shared.id as DocId
+  const conversation = await runAs(
+    database,
+    member.actor,
+  )(createConversation.execute({ title: "Nora's chat" }))
+  const draft = await runAs(
+    database,
+    member.actor,
+  )(docEditRequest({ docId: sharedId, markdown: "# Shared\n\nRewritten." }))
+  const outcome = await runAs(
+    database,
+    member.actor,
+  )(
+    proposeChange.execute({
+      ...draft,
+      tool: "propose_doc_edit",
+      autoApprovable: false,
+      conversationId: conversation.id,
+    }),
+  )
+  const listedIds = async (): Promise<ReadonlyArray<string>> =>
+    (await runAs(database, member.actor)(listProposals(null))).map((proposal) => proposal.id)
+  expect(await listedIds()).toContain(outcome.proposalId)
+
+  await runAs(
+    database,
+    owner.actor,
+  )(setDocRestricted.execute({ docId: sharedId, restricted: true }))
+
+  expect(await listedIds()).not.toContain(outcome.proposalId)
+  const error = await runAs(
+    database,
+    member.actor,
+  )(rejectProposal.execute({ proposalId: outcome.proposalId }).pipe(Effect.flip))
+  expect(error._tag).toBe("NotFound")
 })

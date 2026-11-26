@@ -13,7 +13,8 @@ import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"
 import { notify } from "../notifications/notify.ts"
 import { record } from "../trail.ts"
-import { AiConversationStore, AiProposalStore } from "./ports.ts"
+import { Authz } from "../authz.ts"
+import { AiConversationStore, AiProposalStore, type ProposalRecord } from "./ports.ts"
 import { proposalCommands } from "./proposal-commands.ts"
 
 export const PROPOSAL_TTL_MS = 24 * 60 * 60 * 1000
@@ -167,12 +168,26 @@ export const proposeChange = Command.make("ai.propose", {
     }),
 })
 
+/**
+ * Whether the caller may still see a proposal. A doc edit holds the doc's text, so it is hidden
+ * once the caller can no longer read that doc.
+ */
+const stillVisible = (row: ProposalRecord) =>
+  Effect.gen(function* () {
+    if (row.command !== "doc.edit.apply") return true
+    const input = row.input as { readonly docId?: unknown } | null
+    if (typeof input?.docId !== "string") return false
+    const authz = yield* Authz
+    return yield* authz.can("doc.read", input.docId as EntityId)
+  })
+
 const ownProposal = (proposalId: string, action: string) =>
   Effect.gen(function* () {
     const store = yield* AiProposalStore
     const userId = yield* actingUser(action)
     const row = yield* store.findOwnProposal(userId, proposalId)
-    if (row === undefined) return yield* new NotFound({ entity: "ai_proposal", id: proposalId })
+    if (row === undefined || !(yield* stillVisible(row)))
+      return yield* new NotFound({ entity: "ai_proposal", id: proposalId })
     return row
   })
 
@@ -250,11 +265,15 @@ export const expireProposals = () =>
     yield* store.expirePendingProposals(new Date())
   })
 
-/** The current user's proposals, newest first, optionally for one conversation. */
+/**
+ * The current user's proposals, newest first, optionally for one conversation. Doc edits on docs
+ * the user can no longer read are left out.
+ */
 export const listProposals = (conversationId: AiConversationId | null) =>
   Effect.gen(function* () {
     const store = yield* AiProposalStore
     const userId = yield* actingUser("ai.proposal.list")
     const rows = yield* store.listProposals(userId, conversationId, 100)
-    return rows.map((row) => Schema.decodeUnknownSync(AiProposal)(row))
+    const visible = yield* Effect.filter(rows, stillVisible)
+    return visible.map((row) => Schema.decodeUnknownSync(AiProposal)(row))
   })
