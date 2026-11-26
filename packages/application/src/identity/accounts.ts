@@ -2,7 +2,7 @@
  * Account creation shared by first-run setup and invite acceptance. Writes the Better Auth user and
  * credential rows directly, so the account, its membership and its grants commit together.
  */
-import { Conflict } from "@audit/domain/errors"
+import { Conflict, ValidationError } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
 import type { Locale } from "@audit/domain/identity/schema"
 import type { WorkspaceRole } from "@audit/domain/roles"
@@ -23,8 +23,15 @@ export type NewAccount = {
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()
 
+/** Refuses a time zone the runtime does not know; quiet hours and reminders format dates in it. */
+export const checkTimezone = (timezone: string | undefined) =>
+  timezone === undefined || Intl.supportedValuesOf("timeZone").includes(timezone)
+    ? Effect.void
+    : Effect.fail(new ValidationError({ message: "Unknown time zone", field: "timezone" }))
+
 export const createAccount = (input: NewAccount) =>
   Effect.gen(function* () {
+    yield* checkTimezone(input.timezone)
     const store = yield* IdentityStore
     const email = normalizeEmail(input.email)
     const userId = yield* newId<UserId>()

@@ -303,6 +303,54 @@ describe("invites", () => {
     const token = await inviteToken(admin, { role: "member" })
     expect(failureTag(await acceptWith(token, "unchecked@example.test"))).toBe("success")
   })
+
+  test("accepting refuses an unknown time zone", async () => {
+    const token = await inviteToken(admin, { role: "member" })
+    const refused = await exitAs(
+      database,
+      system,
+    )(
+      identity.acceptInvite.execute({
+        token,
+        name: "Martian",
+        email: "martian@example.test",
+        password: PASSWORD,
+        timezone: "Mars/Olympus",
+      }),
+    )
+    expect(
+      Exit.isFailure(refused) && Option.getOrUndefined(Cause.findErrorOption(refused.cause)),
+    ).toMatchObject({ _tag: "ValidationError", field: "timezone" })
+    const [row] =
+      await database.superuser`select count(*)::int as n from "user" where email = 'martian@example.test'`
+    expect(row.n).toBe(0)
+  })
+})
+
+describe("setup", () => {
+  test("first-run setup refuses an unknown time zone", async () => {
+    const fresh = await makeTestDatabase()
+    try {
+      const refused = await exitAs(
+        fresh,
+        system,
+      )(
+        identity.completeSetup.execute({
+          token: "unused",
+          workspaceName: "Mars",
+          name: "Owner",
+          email: "owner@example.test",
+          password: PASSWORD,
+          timezone: "Mars/Olympus",
+        }),
+      )
+      expect(
+        Exit.isFailure(refused) && Option.getOrUndefined(Cause.findErrorOption(refused.cause)),
+      ).toMatchObject({ _tag: "ValidationError", field: "timezone" })
+    } finally {
+      await fresh.drop()
+    }
+  }, 30_000)
 })
 
 describe("member administration", () => {

@@ -52,13 +52,23 @@ const minutesOfDay = (hhmm: string): number => {
   return hours! * 60 + minutes!
 }
 
-const localMinutes = (instant: Date, timezone: string): number => {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: timezone,
+const clockFormat = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone,
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(instant)
+  })
+
+/** Minutes past midnight at `instant` in `timezone`; an unknown zone counts as UTC. */
+const localMinutes = (instant: Date, timezone: string): number => {
+  let format: Intl.DateTimeFormat
+  try {
+    format = clockFormat(timezone)
+  } catch {
+    format = clockFormat("UTC")
+  }
+  const parts = format.formatToParts(instant)
   const hours = Number(parts.find((part) => part.type === "hour")?.value)
   const minutes = Number(parts.find((part) => part.type === "minute")?.value)
   return hours * 60 + minutes

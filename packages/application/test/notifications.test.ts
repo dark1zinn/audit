@@ -11,7 +11,7 @@ import {
 } from "@audit/application/notifications/commands"
 import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications/account-mail"
 import { deliverNotification } from "@audit/application/notifications/deliver"
-import { deliverJob, notify } from "@audit/application/notifications/notify"
+import { deliverJob, notify, quietHoursEnd } from "@audit/application/notifications/notify"
 import { myNotifications } from "@audit/application/notifications/queries"
 import { defaultBoardId } from "@audit/application/projects/read"
 import {
@@ -197,6 +197,13 @@ describe("no leaks after access is lost", () => {
 })
 
 describe("burst and quiet hours", () => {
+  test("quiet hours in an unknown time zone are read in UTC instead of throwing", () => {
+    const instant = new Date("2026-03-01T12:00:00Z")
+    expect(
+      quietHoursEnd(instant, { timezone: "Mars/Olympus", quietStart: "11:00", quietEnd: "13:00" }),
+    ).toEqual(new Date("2026-03-01T13:00:00Z"))
+  })
+
   test("three rapid changes fold into one notice with a count", async () => {
     const person = await addPerson(database, owner, "Caio", "member")
     for (let i = 0; i < 3; i++) {

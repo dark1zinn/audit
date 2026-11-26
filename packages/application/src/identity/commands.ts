@@ -28,7 +28,7 @@ import { inviteMailJob, sendResetPasswordEmail } from "../notifications/account-
 import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
 import { diff, emit, record } from "../trail.ts"
-import { createAccount, normalizeEmail } from "./accounts.ts"
+import { checkTimezone, createAccount, normalizeEmail } from "./accounts.ts"
 import { inviteStatus, readSettings, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
 import { newId } from "../shared/ids.ts"
@@ -450,12 +450,7 @@ export const updateProfile = Command.make("profile.updated", {
     Effect.gen(function* () {
       const store = yield* IdentityStore
       const userId = yield* currentUserId
-      if (
-        input.timezone !== undefined &&
-        !Intl.supportedValuesOf("timeZone").includes(input.timezone)
-      ) {
-        return yield* new ValidationError({ message: "Unknown time zone", field: "timezone" })
-      }
+      yield* checkTimezone(input.timezone)
       const before = yield* store.findProfile(userId)
       if (before === undefined) return yield* new NotFound({ entity: "member", id: userId })
       const changes = diff(before, input, ["displayName", "title", "timezone", "locale"])
