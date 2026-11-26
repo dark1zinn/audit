@@ -72,16 +72,20 @@ const grantedNodes = (userId: SQL) => sql`(
 )`
 
 /**
- * True when the user is a workspace owner or admin and the entity under `alias` is project content
- * (a project, or anything carrying `project_id`) or a doc, restricted or not. DMs, non-project
- * channels and personal calendars carry no `project_id` and are not docs, so they stay private.
+ * True when the user is a workspace owner or admin and an entity of `type` in project `projectId`
+ * is project content (a project, or anything carrying `project_id`) or a doc, restricted or not.
+ * DMs, non-project channels and personal calendars carry no `project_id` and are not docs, so they
+ * stay private.
  */
-const adminManaged = (userId: SQL, alias: string) => sql`(
+export const adminManagedKind = (userId: SQL, type: SQL, projectId: SQL) => sql`(
   exists (select 1 from workspace_members adm_m
     where adm_m.user_id = ${userId} and adm_m.role in ('owner', 'admin'))
-  and (${sql.raw(alias)}.type = 'project' or ${sql.raw(alias)}.project_id is not null
-    or ${sql.raw(alias)}.type = 'doc')
+  and (${type} = 'project' or ${projectId} is not null or ${type} = 'doc')
 )`
+
+/** `adminManagedKind` for the entity under `alias`. */
+const adminManaged = (userId: SQL, alias: string) =>
+  adminManagedKind(userId, sql.raw(`${alias}.type`), sql.raw(`${alias}.project_id`))
 
 /** The user's role on one entity, or no row when they have none. */
 export const roleOnEntity = (userId: UserId, entityId: EntityId) => sql`
@@ -117,7 +121,10 @@ export const roleOnEntity = (userId: UserId, entityId: EntityId) => sql`
 export const visibleTo = (
   userId: UserId | SQL,
   idColumn: SQL,
-  /** Same grants, but soft-deleted entities count: "could this user see it before deletion". */
+  /**
+   * Same grants, but soft-deleted entities count: "could this user see it before deletion". A
+   * deleted container has no `container_access` rows left, so the grants held on its path count.
+   */
   options: { readonly includeDeleted?: boolean } = {},
 ) => sql`(${activeUser(sql`${userId}`)}
   and exists (
@@ -128,7 +135,14 @@ export const visibleTo = (
         or ${visibleProjectTeam(sql`${userId}`, "vis_e")}
         or exists (
           select 1 from entities vis_d
-          where vis_d.id = any(vis_e.access_path) and ${inDirectory("vis_d")}))
+          where vis_d.id = any(vis_e.access_path) and ${inDirectory("vis_d")})
+        ${
+          options.includeDeleted === true
+            ? sql`or (vis_e.deleted_at is not null and exists (
+          select 1 from access_entries ae
+          where ae.resource_id = any(vis_e.access_path) and ${entryMatchesUser(sql`${userId}`)}))`
+            : sql``
+        })
 ))`
 
 /** Highest own grant on container `c` for member `m`. */

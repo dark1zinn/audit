@@ -1,3 +1,4 @@
+import { CurrentActor } from "@audit/domain/actor"
 import type {
   TrailFilter,
   TrailHead,
@@ -11,14 +12,18 @@ import { loadTrailKey } from "./trail-key.ts"
 
 const DEFAULT_LIMIT = 50
 
-/** Newest first, filtered; admins and owners only. */
+/**
+ * Newest first, filtered; admins and owners only. Rows about things the caller cannot see (other
+ * people's DMs, private channels they are not in, personal calendars) are left out.
+ */
 export const listTrail = (filter: TrailFilter) =>
   Effect.gen(function* () {
     const authz = yield* Authz
     yield* authz.requireCapability("trail.read")
+    const viewer = yield* CurrentActor
     const store = yield* TrailStore
     const limit = filter.limit ?? DEFAULT_LIMIT
-    const rows = yield* store.listEvents({ ...filter, limit: limit + 1 })
+    const rows = yield* store.listEvents(viewer, { ...filter, limit: limit + 1 })
     const page = rows.slice(0, limit)
     return {
       events: page,

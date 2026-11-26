@@ -59,8 +59,18 @@ export interface TrailUnchainedCounts {
 export interface TrailStoreShape {
   /** Inserts one unchained audit row; joins the running transaction. */
   readonly append: (row: TrailRow) => Effect.Effect<void>
-  /** Newest first (by `seq`), with the actor's display name; at most `query.limit` rows. */
-  readonly listEvents: (query: TrailEventQuery) => Effect.Effect<ReadonlyArray<TrailEvent>>
+  /**
+   * Newest first (by `seq`), with the actor's display name; at most `query.limit` rows, all of them
+   * readable by `viewer`. A row is readable when it names no entity, or names one `viewer` can see
+   * or could see before it was deleted; a row whose `details.channelId` names a channel also needs
+   * that channel. Once an entity is purged, its row stays only when it is content `viewer` manages
+   * as an owner or admin (project content and docs) or when its channel is readable. A system viewer
+   * reads every row.
+   */
+  readonly listEvents: (
+    viewer: Actor,
+    query: TrailEventQuery,
+  ) => Effect.Effect<ReadonlyArray<TrailEvent>>
   /**
    * Checks every chained row: its hash (legacy SHA-256 up to `trail_key.legacy_through`, HMAC under
    * `key` after), its link to the previous row and its position.

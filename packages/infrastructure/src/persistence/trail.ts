@@ -3,12 +3,13 @@
  */
 import { TrailStore } from "@audit/application/trail"
 import { trailEvents, trailKey, userProfiles } from "@audit/db/schema"
-import type { Actor } from "@audit/domain/actor"
+import { type Actor, actorUserId } from "@audit/domain/actor"
 import type { EntityId, ProjectId, TrailEventId, UserId } from "@audit/domain/ids"
 import type { TrailDiff, TrailEvent, TrailMeta } from "@audit/domain/trail/schema"
 import { and, desc, eq, gte, isNull, lt, lte, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
+import { adminManagedKind, visibleTo } from "./access.ts"
 
 const actorColumns = (actor: Actor) => {
   switch (actor._tag) {
@@ -39,6 +40,26 @@ const toEvent = (
   meta: row.meta as TrailMeta,
 })
 
+/**
+ * Rows `viewer` may read (see `TrailStoreShape.listEvents`): the subject entity is visible, deleted
+ * or not; a purged subject falls back to its channel or to owner/admin management of its kind; a
+ * channel named in `details.channelId` must be visible too.
+ */
+const readableBy = (viewer: Actor): SQL | undefined => {
+  const userId = actorUserId(viewer)
+  if (userId === null) return undefined
+  const viewerId = sql`${userId}`
+  const entityId = sql`${trailEvents.entityId}`
+  const channelId = sql`(${trailEvents.meta} -> 'details' ->> 'channelId')`
+  return sql`((${entityId} is null
+      or ${visibleTo(userId, entityId, { includeDeleted: true })}
+      or (not exists (select 1 from entities tr_e where tr_e.id = ${entityId})
+        and (${channelId} is not null
+          or ${adminManagedKind(viewerId, sql`${trailEvents.entityType}`, sql`${trailEvents.projectId}`)})))
+    and (${channelId} is null
+      or ${visibleTo(userId, sql`${channelId}::uuid`, { includeDeleted: true })}))`
+}
+
 export const TrailStoreLive = Layer.effect(
   TrailStore,
   Effect.gen(function* () {
@@ -58,8 +79,10 @@ export const TrailStoreLive = Layer.effect(
           })
           .pipe(Effect.asVoid, Effect.orDie),
 
-      listEvents: (query) => {
+      listEvents: (viewer, query) => {
         const conditions: Array<SQL> = []
+        const readable = readableBy(viewer)
+        if (readable !== undefined) conditions.push(readable)
         if (query.actorId !== undefined) {
           conditions.push(
             sql`(${trailEvents.actorId} = ${query.actorId} or ${trailEvents.onBehalfOf} = ${query.actorId})`,
