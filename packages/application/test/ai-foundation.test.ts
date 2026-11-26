@@ -12,6 +12,7 @@ import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fi
 import { fakeEmbeddingModel } from "@audit/infrastructure/ai/fake"
 import { eq } from "drizzle-orm"
 import { Cause, Effect, Exit, Layer, Option, Stream } from "effect"
+import { aiProviderGatewayLayer } from "@audit/infrastructure/ai/gateway"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as LanguageModel from "effect/ai/LanguageModel"
@@ -57,6 +58,11 @@ const fakeHttp = HttpClient.make((request) =>
       new Response(body, { status: fakeStatus, headers: { "content-type": "application/json" } }),
     )
   }),
+)
+
+/** The admin gateway over the fake HTTP boundary (fresh: the test runtime already built one). */
+const fakeGateway = Layer.fresh(aiProviderGatewayLayer).pipe(
+  Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
 )
 
 const failureTag = (exit: Exit.Exit<unknown, unknown>) =>
@@ -198,10 +204,7 @@ test("connection test goes through the provider layer at the HTTP boundary", asy
   const ok = await database.runtime.runPromise(
     testProvider
       .execute({ providerId: providerId as never })
-      .pipe(
-        Effect.provideService(CurrentActor, owner.actor),
-        Effect.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
-      ),
+      .pipe(Effect.provideService(CurrentActor, owner.actor), Effect.provide(fakeGateway)),
   )
   expect(ok.ok).toBe(true)
   expect(seenRequests.some((url) => url.startsWith(BASE_URL))).toBe(true)
@@ -211,10 +214,7 @@ test("connection test goes through the provider layer at the HTTP boundary", asy
   const failed = await database.runtime.runPromise(
     testProvider
       .execute({ providerId: providerId as never })
-      .pipe(
-        Effect.provideService(CurrentActor, owner.actor),
-        Effect.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
-      ),
+      .pipe(Effect.provideService(CurrentActor, owner.actor), Effect.provide(fakeGateway)),
   )
   expect(failed.ok).toBe(false)
   expect(JSON.stringify(failed)).not.toContain("SECRETKEY")

@@ -2,6 +2,7 @@
  * Infrastructure layers shared by every entry point: the server, the CLI and the search benchmark.
  */
 import { PasswordBreaches } from "@audit/application/admin/passwords"
+import { aiProviderGatewayLayer } from "@audit/infrastructure/ai/gateway"
 import { liveAiModels } from "@audit/infrastructure/ai/models"
 import { Authz } from "@audit/application/authz"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
@@ -47,6 +48,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
     PasswordBreaches.live,
     outboundHttp,
     liveAiModels.pipe(Layer.provide(outboundHttp)),
+    aiProviderGatewayLayer.pipe(Layer.provide(outboundHttp)),
     secretsLayer,
     notificationTransports(config),
     pgBossLayer({

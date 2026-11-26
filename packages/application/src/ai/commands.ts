@@ -3,9 +3,7 @@
  * command needs `ai.configure` (owners and admins). Trail details never carry a key, only whether
  * one is set.
  */
-import { testConnection } from "@audit/infrastructure/ai/connection"
 import { supportsEmbeddings } from "@audit/domain/ai/provider"
-import { guardedHttp, validateBaseUrl } from "@audit/infrastructure/ai/provider"
 import { aiProviders } from "@audit/db/schema"
 import { ValidationError, NotFound } from "@audit/domain/errors"
 import {
@@ -17,15 +15,14 @@ import {
 } from "@audit/domain/ai/schema"
 import type { AiProviderKind } from "@audit/domain/ai/schema"
 import { AiProviderId } from "@audit/domain/ids"
-import { AppConfig } from "../shared/config.ts"
 import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "../shared/jobs.ts"
 import { eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
-import { HttpClient } from "effect/http/HttpClient"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { reembedJob } from "./reembed.ts"
+import { AiProviderGateway } from "./ports.ts"
 import { readAiSettings, writeAiSettings } from "./settings.ts"
 import {
   hasEmbeddings,
@@ -73,8 +70,8 @@ const checkProvider = (
 const checkBaseUrl = (baseUrl: string) =>
   Effect.gen(function* () {
     if (baseUrl === "") return
-    const config = yield* AppConfig
-    yield* validateBaseUrl(baseUrl, { allowPrivate: config.aiAllowPrivateBaseUrl })
+    const gateway = yield* AiProviderGateway
+    yield* gateway.validateBaseUrl(baseUrl)
   })
 
 const ProviderIdInput = Schema.Struct({ providerId: AiProviderId })
@@ -260,14 +257,8 @@ export const testProvider = Command.make("ai.testProvider", {
       const db = yield* Db
       const config = yield* providerConfigFor(providerId)
       if (config.baseUrl !== null) yield* checkBaseUrl(config.baseUrl)
-      const http = yield* HttpClient
-      const app = yield* AppConfig
-      const result = yield* testConnection(config).pipe(
-        Effect.provideService(
-          HttpClient,
-          guardedHttp(http, { allowPrivate: app.aiAllowPrivateBaseUrl }),
-        ),
-      )
+      const gateway = yield* AiProviderGateway
+      const result = yield* gateway.testConnection(config)
       yield* db
         .update(aiProviders)
         .set({

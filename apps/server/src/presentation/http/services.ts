@@ -1,4 +1,5 @@
 import type { AiModels } from "@audit/application/ai/models"
+import type { AiProviderGateway } from "@audit/application/ai/ports"
 import type { Authz } from "@audit/application/authz"
 import type { EventBus } from "@audit/application/shared/event-bus"
 import type { IdGenerator } from "@audit/application/shared/ids"
@@ -28,6 +29,7 @@ export type ServerServices =
   | Mailer
   | Secrets
   | AiModels
+  | AiProviderGateway
   | HttpClient
   | Jobs
   | BlobStore

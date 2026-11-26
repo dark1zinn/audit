@@ -6,6 +6,7 @@ import { AppConfig } from "@audit/application/shared/config"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { type Person, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Effect, Exit, Layer, Option } from "effect"
+import { aiProviderGatewayLayer } from "@audit/infrastructure/ai/gateway"
 import * as HttpClient from "effect/http/HttpClient"
 
 const PUBLIC_A = "https://93.184.216.34/v1"
@@ -34,10 +35,14 @@ const run = <A, E>(
     Effect.exit(
       effect.pipe(
         Effect.provideService(CurrentActor, owner.actor),
-        Effect.provideService(AppConfig, {
-          ...database.config,
-          aiAllowPrivateBaseUrl: allowPrivate,
-        }),
+        Effect.provide(
+          Layer.fresh(aiProviderGatewayLayer).pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient, refusingHttp)),
+            Layer.provide(
+              Layer.succeed(AppConfig, { ...database.config, aiAllowPrivateBaseUrl: allowPrivate }),
+            ),
+          ),
+        ),
       ),
     ),
   )
@@ -126,10 +131,6 @@ test("changing baseUrl requires a new apiKey in the same request", async () => {
 test("connection test refuses a stored private base URL", async () => {
   const created = await create(PRIVATE, true)
   if (Exit.isFailure(created)) throw new Error("setup failed")
-  const exit = await run(
-    testProvider
-      .execute({ providerId: created.value.id })
-      .pipe(Effect.provide(Layer.succeed(HttpClient.HttpClient, refusingHttp))),
-  )
+  const exit = await run(testProvider.execute({ providerId: created.value.id }))
   expect(failureTag(exit)).toBe("ValidationError")
 })

@@ -2,6 +2,8 @@
  * A fresh, migrated database per test file, so suites run in parallel without sharing state.
  */
 import { AiModels } from "@audit/application/ai/models"
+import type { AiProviderGateway } from "@audit/application/ai/ports"
+import { aiProviderGatewayLayer } from "@audit/infrastructure/ai/gateway"
 import { Authz } from "@audit/application/authz"
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import type { EventBus } from "@audit/application/shared/event-bus"
@@ -29,6 +31,7 @@ import type { SqlClient } from "effect/sql"
 import { SQL } from "bun"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import * as LanguageModel from "effect/ai/LanguageModel"
+import * as HttpClient from "effect/http/HttpClient"
 import { Effect, Layer, ManagedRuntime, Option, Redacted } from "effect"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -75,8 +78,10 @@ export type TestServices =
   | PasswordBreaches
   | PushTransport
   | AiModels
+  | AiProviderGateway
 
 const noModels = new AiUnavailable({ message: "No AI provider in tests" })
+const noOutboundHttp = HttpClient.make(() => Effect.die("No outbound HTTP in tests"))
 
 export interface PushRequest {
   readonly url: string
@@ -151,6 +156,10 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
       language: () => Layer.effect(LanguageModel.LanguageModel, Effect.fail(noModels)),
       embedding: () => Layer.effect(EmbeddingModel.EmbeddingModel, Effect.fail(noModels)),
     }),
+    // Base URL checks run for real; connection tests provide their own gateway over a fake client.
+    aiProviderGatewayLayer.pipe(
+      Layer.provide(Layer.succeed(HttpClient.HttpClient, noOutboundHttp)),
+    ),
   ).pipe(Layer.provideMerge(base))
   const runtime = ManagedRuntime.make(layer.pipe(Layer.orDie))
 
