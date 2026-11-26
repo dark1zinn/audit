@@ -10,10 +10,11 @@ import type { EntityId, ProjectId } from "@audit/domain/ids"
 import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
+import { newId } from "./shared/ids.ts"
 
 export interface NewEntity<Id extends EntityId> {
   readonly type: EntityType
-  /** Pre-generated id (Bun.randomUUIDv7), so the type row can share it. */
+  /** Pre-generated id (see `newId`), so the type row can share it. */
   readonly id?: Id
   readonly title: string
   readonly searchText?: string
@@ -27,7 +28,7 @@ export const createEntity = <Id extends EntityId>(input: NewEntity<Id>) =>
   Effect.gen(function* () {
     const db = yield* Db
     const actor = yield* CurrentActor
-    const id = input.id ?? (Bun.randomUUIDv7() as Id)
+    const id = input.id ?? (yield* newId<Id>())
     yield* db.insert(entities).values({
       id,
       type: input.type,

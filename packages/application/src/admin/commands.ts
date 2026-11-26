@@ -16,7 +16,7 @@ import {
 import type { FileId } from "@audit/domain/ids"
 import { FileRef } from "@audit/domain/files/schema"
 import { Db } from "@audit/infrastructure/database"
-import { BlobStore } from "@audit/application/shared/blob-store"
+import { BlobStore } from "../shared/blob-store.ts"
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm"
 import { Effect, Option, Schema, Stream } from "effect"
 import * as Command from "../command.ts"
@@ -28,6 +28,7 @@ import { createEntity } from "../entities.ts"
 import { cleanFileName, sha256Hex, sniffMime } from "../files/media.ts"
 import { fileLimits } from "../files/queries.ts"
 import { emit, record } from "../trail.ts"
+import { newId } from "../shared/ids.ts"
 
 /** The workspace settings JSON as stored, including the internal `vapid` key. */
 const storedSettings = Effect.gen(function* () {
@@ -326,7 +327,7 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
 
       const name = cleanFileName(input.name)
       const sha256 = sha256Hex(input.bytes)
-      const id = Bun.randomUUIDv7() as FileId
+      const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
 
       // Blob first, as uploadFile does: a failed insert leaves an unreferenced blob, not a dangling row.

@@ -49,6 +49,7 @@ import { jsonToState } from "@audit/editor/ydoc"
 import { loadDoc, positionAmong, subtreeIds, toNode } from "./read.ts"
 import { selectVersions, snapshotDoc, toVersion } from "./versions.ts"
 import type { DocChanged } from "@audit/domain/events"
+import { newId } from "../shared/ids.ts"
 
 type DocChangeKind = (typeof DocChanged.Type)["kind"]
 
@@ -164,7 +165,7 @@ export const createDoc = Command.make("doc.create", {
       const userId = yield* currentUser("doc.create")
       const scope = yield* scopeUnder(input.parentId)
       const position = yield* positionAmong(input.parentId, input.afterId)
-      const id = Bun.randomUUIDv7() as DocId
+      const id = yield* newId<DocId>()
       yield* createEntity({
         id,
         type: "doc",

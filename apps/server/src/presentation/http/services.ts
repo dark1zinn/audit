@@ -1,6 +1,7 @@
 import type { AiModels } from "@audit/application/ai/models"
 import type { Authz } from "@audit/application/authz"
 import type { EventBus } from "@audit/application/shared/event-bus"
+import type { IdGenerator } from "@audit/application/shared/ids"
 import type { Mailer } from "@audit/application/notifications/mail"
 import type { PushTransport } from "@audit/application/notifications/push"
 import type { BlobStore } from "@audit/application/shared/blob-store"
@@ -20,6 +21,7 @@ export type ServerServices =
   | SqlClient.SqlClient
   | Authz
   | EventBus
+  | IdGenerator
   | AppConfig
   | PushTransport
   | Mailer

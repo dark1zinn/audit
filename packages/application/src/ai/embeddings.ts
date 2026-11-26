@@ -5,7 +5,7 @@
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import type { AiProviderId } from "@audit/domain/ids"
 import { Db } from "@audit/infrastructure/database"
-import type { Secrets } from "@audit/application/shared/secrets"
+import type { Secrets } from "../shared/secrets.ts"
 import { Effect } from "effect"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import { AiModels } from "./models.ts"

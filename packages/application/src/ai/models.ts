@@ -14,7 +14,7 @@ import { Context, Effect, Layer } from "effect"
 import type * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import type * as LanguageModel from "effect/ai/LanguageModel"
 import { HttpClient } from "effect/http/HttpClient"
-import { AppConfig } from "@audit/application/shared/config"
+import { AppConfig } from "../shared/config.ts"
 
 export interface AiModelsShape {
   readonly language: (

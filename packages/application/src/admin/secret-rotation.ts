@@ -6,7 +6,7 @@
 import { aiProviders, trailKey, workspace } from "@audit/db/schema"
 import { ValidationError } from "@audit/domain/errors"
 import { CurrentActor } from "@audit/domain/actor"
-import { type Sealed, Secrets, type SecretsShape } from "@audit/application/shared/secrets"
+import { type Sealed, Secrets, type SecretsShape } from "../shared/secrets.ts"
 import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { Effect, Redacted, Schema } from "effect"

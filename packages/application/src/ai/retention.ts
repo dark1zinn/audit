@@ -4,7 +4,7 @@
  * entry with how many conversations it removed.
  */
 import { Db } from "@audit/infrastructure/database"
-import { defineJob } from "@audit/application/shared/jobs"
+import { defineJob } from "../shared/jobs.ts"
 import { sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

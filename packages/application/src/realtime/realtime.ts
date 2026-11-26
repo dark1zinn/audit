@@ -5,6 +5,7 @@
  */
 import { Authz } from "../authz.ts"
 import { EventBus } from "../shared/event-bus.ts"
+import { IdGenerator } from "../shared/ids.ts"
 import { projects } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
@@ -72,7 +73,7 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
       const authz = yield* Authz
       const db = yield* Db
       /** A fresh id per process start: resuming across restarts always resyncs. */
-      const bootId = crypto.randomUUID()
+      const bootId = (yield* IdGenerator).uuidV7()
       const buffer: Array<Sequenced> = []
       const live = yield* Effect.acquireRelease(PubSub.unbounded<Sequenced>(), PubSub.shutdown)
       let seq = 0

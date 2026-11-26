@@ -54,6 +54,7 @@ import { assertWritable, projectRow, projectRowAny, projectDetail } from "./read
 import { boardColumnsWithCounts, loadBoard, boardRow } from "./board-read.ts"
 import { completedAtFor } from "../tasks/state.ts"
 import { projectSearchText } from "../search/text.ts"
+import { newId } from "../shared/ids.ts"
 
 // --- Shared helpers ---------------------------------------------------------
 
@@ -271,9 +272,9 @@ export const createProject = Command.make("project.create", {
       const db = yield* Db
       const authz = yield* Authz
       const userId = yield* currentUser("project.create")
-      const projectId = Bun.randomUUIDv7() as ProjectId
-      const teamId = Bun.randomUUIDv7() as TeamId
-      const boardId = Bun.randomUUIDv7() as BoardId
+      const projectId = yield* newId<ProjectId>()
+      const teamId = yield* newId<TeamId>()
+      const boardId = yield* newId<BoardId>()
       const visibility = input.visibility ?? "workspace"
       const memberRole = input.memberRole ?? "editor"
       const teamName = `${input.name} team`
@@ -715,7 +716,7 @@ export const createBoard = Command.make("board.create", {
         .orderBy(sql`${boards.position} collate "C" desc`)
         .limit(1)
         .pipe(Effect.orDie)
-      const boardId = Bun.randomUUIDv7() as BoardId
+      const boardId = yield* newId<BoardId>()
       yield* createEntity({
         id: boardId,
         type: "board",

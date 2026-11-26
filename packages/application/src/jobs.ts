@@ -1,4 +1,4 @@
-import type { JobDefinition } from "@audit/application/shared/jobs"
+import type { JobDefinition } from "./shared/jobs.ts"
 import { softDeleteRetentionJob, trailRetentionJob } from "./admin/retention.ts"
 import { aiDigestJob } from "./ai/digest.ts"
 import { docUpkeepJob } from "./ai/doc-upkeep.ts"

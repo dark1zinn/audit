@@ -3,7 +3,7 @@
  * SETUP_TOKEN from the environment or one generated and logged at start. It is destroyed after use.
  */
 import { setupStatus } from "./queries.ts"
-import { AppConfig } from "@audit/application/shared/config"
+import { AppConfig } from "../shared/config.ts"
 import { generateToken } from "../shared/tokens.ts"
 import { Context, Effect, Layer, Option, Redacted } from "effect"
 import { timingSafeEqual } from "node:crypto"

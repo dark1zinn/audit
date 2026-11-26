@@ -14,7 +14,7 @@ import { Effect } from "effect"
 import { Authz } from "../authz.ts"
 import { rrf } from "./chunk.ts"
 import { currentEmbeddingModel, embedTexts } from "./embeddings.ts"
-import type { Secrets } from "@audit/application/shared/secrets"
+import type { Secrets } from "../shared/secrets.ts"
 import type { AiModels } from "./models.ts"
 import { INDEXABLE_TYPES } from "./sources.ts"
 

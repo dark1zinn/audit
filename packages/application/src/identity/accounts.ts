@@ -12,6 +12,7 @@ import { Effect } from "effect"
 import { Authz } from "../authz.ts"
 import { isUniqueViolation } from "../command.ts"
 import { emit, record } from "../trail.ts"
+import { newId } from "../shared/ids.ts"
 
 export type NewAccount = {
   readonly name: string
@@ -31,7 +32,7 @@ export const createAccount = (input: NewAccount) =>
   Effect.gen(function* () {
     const db = yield* Db
     const email = normalizeEmail(input.email)
-    const userId = Bun.randomUUIDv7() as UserId
+    const userId = yield* newId<UserId>()
     const passwordHash =
       "passwordHash" in input ? input.passwordHash : yield* hashPassword(input.password)
 

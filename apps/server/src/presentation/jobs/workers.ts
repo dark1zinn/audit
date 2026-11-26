@@ -1,5 +1,6 @@
 import type { Authz } from "@audit/application/authz"
 import type { EventBus } from "@audit/application/shared/event-bus"
+import type { IdGenerator } from "@audit/application/shared/ids"
 import type { AiModels } from "@audit/application/ai/models"
 import type { Secrets } from "@audit/application/shared/secrets"
 import { reembedAll, reembedJob } from "@audit/application/ai/reembed"
@@ -81,6 +82,7 @@ export const jobWorkersLayer = Layer.effectDiscard(
       | SqlClient.SqlClient
       | Authz
       | EventBus
+      | IdGenerator
       | BlobStore
       | Jobs
       | PushTransport

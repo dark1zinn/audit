@@ -13,10 +13,10 @@ import {
   type WorkspaceSettings,
 } from "@audit/domain/identity/schema"
 import { Uuid } from "@audit/domain/ids"
-import { AppConfig } from "@audit/application/shared/config"
+import { AppConfig } from "../shared/config.ts"
 import { generateToken, sha256Hex } from "../shared/tokens.ts"
 import { Db } from "@audit/infrastructure/database"
-import { Jobs } from "@audit/application/shared/jobs"
+import { Jobs } from "../shared/jobs.ts"
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

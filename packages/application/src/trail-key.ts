@@ -3,7 +3,7 @@
  * read on every trail write and verification; rotate-secret re-seals it.
  */
 import { trailKey } from "@audit/db/schema"
-import { Secrets } from "@audit/application/shared/secrets"
+import { Secrets } from "./shared/secrets.ts"
 import { generateToken } from "./shared/tokens.ts"
 import { Db } from "@audit/infrastructure/database"
 import { and, eq, isNull } from "drizzle-orm"

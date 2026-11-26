@@ -4,7 +4,7 @@
  */
 import { entities, projects, taskAssignees, tasks } from "@audit/db/schema"
 import type { ProjectId, TaskId, UserId } from "@audit/domain/ids"
-import { defineJob } from "@audit/application/shared/jobs"
+import { defineJob } from "../shared/jobs.ts"
 import { Db } from "@audit/infrastructure/database"
 import { and, eq, gt, isNull, lte } from "drizzle-orm"
 import { Effect, Schema } from "effect"

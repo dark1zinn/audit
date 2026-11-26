@@ -4,8 +4,8 @@
  */
 import { files } from "@audit/db/schema"
 import type { FileId } from "@audit/domain/ids"
-import { defineJob } from "@audit/application/shared/jobs"
-import { BlobStore } from "@audit/application/shared/blob-store"
+import { defineJob } from "../shared/jobs.ts"
+import { BlobStore } from "../shared/blob-store.ts"
 import { Db } from "@audit/infrastructure/database"
 import { and, isNotNull, lt } from "drizzle-orm"
 import { Effect, Schema } from "effect"

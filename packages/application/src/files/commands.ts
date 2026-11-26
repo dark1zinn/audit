@@ -3,7 +3,7 @@ import { CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { FileRef } from "@audit/domain/files/schema"
 import { EntityId, FileId, type ProjectId } from "@audit/domain/ids"
-import { BlobStore } from "@audit/application/shared/blob-store"
+import { BlobStore } from "../shared/blob-store.ts"
 import { Db } from "@audit/infrastructure/database"
 import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
@@ -16,6 +16,7 @@ import { record } from "../trail.ts"
 import { cleanFileName, makeThumbnail, sha256Hex, sniffMime } from "./media.ts"
 import { assertWritable } from "../projects/read.ts"
 import { fileLimits } from "./queries.ts"
+import { newId } from "../shared/ids.ts"
 
 const MEGABYTE = 1024 * 1024
 
@@ -96,7 +97,7 @@ export const uploadFile = Command.make("file.upload", {
       const mime = yield* Effect.promise(() => sniffMime(input.bytes))
       const sha256 = sha256Hex(input.bytes)
       const thumbnail = yield* Effect.promise(() => makeThumbnail(input.bytes, mime))
-      const id = Bun.randomUUIDv7() as FileId
+      const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
       const thumbnailKey = thumbnail === null ? null : `thumbnails/${id}.webp`
 

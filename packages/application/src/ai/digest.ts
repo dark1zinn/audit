@@ -6,7 +6,7 @@
 import { channels, entities, messages, projects, tasks } from "@audit/db/schema"
 import { ChannelId, EntityId, MessageId, ProjectId, UserId } from "@audit/domain/ids"
 import { Db } from "@audit/infrastructure/database"
-import { defineJob } from "@audit/application/shared/jobs"
+import { defineJob } from "../shared/jobs.ts"
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { visibleTo } from "../access.ts"
@@ -16,6 +16,7 @@ import { currentUser } from "../current-user.ts"
 import { createEntity } from "../entities.ts"
 import { emit, record } from "../trail.ts"
 import { generateStructured } from "./generate.ts"
+import { newId } from "../shared/ids.ts"
 
 export const aiDigestJob = defineJob("ai.digest", Schema.Struct({}))
 
@@ -138,7 +139,7 @@ export const postDigest = Command.make("ai.digest.post", {
         Effect.catch((error) => Effect.logInfo("ai digest skipped", error).pipe(Effect.as(null))),
       )
       if (digest === null) return
-      const messageId = Bun.randomUUIDv7() as MessageId
+      const messageId = yield* newId<MessageId>()
       const bodyText = digest.summary.trim()
       if (bodyText === "") return
       yield* createEntity({

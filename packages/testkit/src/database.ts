@@ -6,6 +6,8 @@ import { Authz } from "@audit/application/authz"
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import type { EventBus } from "@audit/application/shared/event-bus"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
+import type { IdGenerator } from "@audit/application/shared/ids"
+import { idGeneratorLayer } from "@audit/infrastructure/ids"
 import { type MailMessage, Mailer } from "@audit/application/notifications/mail"
 import { PasswordBreaches } from "@audit/application/admin/passwords"
 import { type PostFn, PushTransport } from "@audit/application/notifications/push"
@@ -60,6 +62,7 @@ export type TestServices =
   | SqlClient.SqlClient
   | Authz
   | EventBus
+  | IdGenerator
   | BlobStore
   | Secrets
   | Jobs
@@ -124,6 +127,7 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
   const base = Layer.mergeAll(
     Layer.succeed(AppConfig, config),
     databaseLayer({ url: config.databaseUrl, role: APP_ROLE, maxConnections: 4 }),
+    idGeneratorLayer,
   )
   const layer = Layer.mergeAll(
     Authz.layer,

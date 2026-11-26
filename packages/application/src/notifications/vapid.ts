@@ -4,8 +4,8 @@
  * The store is conditional, so concurrent first uses converge on one key pair.
  */
 import { workspace } from "@audit/db/schema"
-import { AppConfig } from "@audit/application/shared/config"
-import { type Sealed, Secrets } from "@audit/application/shared/secrets"
+import { AppConfig } from "../shared/config.ts"
+import { type Sealed, Secrets } from "../shared/secrets.ts"
 import { Db } from "@audit/infrastructure/database"
 import { eq, sql } from "drizzle-orm"
 import { Effect, Option, Redacted } from "effect"

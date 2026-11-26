@@ -129,7 +129,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "packages/application/src/admin/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
-    "Bun.",
     "drizzle-orm",
   ],
   "packages/application/src/admin/maintenance.ts": [
@@ -168,12 +167,7 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/ai/digest.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "Bun.",
-    "drizzle-orm",
-  ],
+  "packages/application/src/ai/digest.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/doc-upkeep.ts": [
     "@audit/db",
     "@audit/infrastructure",
@@ -202,7 +196,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "packages/application/src/calendar/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
-    "Bun.",
     "drizzle-orm",
   ],
   "packages/application/src/calendar/queries.ts": [
@@ -219,7 +212,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "packages/application/src/chat/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
-    "Bun.",
     "drizzle-orm",
   ],
   "packages/application/src/chat/queries.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
@@ -243,7 +235,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "packages/application/src/docs/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
-    "Bun.",
     "drizzle-orm",
   ],
   "packages/application/src/docs/comments.ts": [
@@ -269,12 +260,7 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/entities.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "Bun.",
-    "drizzle-orm",
-  ],
+  "packages/application/src/entities.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/files/cleanup.ts": [
     "@audit/db",
     "@audit/infrastructure",
@@ -283,7 +269,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "packages/application/src/files/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
-    "Bun.",
     "drizzle-orm",
   ],
   "packages/application/src/files/media.ts": ["Bun.", "file-type"],
@@ -296,7 +281,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "packages/application/src/identity/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
-    "Bun.",
     "drizzle-orm",
   ],
   "packages/application/src/identity/queries.ts": [
@@ -364,7 +348,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   "packages/application/src/projects/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
-    "Bun.",
     "drizzle-orm",
   ],
   "packages/application/src/projects/queries.ts": [

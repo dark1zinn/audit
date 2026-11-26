@@ -43,6 +43,7 @@ import { isValidRule, countBefore, withCount, withUntil } from "./recurrence.ts"
 import { scheduleReminders } from "./reminders.ts"
 import { parseIcs } from "./ics.ts"
 import { calendarRow, eventRow, type EventRow } from "./rows.ts"
+import { newId } from "../shared/ids.ts"
 
 export type { EventRow }
 
@@ -384,7 +385,7 @@ const grantCalendar = (id: CalendarId, teamId: TeamId | null, userId: UserId) =>
 export const insertProjectCalendar = (projectId: ProjectId, name: string, userId: UserId) =>
   Effect.gen(function* () {
     const db = yield* Db
-    const id = Bun.randomUUIDv7() as CalendarId
+    const id = yield* newId<CalendarId>()
     yield* createEntity({ id, type: "calendar", title: name, parentId: projectId, projectId })
     yield* db.insert(calendars).values({
       id,
@@ -421,7 +422,7 @@ export const createCalendar = Command.make("calendar.create", {
       const userId = yield* currentUser("calendar.create")
       const teamId = input.teamId ?? null
       const projectId = input.projectId ?? null
-      const id = Bun.randomUUIDv7() as CalendarId
+      const id = yield* newId<CalendarId>()
       yield* createEntity({
         id,
         type: "calendar",
@@ -515,7 +516,7 @@ export const createEvent = Command.make("event.create", {
       const calendarId = event.calendarId as CalendarId
       const cal = yield* calendarOf(calendarId)
       yield* checkTiming(event)
-      const id = Bun.randomUUIDv7() as EventId
+      const id = yield* newId<EventId>()
       yield* insertEvent({
         id,
         calendarId,
@@ -684,7 +685,7 @@ const updateThis = (
       )
       return
     }
-    const id = Bun.randomUUIDv7() as EventId
+    const id = yield* newId<EventId>()
     yield* insertEvent({
       id,
       calendarId: series.calendarId as CalendarId,
@@ -725,7 +726,7 @@ const updateFollowing = (
     const timezone = patch.timezone ?? series.timezone
     yield* checkTiming({ startsAt, endsAt, rrule, timezone })
     const projectId = yield* projectIdOf(series.id)
-    const id = Bun.randomUUIDv7() as EventId
+    const id = yield* newId<EventId>()
     const before = countBefore(timingOf(series), occurrence)
     yield* insertEvent({
       id,
@@ -1095,7 +1096,7 @@ export const importIcs = Command.make("calendar.import", {
           rrule: item.rrule,
           timezone: item.timezone,
         })
-        const id = Bun.randomUUIDv7() as EventId
+        const id = yield* newId<EventId>()
         if (!seriesByUid.has(item.uid)) seriesByUid.set(item.uid, id)
         yield* insertEvent({
           id,
@@ -1124,7 +1125,7 @@ export const importIcs = Command.make("calendar.import", {
         // An override whose series is missing from the file is kept as a standalone event.
         const parentId = seriesByUid.get(item.uid)
         yield* insertEvent({
-          id: Bun.randomUUIDv7() as EventId,
+          id: yield* newId<EventId>(),
           calendarId,
           projectId: cal.projectId,
           title: item.title,

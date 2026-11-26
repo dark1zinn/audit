@@ -36,10 +36,10 @@ import {
 } from "@audit/domain/identity/schema"
 import { InviteId as InviteIdSchema } from "@audit/domain/ids"
 import type { WorkspaceCapability } from "@audit/domain/permissions"
-import { AppConfig } from "@audit/application/shared/config"
+import { AppConfig } from "../shared/config.ts"
 import { generateToken, sha256Hex } from "../shared/tokens.ts"
 import { Db } from "@audit/infrastructure/database"
-import { Jobs } from "@audit/application/shared/jobs"
+import { Jobs } from "../shared/jobs.ts"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
@@ -51,6 +51,7 @@ import { diff, emit, record } from "../trail.ts"
 import { createAccount, normalizeEmail } from "./accounts.ts"
 import { inviteStatus, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
+import { newId } from "../shared/ids.ts"
 
 const requireCapability = (capability: WorkspaceCapability) =>
   Effect.gen(function* () {
@@ -597,7 +598,7 @@ export const createTeam = Command.make("team.created", {
     Effect.gen(function* () {
       const db = yield* Db
       const createdBy = yield* currentUserId
-      const teamId = Bun.randomUUIDv7() as TeamId
+      const teamId = yield* newId<TeamId>()
       yield* db.insert(entities).values({ id: teamId, type: "team", title: input.name, createdBy })
       yield* db
         .insert(teams)

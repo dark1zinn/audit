@@ -69,6 +69,7 @@ import {
   type ChannelRow,
   type MessageRow,
 } from "./queries.ts"
+import { newId } from "../shared/ids.ts"
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/
 const MENTION_BROADCAST_MIN = 20
@@ -270,7 +271,7 @@ export const createChannel = Command.make("channel.create", {
       const authz = yield* Authz
       const userId = yield* currentUser("channel.create")
       const name = yield* requireName(input.name)
-      const channelId = Bun.randomUUIDv7() as ChannelId
+      const channelId = yield* newId<ChannelId>()
       yield* createEntity({
         id: entityOf(channelId),
         type: "channel",
@@ -310,7 +311,7 @@ export const insertProjectChannel = (projectId: ProjectId, key: string, userId: 
   Effect.gen(function* () {
     const db = yield* Db
     const authz = yield* Authz
-    const channelId = Bun.randomUUIDv7() as ChannelId
+    const channelId = yield* newId<ChannelId>()
     const name = key.toLowerCase()
     yield* createEntity({
       id: entityOf(channelId),
@@ -672,7 +673,7 @@ export const openDm = Command.make("dm.open", {
         }
         return yield* channelSummary(channelId, userId)
       }
-      const channelId = Bun.randomUUIDv7() as ChannelId
+      const channelId = yield* newId<ChannelId>()
       const kind = everyone.length === 2 ? "dm" : "group_dm"
       yield* createEntity({ id: entityOf(channelId), type: "channel", title: "" })
       yield* db
@@ -814,7 +815,7 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
       }
       root = candidate
     }
-    const messageId = Bun.randomUUIDv7() as MessageId
+    const messageId = yield* newId<MessageId>()
     yield* createEntity({
       id: entityOf(messageId),
       type: "message",
