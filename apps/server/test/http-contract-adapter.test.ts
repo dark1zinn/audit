@@ -137,6 +137,22 @@ describe("contract adapter", () => {
     expect(await response.text()).toBe("")
   })
 
+  test("a JSON body over the limit answers 413 without reaching the handler", async () => {
+    const app = makeApp({ chat: { createChannel: () => Effect.die("reached") } })
+    const name = "x".repeat(17 * 1024 * 1024)
+    const response = await app.request(
+      "/api/chat/channels",
+      {
+        method: "POST",
+        headers: { cookie: "session=ok", "content-type": "application/json" },
+        body: JSON.stringify({ name, kind: "public" }),
+      },
+      env,
+    )
+    expect(response.status).toBe(413)
+    expect(await response.text()).toBe("")
+  })
+
   test("a request without a session answers 401 before its params are decoded", async () => {
     const app = makeApp({})
     const response = await get(app, "/api/docs/not-a-uuid/export/md", "")

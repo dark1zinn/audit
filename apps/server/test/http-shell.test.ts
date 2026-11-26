@@ -158,4 +158,13 @@ describe("HTTP shell", () => {
       message: "The file is larger than the upload limit",
     })
   })
+
+  test("a JSON body over 16 MiB is refused with 413", async () => {
+    const response = await fetch(`${origin}/api/docs/import`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({ markdown: "x".repeat(17 * 1024 * 1024) }),
+    })
+    expect(response.status).toBe(413)
+  })
 })

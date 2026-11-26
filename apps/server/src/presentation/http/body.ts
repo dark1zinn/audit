@@ -2,6 +2,12 @@ import type { Context } from "hono"
 import type { AppEnv } from "./env.ts"
 
 /**
+ * The largest JSON request body accepted. The biggest contract fields are 2,000,000-character
+ * strings (doc import, calendar import); escaped as `\uXXXX` that is up to 12 MB.
+ */
+export const JSON_BODY_LIMIT = 16 * 1024 * 1024
+
+/**
  * Reads the request body, giving up as soon as it grows past `maxBytes`. The count is of bytes
  * actually received, so a chunked body or a `Content-Length` that understates it cannot get past.
  */

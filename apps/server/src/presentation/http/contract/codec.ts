@@ -7,6 +7,7 @@ import { Unauthorized } from "@audit/contracts/errors"
 import { Data, Effect, Schema, SchemaAST } from "effect"
 import { HttpApiSchema } from "effect/http-api"
 import type { Context } from "hono"
+import { JSON_BODY_LIMIT, readLimited } from "../body.ts"
 import type { AppEnv } from "../env.ts"
 import type { RouteRow } from "./route-table.ts"
 
@@ -100,7 +101,9 @@ export const makeRequestDecoder = (row: RouteRow) => {
         if (decodePayload === undefined) {
           return yield* rejected(415, `Unsupported content-type: ${contentType}`)
         }
-        const text = yield* Effect.promise(() => c.req.raw.text())
+        const bytes = yield* Effect.promise(() => readLimited(c, JSON_BODY_LIMIT))
+        if (bytes === "too-large") return yield* rejected(413)
+        const text = new TextDecoder().decode(bytes)
         request.payload = yield* decodePayload(text)
       }
       return request
