@@ -1,43 +1,15 @@
-import type { PersistencePorts } from "@audit/application/services"
-import type { AiModels } from "@audit/application/ai/models"
-import type { AiProviderGateway } from "@audit/application/ai/ports"
-import type { Authz } from "@audit/application/authz"
-import type { EventBus } from "@audit/application/shared/event-bus"
-import type { IdGenerator } from "@audit/application/shared/ids"
-import type { Mailer } from "@audit/application/notifications/mail"
-import type { PushTransport } from "@audit/application/notifications/push"
-import type { BlobStore } from "@audit/application/shared/blob-store"
-import type { MediaProcessor } from "@audit/application/files/ports"
-import type { AppConfig } from "@audit/application/shared/config"
-import type { Secrets } from "@audit/application/shared/secrets"
-import type { Db } from "@audit/infrastructure/database"
-import type { Jobs } from "@audit/application/shared/jobs"
-import type { HttpClient } from "effect/http/HttpClient"
-import type { SqlClient } from "effect/sql"
-import type { RateLimiter } from "@audit/application/shared/rate-limiter"
-import type { PasswordHasher } from "@audit/application/identity/ports"
 import type { Sessions } from "@audit/application/identity/sessions"
 import type { SetupToken } from "@audit/application/identity/setup-token"
+import type { Presence } from "@audit/application/realtime/presence"
+import type { Realtime } from "@audit/application/realtime/realtime"
+import type { ApplicationServices } from "@audit/application/services"
+import type { RateLimiter } from "@audit/application/shared/rate-limiter"
 
-/** What the HTTP handlers may require; the server runtime provides all of it. */
+/** What the HTTP and RPC handlers may require; the server runtime provides all of it. */
 export type ServerServices =
-  | Db
-  | SqlClient.SqlClient
-  | Authz
-  | PersistencePorts
-  | EventBus
-  | IdGenerator
-  | AppConfig
-  | PushTransport
-  | Mailer
-  | Secrets
-  | AiModels
-  | AiProviderGateway
-  | HttpClient
-  | Jobs
-  | BlobStore
-  | MediaProcessor
-  | PasswordHasher
+  | ApplicationServices
   | Sessions
   | RateLimiter
   | SetupToken
+  | Presence
+  | Realtime

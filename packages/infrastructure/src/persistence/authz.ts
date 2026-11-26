@@ -116,11 +116,6 @@ export const AuthzLive = Layer.effect(
           Effect.as(true),
           Effect.orElseSucceed(() => false),
         ),
-      visible: <Fragment>(idColumn: Fragment) =>
-        Effect.gen(function* () {
-          const actor = yield* CurrentActor
-          return visibilityCondition(actor, idColumn as SQL) as Fragment
-        }),
       rebuild: (scope) =>
         Effect.forEach(rebuildContainerAccess(scope), (statement) => db.execute(statement), {
           discard: true,

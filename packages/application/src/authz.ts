@@ -33,11 +33,6 @@ export interface AuthzShape {
     action: ResourceAction,
     entityId: EntityId,
   ) => Effect.Effect<boolean, never, CurrentActor>
-  /**
-   * SQL condition: `idColumn` is an entity the actor can see. The system sees everything. Takes and
-   * returns the adapter's SQL fragment type; read adapters call `visibilityCondition` instead.
-   */
-  readonly visible: <Fragment>(idColumn: Fragment) => Effect.Effect<Fragment, never, CurrentActor>
   /** Rebuilds materialised container access; run in the transaction that changed grants. */
   readonly rebuild: (scope: RebuildScope) => Effect.Effect<void>
 }

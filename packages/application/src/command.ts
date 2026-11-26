@@ -66,18 +66,6 @@ export class IdempotencyStore extends Context.Service<IdempotencyStore, Idempote
 
 const IDEMPOTENCY_HOURS = 24
 
-/**
- * Database failures are defects: commands map the ones they expect (e.g. unique clashes) themselves.
- * Matched by tag, so this module needs no database types.
- */
-const infraTags = ["SqlError", "EffectDrizzleQueryError", "EffectDrizzleError"] as const
-type InfraError = { readonly _tag: (typeof infraTags)[number] }
-const isInfraError = (error: unknown): error is InfraError =>
-  typeof error === "object" &&
-  error !== null &&
-  "_tag" in error &&
-  (infraTags as ReadonlyArray<unknown>).includes(error._tag)
-
 export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
   name: Name,
   spec: CommandSpec<I, IE, O, OE, E, R, EA, RA>,
@@ -86,7 +74,7 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
   I,
   IE,
   O,
-  Exclude<E | EA, InfraError>,
+  E | EA,
   | Exclude<R, CommandScope>
   | RA
   | CurrentActor
@@ -105,10 +93,7 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
     | IdempotencyStore
     | TrailStore
     | EventBus
-  const execute = (
-    input: I,
-    options?: ExecuteOptions,
-  ): Effect.Effect<O, Exclude<E | EA, InfraError>, Requirements> =>
+  const execute = (input: I, options?: ExecuteOptions): Effect.Effect<O, E | EA, Requirements> =>
     Effect.gen(function* () {
       const actor = yield* CurrentActor
       const transactions = yield* Transactions
@@ -147,11 +132,7 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
       )
       yield* bus.publish(scope.events)
       return result
-    }).pipe(
-      // Infrastructure failures become defects; the cast drops them from the error type.
-      Effect.catchIf(isInfraError, (error) => Effect.die(error)),
-      Effect.withSpan(`command ${name}`),
-    ) as Effect.Effect<O, Exclude<E | EA, InfraError>, Requirements>
+    }).pipe(Effect.withSpan(`command ${name}`))
 
   return {
     name,

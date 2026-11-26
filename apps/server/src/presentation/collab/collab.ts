@@ -15,7 +15,6 @@ import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@aud
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
 import { DocChanged } from "@audit/domain/events"
 import type { DocId, UserId } from "@audit/domain/ids"
-import type { Db } from "@audit/infrastructure/database"
 import {
   Hocuspocus,
   type onAuthenticatePayload,
@@ -53,7 +52,7 @@ export interface CollabSocketData {
 }
 
 /** `Db` remains while `saveDocContent` reaches projects' `assertWritable`, not yet behind a port. */
-export type CollabServices = Authz | Db | EventBus | Sessions | PersistencePorts
+export type CollabServices = Authz | EventBus | Sessions | PersistencePorts
 
 export interface CollabOptions {
   readonly runtime: ManagedRuntime.ManagedRuntime<CollabServices, unknown>

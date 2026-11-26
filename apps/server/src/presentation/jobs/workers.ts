@@ -1,8 +1,3 @@
-import type { Authz } from "@audit/application/authz"
-import type { EventBus } from "@audit/application/shared/event-bus"
-import type { IdGenerator } from "@audit/application/shared/ids"
-import type { AiModels } from "@audit/application/ai/models"
-import type { Secrets } from "@audit/application/shared/secrets"
 import { reembedAll, reembedJob } from "@audit/application/ai/reembed"
 import { startEmbeddingIndexer } from "@audit/application/ai/indexing"
 import { embeddingSyncJob, syncEntity } from "@audit/application/ai/sync"
@@ -42,14 +37,10 @@ import { calendarReminder, calendarReminderJob } from "@audit/application/calend
 import { deliverNotification } from "@audit/application/notifications/deliver"
 import { deliverJob } from "@audit/application/notifications/notify"
 import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications/account-mail"
-import type { Mailer } from "@audit/application/notifications/mail"
-import type { PushTransport } from "@audit/application/notifications/push"
 import { CurrentActor } from "@audit/domain/actor"
-import type { BlobStore } from "@audit/application/shared/blob-store"
-import type { Db } from "@audit/infrastructure/database"
+import type { ApplicationServices } from "@audit/application/services"
 import { Jobs } from "@audit/application/shared/jobs"
 import { Effect, Layer } from "effect"
-import type { SqlClient } from "effect/sql"
 
 /** Reminders run hourly, on the hour, in UTC. */
 const REMINDER_CRON = "0 * * * *"
@@ -77,19 +68,7 @@ const asSystem = Effect.provideService(CurrentActor, {
 export const jobWorkersLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const jobs = yield* Jobs
-    const context = yield* Effect.context<
-      | Db
-      | SqlClient.SqlClient
-      | Authz
-      | EventBus
-      | IdGenerator
-      | BlobStore
-      | Jobs
-      | PushTransport
-      | Mailer
-      | Secrets
-      | AiModels
-    >()
+    const context = yield* Effect.context<ApplicationServices>()
     const liveDocuments = yield* LiveDocuments
     yield* jobs.work(boardRebalance, ({ boardId }) =>
       rebalanceBoard(boardId).pipe(Effect.provide(context)),

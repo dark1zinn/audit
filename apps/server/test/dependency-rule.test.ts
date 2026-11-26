@@ -112,17 +112,6 @@ const scopes: ReadonlyArray<Scope> = [
   },
 ]
 
-/**
- * Violations that predate the rule, by file. The list only shrinks: an entry that is no longer a
- * violation fails the test too, so it has to be removed.
- */
-const LEGACY: Record<string, ReadonlyArray<string>> = {
-  "apps/server/src/presentation/collab/collab.ts": ["@audit/infrastructure"],
-  "apps/server/src/presentation/http/services.ts": ["@audit/infrastructure", "effect/sql"],
-  "apps/server/src/presentation/jobs/workers.ts": ["@audit/infrastructure", "effect/sql"],
-  "packages/application/src/ai/requirements.ts": ["@audit/infrastructure"],
-}
-
 const sourceFiles = (dir: string): ReadonlyArray<string> => {
   const absolute = join(root, dir)
   let entries: ReadonlyArray<string>
@@ -151,34 +140,16 @@ const violationsOf = (scope: Scope, file: string): ReadonlyArray<string> => {
   return [...found].toSorted()
 }
 
-const actual = new Map<string, ReadonlyArray<string>>()
+const violations: Array<string> = []
 for (const scope of scopes) {
   for (const file of sourceFiles(scope.dir)) {
-    const violations = violationsOf(scope, file)
-    if (violations.length > 0) actual.set(relative(root, file), violations)
+    for (const rule of violationsOf(scope, file))
+      violations.push(`${relative(root, file)}: ${rule}`)
   }
 }
 
 describe("layer dependency rule", () => {
-  test("no file imports across the rule beyond its legacy allowance", () => {
-    const fresh: Array<string> = []
-    for (const [file, violations] of actual) {
-      const allowed = new Set(LEGACY[file] ?? [])
-      for (const violation of violations) {
-        if (!allowed.has(violation)) fresh.push(`${file}: ${violation}`)
-      }
-    }
-    expect(fresh).toEqual([])
-  })
-
-  test("the legacy allowance lists only violations that still exist", () => {
-    const stale: Array<string> = []
-    for (const [file, allowed] of Object.entries(LEGACY)) {
-      const current = new Set(actual.get(file) ?? [])
-      for (const violation of allowed) {
-        if (!current.has(violation)) stale.push(`${file}: ${violation}`)
-      }
-    }
-    expect(stale).toEqual([])
+  test("no file imports across the rule", () => {
+    expect(violations).toEqual([])
   })
 })

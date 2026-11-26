@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Authz } from "@audit/application/authz"
 import type { EntityId } from "@audit/domain/ids"
 import { Db } from "@audit/infrastructure/database"
+import { visibilityCondition } from "@audit/infrastructure/persistence/authz"
 import { type ResourceAction, minimumRole } from "@audit/domain/permissions"
 import { type ResourceRole, maxRole, roleAtLeast } from "@audit/domain/roles"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
@@ -208,9 +209,8 @@ describe("permission matrix", () => {
         person.actor,
       )(
         Effect.gen(function* () {
-          const authz = yield* Authz
           const db = yield* Db
-          const condition = yield* authz.visible(sql`e.id`)
+          const condition = visibilityCondition(person.actor, sql`e.id`)
           const result = yield* db.execute<{ id: string }>(
             sql`select e.id from entities e where e.type in ('project', 'board', 'task') and ${condition}`,
           )
