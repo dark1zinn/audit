@@ -13,7 +13,7 @@ import { Effect, Layer, ManagedRuntime, Redacted } from "effect"
 import { makeInfrastructureLayer, makeTrailLayer } from "./composition/layers.ts"
 import { startServer } from "./main.ts"
 import pkg from "../package.json" with { type: "json" }
-import { seedDemo } from "./seed-demo.ts"
+import { seedDemo } from "@audit/application/dev/seed-demo"
 import { basename } from "node:path"
 import {
   BackupError,
@@ -25,7 +25,13 @@ import {
   trailKeyPresent,
   staleBackupWarning,
 } from "@audit/infrastructure/backup/backup"
-import { createOwner, reembed, reindex, resetPassword, type OwnerStatus } from "./operator.ts"
+import {
+  createOwner,
+  type OwnerStatus,
+  reembed,
+  reindex,
+  resetPassword,
+} from "@audit/application/admin/operator"
 import { backupRestored, restoreBackup } from "@audit/infrastructure/backup/restore"
 
 const usage = `Usage: audit <command>

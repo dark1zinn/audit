@@ -137,6 +137,11 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
+  "packages/application/src/admin/operator.ts": [
+    "@audit/db",
+    "@audit/infrastructure",
+    "drizzle-orm",
+  ],
   "packages/application/src/admin/passwords.ts": ["@audit/db", "@audit/infrastructure"],
   "packages/application/src/admin/queries.ts": [
     "@audit/db",
@@ -234,6 +239,7 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "drizzle-orm",
     "effect/sql",
   ],
+  "packages/application/src/dev/seed-demo.ts": ["effect/sql"],
   "packages/application/src/docs/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",

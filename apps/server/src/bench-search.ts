@@ -10,7 +10,7 @@ import type { UserId } from "@audit/domain/ids"
 import { readAppConfig } from "@audit/infrastructure/config"
 import { Data, Effect, Layer, ManagedRuntime } from "effect"
 import { SqlClient } from "effect/sql"
-import { makeRandom } from "./seed-demo.ts"
+import { makeRandom } from "@audit/application/dev/seed-demo"
 import { makeInfrastructureLayer } from "./composition/layers.ts"
 
 /** The database has no workspace member to run the benchmark as. */

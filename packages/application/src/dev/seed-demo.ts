@@ -3,13 +3,13 @@
  * same authorization, trail, and search indexing paths run as in production. Deterministic: the
  * content comes from a seeded PRNG, so every run produces the same people, titles, and messages.
  */
-import * as calendar from "@audit/application/calendar/commands"
-import * as chat from "@audit/application/chat/commands"
-import * as chatQueries from "@audit/application/chat/queries"
-import * as docs from "@audit/application/docs/commands"
-import * as identity from "@audit/application/identity/commands"
-import * as projects from "@audit/application/projects/commands"
-import * as tasks from "@audit/application/tasks/commands"
+import * as calendar from "../calendar/commands.ts"
+import * as chat from "../chat/commands.ts"
+import * as chatQueries from "../chat/queries.ts"
+import * as docs from "../docs/commands.ts"
+import * as identity from "../identity/commands.ts"
+import * as projects from "../projects/commands.ts"
+import * as tasks from "../tasks/commands.ts"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type {
   BoardId,
