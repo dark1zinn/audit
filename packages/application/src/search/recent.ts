@@ -1,11 +1,8 @@
-import { entities, recentItems } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { RecordRecentInput } from "@audit/domain/search/schema"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, isNull, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
-import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
+import { SearchStore } from "./ports.ts"
 
 /**
  * Marks an item as opened by the caller for the quick find's recent list. Items the caller cannot
@@ -17,24 +14,12 @@ export const recordRecent = Command.make("search.recordRecent", {
   authorize: () => Effect.void,
   run: ({ entityId }) =>
     Effect.gen(function* () {
-      const userId = actorUserId(yield* CurrentActor)
+      const actor = yield* CurrentActor
+      const userId = actorUserId(actor)
       if (userId === null) return
-      const db = yield* Db
-      const authz = yield* Authz
-      const visible = yield* authz.visible(sql`${entities.id}`)
-      const [visibleRow] = yield* db
-        .select({ id: entities.id })
-        .from(entities)
-        .where(and(eq(entities.id, entityId), isNull(entities.deletedAt), visible))
-        .pipe(Effect.orDie)
+      const store = yield* SearchStore
+      const visibleRow = yield* store.findVisibleEntity(actor, entityId)
       if (visibleRow === undefined) return
-      yield* db
-        .insert(recentItems)
-        .values({ userId, entityId, viewedAt: new Date() })
-        .onConflictDoUpdate({
-          target: [recentItems.userId, recentItems.entityId],
-          set: { viewedAt: sql`now()` },
-        })
-        .pipe(Effect.orDie)
+      yield* store.upsertRecentItem(userId, entityId)
     }),
 })

@@ -1,22 +1,10 @@
-import {
-  channels,
-  comments,
-  docs,
-  entities,
-  events,
-  messages,
-  projects,
-  tasks,
-  trailEvents,
-} from "@audit/db/schema"
 import { ReindexResult, ReindexStatus } from "@audit/domain/search/schema"
-import { defineJob, Jobs } from "../shared/jobs.ts"
-import { Db } from "@audit/infrastructure/database"
-import { desc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
+import { defineJob, Jobs } from "../shared/jobs.ts"
 import { record } from "../trail.ts"
+import { SearchReads, SearchStore } from "./ports.ts"
 import { channelSearchText, eventSearchText, projectSearchText, taskSearchText } from "./text.ts"
 
 const Reindexed = Schema.Struct({ updated: Schema.Number })
@@ -35,81 +23,37 @@ export const reindexSearch = Command.make("search.reindex", {
     }),
   run: () =>
     Effect.gen(function* () {
-      const db = yield* Db
-      const rows: Array<{ id: (typeof entities.$inferSelect)["id"]; searchText: string }> = []
-
-      const taskRows = yield* db
-        .select({
-          id: tasks.id,
-          key: projects.key,
-          number: tasks.number,
-          description: tasks.description,
-        })
-        .from(tasks)
-        .innerJoin(projects, eq(projects.id, tasks.projectId))
-        .pipe(Effect.orDie)
-      for (const task of taskRows) {
+      const store = yield* SearchStore
+      const sources = yield* store.listIndexSources()
+      const rows: Array<{ id: string; searchText: string }> = []
+      for (const task of sources.tasks) {
         rows.push({
           id: task.id,
           searchText: taskSearchText(`${task.key}-${task.number}`, task.description),
         })
       }
-
-      const projectRows = yield* db
-        .select({ id: projects.id, key: projects.key, name: projects.name })
-        .from(projects)
-        .pipe(Effect.orDie)
-      for (const project of projectRows) {
+      for (const project of sources.projects) {
         rows.push({ id: project.id, searchText: projectSearchText(project.key, project.name) })
       }
-
-      const channelRows = yield* db
-        .select({ id: channels.id, name: channels.name, topic: channels.topic })
-        .from(channels)
-        .pipe(Effect.orDie)
-      for (const channel of channelRows) {
+      for (const channel of sources.channels) {
         rows.push({ id: channel.id, searchText: channelSearchText(channel.name, channel.topic) })
       }
-
-      const eventRows = yield* db
-        .select({ id: events.id, description: events.description, location: events.location })
-        .from(events)
-        .pipe(Effect.orDie)
-      for (const event of eventRows) {
+      for (const event of sources.events) {
         rows.push({
           id: event.id,
           searchText: eventSearchText(event.description, event.location),
         })
       }
+      for (const message of sources.messages)
+        rows.push({ id: message.id, searchText: message.bodyText })
+      for (const comment of sources.comments)
+        rows.push({ id: comment.id, searchText: comment.bodyText })
+      for (const doc of sources.docs) rows.push({ id: doc.id, searchText: doc.contentText })
 
-      const messageRows = yield* db
-        .select({ id: messages.id, bodyText: messages.bodyText })
-        .from(messages)
-        .pipe(Effect.orDie)
-      for (const message of messageRows) rows.push({ id: message.id, searchText: message.bodyText })
-
-      const commentRows = yield* db
-        .select({ id: comments.id, bodyText: comments.bodyText })
-        .from(comments)
-        .pipe(Effect.orDie)
-      for (const comment of commentRows) rows.push({ id: comment.id, searchText: comment.bodyText })
-
-      const docRows = yield* db
-        .select({ id: docs.id, contentText: docs.contentText })
-        .from(docs)
-        .pipe(Effect.orDie)
-      for (const doc of docRows) rows.push({ id: doc.id, searchText: doc.contentText })
-
-      yield* Effect.forEach(
-        rows,
-        (row) =>
-          db
-            .update(entities)
-            .set({ searchText: row.searchText })
-            .where(eq(entities.id, row.id))
-            .pipe(Effect.orDie),
-        { concurrency: 8, discard: true },
-      )
+      yield* Effect.forEach(rows, (row) => store.updateSearchText(row.id, row.searchText), {
+        concurrency: 8,
+        discard: true,
+      })
       yield* record({ action: "search.reindexed", details: { updated: rows.length } })
       return { updated: rows.length }
     }),
@@ -143,21 +87,9 @@ export const requestReindex = Command.make("search.reindex.request", {
 export const reindexStatus = Effect.gen(function* () {
   const authz = yield* Authz
   yield* authz.requireCapability("workspace.settings")
-  const db = yield* Db
-  const latest = (action: string) =>
-    db
-      .select({
-        seq: trailEvents.seq,
-        at: trailEvents.at,
-        updated: sql<number | null>`(${trailEvents.meta}->'details'->>'updated')::int`,
-      })
-      .from(trailEvents)
-      .where(eq(trailEvents.action, action))
-      .orderBy(desc(trailEvents.seq))
-      .limit(1)
-      .pipe(Effect.orDie)
-  const [requested] = yield* latest("search.reindex_requested")
-  const [done] = yield* latest("search.reindexed")
+  const reads = yield* SearchReads
+  const requested = yield* reads.findLatestTrailMark("search.reindex_requested")
+  const done = yield* reads.findLatestTrailMark("search.reindexed")
   if (requested === undefined) {
     const idle: ReindexStatus = {
       state: "idle",

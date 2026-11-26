@@ -179,17 +179,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   ],
   "packages/application/src/ai/usage.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/dev/seed-demo.ts": ["effect/sql"],
-  "packages/application/src/search/queries.ts": ["@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/search/recent.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/search/reindex.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
 }
 
 const sourceFiles = (dir: string): ReadonlyArray<string> => {
