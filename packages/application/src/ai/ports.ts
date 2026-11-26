@@ -520,10 +520,13 @@ export interface AiReadsShape {
     filter: ChunkFilter,
     limit: number,
   ) => Effect.Effect<ReadonlyArray<ChunkCandidate>>
-  /** The board a column belongs to. */
-  readonly findColumnBoard: (columnId: ColumnId) => Effect.Effect<BoardId | undefined>
-  /** A doc's plain text. */
-  readonly findDocText: (docId: DocId) => Effect.Effect<string | undefined>
+  /** The board a column belongs to, when that board is live and `viewer` can see it. */
+  readonly findColumnBoard: (
+    viewer: Actor,
+    columnId: ColumnId,
+  ) => Effect.Effect<BoardId | undefined>
+  /** A doc's plain text, when the doc is live and `viewer` can see it. */
+  readonly findDocText: (viewer: Actor, docId: DocId) => Effect.Effect<string | undefined>
 }
 
 export class AiReads extends Context.Service<AiReads, AiReadsShape>()(

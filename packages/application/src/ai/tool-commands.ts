@@ -2,6 +2,7 @@
  * What each tool does, as typed calls. Reads use the same queries the UI uses. Writes build the
  * command input and a preview; `proposals` stores them.
  */
+import { CurrentActor } from "@audit/domain/actor"
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import type { CalendarId, ChannelId, ColumnId, TaskId, UserId } from "@audit/domain/ids"
 import { BoardId, DocId, EntityId } from "@audit/domain/ids"
@@ -16,6 +17,7 @@ import { getMe } from "../identity/queries.ts"
 import { retrieveContext } from "./retrieval.ts"
 import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
 import { myTasks as myTasksQuery, taskDetail } from "../tasks/queries.ts"
+import { Authz } from "../authz.ts"
 import { AiReads } from "./ports.ts"
 import type { ProposalDraft, ProposalPreview } from "./proposals.ts"
 import { richDocFromText } from "./text.ts"
@@ -78,7 +80,7 @@ export const createTaskRequest = (input: {
 }) =>
   Effect.gen(function* () {
     const reads = yield* AiReads
-    const boardId = yield* reads.findColumnBoard(input.columnId)
+    const boardId = yield* reads.findColumnBoard(yield* CurrentActor, input.columnId)
     if (boardId === undefined) {
       return yield* new ValidationError({ message: "Unknown column", field: "columnId" })
     }
@@ -183,9 +185,15 @@ export const createDocRequest = (input: { readonly parentId: string; readonly ti
 export const docEditRequest = (input: { readonly docId: string; readonly markdown: string }) =>
   Effect.gen(function* () {
     const docId = DocId.make(input.docId)
+    const notFound = new NotFound({ entity: "doc", id: docId })
+    const authz = yield* Authz
+    // Missing, deleted and invisible docs all answer the same NotFound.
+    yield* authz
+      .requireOn("doc.read", docId)
+      .pipe(Effect.catchTag("NotFound", () => Effect.fail(notFound)))
     const reads = yield* AiReads
-    const text = yield* reads.findDocText(docId)
-    if (text === undefined) return yield* new NotFound({ entity: "doc", id: docId })
+    const text = yield* reads.findDocText(yield* CurrentActor, docId)
+    if (text === undefined) return yield* notFound
     return yield* request({
       command: "doc.edit.apply",
       schema: applyDocEdit.input,

@@ -3,10 +3,10 @@
  * with.
  */
 import { AiReads, type ChunkCandidate, type ChunkFilter } from "@audit/application/ai/ports"
-import { boardColumns, docs } from "@audit/db/schema"
+import { boardColumns, docs, entities } from "@audit/db/schema"
 import type { Actor } from "@audit/domain/actor"
 import type { BoardId } from "@audit/domain/ids"
-import { eq, type SQL, sql } from "drizzle-orm"
+import { and, eq, isNull, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../../database.ts"
 import { visibilityCondition } from "../authz.ts"
@@ -79,20 +79,34 @@ export const AiReadsLive = Layer.effect(
             Effect.map((result) => result.rows),
             Effect.orDie,
           ),
-      findColumnBoard: (columnId) =>
+      findColumnBoard: (viewer, columnId) =>
         db
           .select({ boardId: boardColumns.boardId })
           .from(boardColumns)
-          .where(eq(boardColumns.id, columnId))
+          .innerJoin(entities, eq(entities.id, boardColumns.boardId))
+          .where(
+            and(
+              eq(boardColumns.id, columnId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${entities.id}`),
+            ),
+          )
           .pipe(
             Effect.map(([row]) => row?.boardId as BoardId | undefined),
             Effect.orDie,
           ),
-      findDocText: (docId) =>
+      findDocText: (viewer, docId) =>
         db
           .select({ text: docs.contentText })
           .from(docs)
-          .where(eq(docs.id, docId))
+          .innerJoin(entities, eq(entities.id, docs.id))
+          .where(
+            and(
+              eq(docs.id, docId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${entities.id}`),
+            ),
+          )
           .pipe(
             Effect.map(([row]) => row?.text),
             Effect.orDie,
