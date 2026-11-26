@@ -23,7 +23,7 @@ import {
   touchEntity,
 } from "../entities.ts"
 import { notify } from "../notifications/notify.ts"
-import { emit, record } from "../trail.ts"
+import { diff, emit, record } from "../trail.ts"
 import { ReferenceStore, syncReferences } from "../references.ts"
 import { eventSearchText } from "../search/text.ts"
 import { isValidRule, countBefore, withCount, withUntil } from "./recurrence.ts"
@@ -321,7 +321,7 @@ export const createCalendar = Command.make("calendar.create", {
         action: "calendar.created",
         entityId: id,
         entityType: "calendar",
-        projectId: null,
+        projectId,
         details: { name: input.name },
       })
       yield* emitCalendar("created", id, null, userId)
@@ -486,6 +486,7 @@ const checkCalendarUnchanged = (row: EventRow, calendarId: string | undefined) =
         }),
       )
 
+/** Each update helper returns the id of the event row the change landed on. */
 const updateSingle = (row: EventRow, patch: S.UpdateEventInput, actorId: UserId) =>
   Effect.gen(function* () {
     const store = yield* CalendarStore
@@ -519,6 +520,7 @@ const updateSingle = (row: EventRow, patch: S.UpdateEventInput, actorId: UserId)
       yield* projectIdOf(row.id),
       actorId,
     )
+    return row.id
   })
 
 /** Edits one occurrence by writing an override row for it. */
@@ -559,7 +561,7 @@ const updateThis = (
         yield* projectIdOf(existing.id),
         actorId,
       )
-      return
+      return existing.id
     }
     const id = yield* newId<EventId>()
     yield* insertEvent({
@@ -586,6 +588,7 @@ const updateThis = (
       yield* projectIdOf(series.id),
       actorId,
     )
+    return id
   })
 
 /** Splits the series at `occurrence`: earlier occurrences keep the old series, the rest move to a new one. */
@@ -644,6 +647,7 @@ const updateFollowing = (
     }
     yield* scheduleReminders(id)
     yield* emitEvent("updated", series.calendarId as CalendarId, id, projectId, actorId)
+    return id
   })
 
 /** Edits every occurrence: shifts the series by the delta from `occurrence` and replaces fields. */
@@ -699,6 +703,7 @@ const updateAll = (
       yield* projectIdOf(series.id),
       actorId,
     )
+    return series.id
   })
 
 export const updateEvent = Command.make("event.update", {
@@ -718,15 +723,48 @@ export const updateEvent = Command.make("event.update", {
       const entityRow = yield* lockEntity(eventId, "event")
       yield* checkVersion(entityRow, patch.version)
       const row = yield* loadEventRow(eventId)
-      if (row.rrule === null && row.recurrenceParentId === null)
-        return yield* updateSingle(row, patch, actorId)
       const series = row.recurrenceParentId ? yield* loadEventRow(row.recurrenceParentId) : row
       const occurrence = new Date(patch.occurrenceStart ?? row.originalStart ?? row.startsAt)
-      if (series.rrule === null) return yield* updateSingle(series, patch, actorId)
-      if (patch.scope === "this") return yield* updateThis(series, occurrence, patch, actorId)
-      if (patch.scope === "following")
-        return yield* updateFollowing(series, occurrence, patch, actorId)
-      return yield* updateAll(series, occurrence, patch, actorId)
+      const recurring = series.rrule !== null
+      // The row the caller edited: an occurrence keeps its own fields; a lone override follows its series.
+      const edited = recurring ? row : series
+      const before = {
+        title: yield* titleOf(edited.id),
+        startsAt: recurring ? occurrence : edited.startsAt,
+        endsAt: recurring ? new Date(occurrence.getTime() + duration(series)) : edited.endsAt,
+        allDay: edited.allDay,
+        timezone: edited.timezone,
+        rrule: series.rrule,
+        location: edited.location,
+      }
+      let changedId: EventId
+      if (!recurring) changedId = yield* updateSingle(series, patch, actorId)
+      else if (patch.scope === "this")
+        changedId = yield* updateThis(series, occurrence, patch, actorId)
+      else if (patch.scope === "following")
+        changedId = yield* updateFollowing(series, occurrence, patch, actorId)
+      else changedId = yield* updateAll(series, occurrence, patch, actorId)
+      yield* record({
+        action: "event.updated",
+        entityId: changedId,
+        entityType: "event",
+        projectId: yield* projectIdOf(series.id),
+        diff: diff(before, patch, [
+          "title",
+          "startsAt",
+          "endsAt",
+          "allDay",
+          "timezone",
+          "rrule",
+          "location",
+        ]),
+        details: {
+          scope: recurring ? patch.scope : "single",
+          ...(recurring ? { seriesId: series.id, occurrenceStart: occurrence } : {}),
+          ...(patch.description === undefined ? {} : { descriptionChanged: true }),
+          ...(patch.attendees === undefined ? {} : { attendeesChanged: true }),
+        },
+      })
     }),
 })
 
@@ -904,13 +942,15 @@ export const rsvp = Command.make("event.rsvp", {
           new Forbidden({ action: "event.rsvp", message: "only invited attendees can respond" }),
         )
       yield* store.updateAttendeeResponse(seriesId, userId, response)
-      yield* emitEvent(
-        "rsvp_changed",
-        row.calendarId as CalendarId,
-        seriesId,
-        yield* projectIdOf(seriesId),
-        userId,
-      )
+      const projectId = yield* projectIdOf(seriesId)
+      yield* record({
+        action: "event.rsvp_changed",
+        entityId: seriesId,
+        entityType: "event",
+        projectId,
+        details: { response },
+      })
+      yield* emitEvent("rsvp_changed", row.calendarId as CalendarId, seriesId, projectId, userId)
     }),
 })
 
@@ -977,6 +1017,13 @@ export const importIcs = Command.make("calendar.import", {
           ...(parentId === undefined ? {} : { recurrenceParentId: parentId, originalStart }),
         })
       }
+      yield* record({
+        action: "calendar.imported",
+        entityId: calendarId,
+        entityType: "calendar",
+        projectId: cal.projectId,
+        details: { imported: items.length },
+      })
       yield* emitCalendar("updated", calendarId, cal.projectId, userId)
       return { imported: items.length }
     }),

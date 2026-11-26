@@ -3,6 +3,13 @@
  * holding only the command name cannot be attributed and drops out of project and entity filters.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import {
+  createCalendar,
+  createEvent,
+  importIcs,
+  rsvp,
+  updateEvent,
+} from "@audit/application/calendar/commands"
 import { loadBoard } from "@audit/application/projects/board-read"
 import {
   createLabel,
@@ -24,7 +31,8 @@ import {
   unlinkTask,
   updateComment,
 } from "@audit/application/tasks/commands"
-import type { BoardId, ProjectId } from "@audit/domain/ids"
+import type { EventInput } from "@audit/domain/calendar/schema"
+import type { BoardId, CalendarId, ProjectId } from "@audit/domain/ids"
 import type { CurrentActor } from "@audit/domain/actor"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
@@ -45,7 +53,7 @@ let member: Person
 let projectId: ProjectId
 let boardId: BoardId
 
-/** Runs `run` as the owner and returns the trail rows it wrote, oldest first. */
+/** Runs `effect` as the owner and returns the trail rows it wrote, oldest first. */
 const trailOf = async <A, E>(effect: Effect.Effect<A, E, TestServices | CurrentActor>) => {
   const [{ seq }] = await database.superuser<
     [{ seq: number }]
@@ -259,6 +267,177 @@ describe("task changes name their subject", () => {
         projectId,
         diff: null,
         details: { taskKey: task.key },
+      },
+    ])
+  })
+})
+
+const eventInput = (calendarId: CalendarId, overrides: Partial<EventInput> = {}): EventInput => ({
+  calendarId,
+  title: "Standup",
+  startsAt: new Date("2026-03-02T10:00:00Z"),
+  endsAt: new Date("2026-03-02T10:30:00Z"),
+  allDay: false,
+  timezone: "UTC",
+  rrule: "FREQ=WEEKLY;COUNT=4",
+  location: "",
+  description: null,
+  attendees: [],
+  reminders: [],
+  ...overrides,
+})
+
+const projectCalendar = async () =>
+  (
+    await runAs(
+      database,
+      owner.actor,
+    )(createCalendar.execute({ name: "Releases", color: "#336699", teamId: null, projectId }))
+  ).id
+
+describe("calendar changes name their subject", () => {
+  test("a project calendar's creation carries its project", async () => {
+    const created = await trailOf(
+      createCalendar.execute({ name: "Planning", color: "#336699", teamId: null, projectId }),
+    )
+    expect(created.rows).toContainEqual({
+      action: "calendar.created",
+      entityId: created.result.id,
+      entityType: "calendar",
+      projectId,
+      diff: null,
+      details: { name: "Planning" },
+    })
+  })
+
+  test("event updates record the event and what changed in every scope", async () => {
+    const calendarId = await projectCalendar()
+    const create = (overrides: Partial<EventInput> = {}) =>
+      runAs(database, owner.actor)(createEvent.execute(eventInput(calendarId, overrides)))
+
+    const single = await create({ title: "Single", rrule: null })
+    const renamed = await trailOf(
+      updateEvent.execute({
+        eventId: single.eventId,
+        patch: { scope: "all", title: "Renamed", version: single.version },
+      }),
+    )
+    expect(renamed.rows).toEqual([
+      {
+        action: "event.updated",
+        entityId: single.eventId,
+        entityType: "event",
+        projectId,
+        diff: { title: ["Single", "Renamed"] },
+        details: { scope: "single" },
+      },
+    ])
+
+    const all = await create()
+    const moved = await trailOf(
+      updateEvent.execute({
+        eventId: all.eventId,
+        patch: { scope: "all", location: "Room 1", version: all.version },
+      }),
+    )
+    expect(moved.rows).toEqual([
+      {
+        action: "event.updated",
+        entityId: all.eventId,
+        entityType: "event",
+        projectId,
+        diff: { location: ["", "Room 1"] },
+        details: {
+          scope: "all",
+          seriesId: all.eventId,
+          occurrenceStart: "2026-03-02T10:00:00.000Z",
+        },
+      },
+    ])
+
+    for (const scope of ["this", "following"] as const) {
+      const series = await create()
+      const occurrenceStart = new Date("2026-03-09T10:00:00Z")
+      const changed = await trailOf(
+        updateEvent.execute({
+          eventId: series.eventId,
+          patch: {
+            scope,
+            occurrenceStart,
+            startsAt: new Date("2026-03-09T11:00:00Z"),
+            endsAt: new Date("2026-03-09T11:30:00Z"),
+            version: series.version,
+          },
+        }),
+      )
+      expect(changed.rows).toHaveLength(1)
+      expect(changed.rows[0]).toMatchObject({
+        action: "event.updated",
+        entityType: "event",
+        projectId,
+        diff: {
+          startsAt: ["2026-03-09T10:00:00.000Z", "2026-03-09T11:00:00.000Z"],
+          endsAt: ["2026-03-09T10:30:00.000Z", "2026-03-09T11:30:00.000Z"],
+        },
+        details: { scope, seriesId: series.eventId, occurrenceStart: "2026-03-09T10:00:00.000Z" },
+      })
+      // The change lands on a new row: the occurrence's override, or the split-off series.
+      expect(changed.rows[0]!.entityId).toEqual(expect.any(String))
+      expect(changed.rows[0]!.entityId).not.toBe(series.eventId)
+    }
+  })
+
+  test("an RSVP records the event and the response", async () => {
+    const calendarId = await projectCalendar()
+    const event = await runAs(
+      database,
+      owner.actor,
+    )(
+      createEvent.execute(
+        eventInput(calendarId, {
+          rrule: null,
+          attendees: [{ principalType: "user", principalId: owner.userId }],
+        }),
+      ),
+    )
+    const answered = await trailOf(rsvp.execute({ eventId: event.eventId, response: "accepted" }))
+    expect(answered.rows).toEqual([
+      {
+        action: "event.rsvp_changed",
+        entityId: event.eventId,
+        entityType: "event",
+        projectId,
+        diff: null,
+        details: { response: "accepted" },
+      },
+    ])
+  })
+
+  test("an ICS import records the calendar and the number of events", async () => {
+    const calendarId = await projectCalendar()
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//test//EN",
+      "BEGIN:VEVENT",
+      "UID:trail-1@test",
+      "DTSTAMP:20260301T000000Z",
+      "DTSTART:20260310T100000Z",
+      "DTEND:20260310T110000Z",
+      "SUMMARY:Imported",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n")
+    const imported = await trailOf(importIcs.execute({ calendarId, ics }))
+    expect(imported.rows).toEqual([
+      {
+        action: "calendar.imported",
+        entityId: calendarId,
+        entityType: "calendar",
+        projectId,
+        diff: null,
+        details: { imported: 1 },
       },
     ])
   })
