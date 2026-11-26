@@ -122,6 +122,11 @@ const ensureMember = (channel: ChannelRow, userId: UserId) =>
     }
     const channelStore = yield* ChannelStore
     yield* channelStore.insertMember(channel.id, userId, "member")
+    yield* record({
+      action: "channel.joined",
+      entityId: entityOf(channel.id),
+      entityType: "channel",
+    })
     yield* emit({
       _tag: "ChannelChanged",
       entityId: entityOf(channel.id),
@@ -559,6 +564,11 @@ export const openDm = Command.make("dm.open", {
           yield* channelStore.updateMemberNotify(channelId, userId, "all", null)
           yield* channelStore.setUserGrant(channelId, userId, "commenter", userId)
           yield* authz.rebuild({ containerId: entityOf(channelId) })
+          yield* record({
+            action: "dm.rejoined",
+            entityId: entityOf(channelId),
+            entityType: "channel",
+          })
         }
         return yield* channelSummary(channelId, userId)
       }

@@ -218,3 +218,30 @@ describe("hidden messages answer like missing ones", () => {
     }
   })
 })
+
+const membershipTrail = async (channelId: string, userId: string, action: string) => {
+  const rows =
+    await database.superuser`select count(*)::int as n from trail_events where entity_id = ${channelId} and actor_id = ${userId} and action = ${action}`
+  return rows[0]?.n ?? 0
+}
+
+describe("membership trail", () => {
+  test("joining a public channel by posting in it is recorded", async () => {
+    const channel = await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "drop-in", kind: "public" }))
+    await runAs(
+      database,
+      mia.actor,
+    )(chat.postMessage.execute({ channelId: channel.id, body: paragraph("hello") }))
+    expect(await membershipTrail(channel.id, mia.userId, "channel.joined")).toBe(1)
+  })
+
+  test("rejoining a DM one left is recorded", async () => {
+    const dm = await runAs(database, owner.actor)(chat.openDm.execute({ userIds: [mia.userId] }))
+    await runAs(database, mia.actor)(chat.leaveChannel.execute({ channelId: dm.id }))
+    await runAs(database, mia.actor)(chat.openDm.execute({ userIds: [owner.userId] }))
+    expect(await membershipTrail(dm.id, mia.userId, "dm.rejoined")).toBe(1)
+  })
+})
