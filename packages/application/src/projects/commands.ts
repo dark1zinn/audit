@@ -32,7 +32,7 @@ import {
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
-import { checkVersion, createEntity, lockEntity, touchEntity } from "../entities.ts"
+import { checkVersion, createEntity, EntityStore, lockEntity, touchEntity } from "../entities.ts"
 import { diff, emit, record } from "../trail.ts"
 import { initialKeys, keyBetween, keysBetween } from "@audit/domain/ordering"
 import { insertProjectCalendar } from "../calendar/commands.ts"
@@ -1018,12 +1018,43 @@ export const deleteColumn = Command.make("column.delete", {
         }
         const lastTask = yield* store.findLastTaskPosition(input.moveTasksTo)
         const keys = keysBetween(lastTask ?? null, null, moving.length)
+        const projectKey = (yield* projectRow(projectId)).key
         const now = new Date()
+        const entities = yield* EntityStore
+        // Each task moves like `task.move` would: locked, versioned, trailed and announced, so a
+        // client holding the old version gets a Conflict and live boards follow. A task deleted
+        // meanwhile stays with the column.
         for (const [index, task] of moving.entries()) {
+          const lock = yield* entities.lock(task.id, "task")
+          if (lock === undefined) continue
+          const position = keys[index]!
           yield* store.updateTaskPlacement(task.id, {
             columnId: input.moveTasksTo,
-            position: keys[index]!,
+            position,
             completedAt: completedAtFor(target.category, task.completedAt, now),
+          })
+          const version = yield* touchEntity(task.id)
+          yield* record({
+            action: "task.moved",
+            entityId: task.id,
+            entityType: "task",
+            projectId,
+            details: { from: input.columnId, to: input.moveTasksTo },
+          })
+          yield* emit({
+            _tag: "TaskChanged",
+            kind: "moved",
+            entityId: task.id,
+            projectId,
+            actorId: userId,
+            version,
+            boardId: row.boardId,
+            columnId: input.moveTasksTo,
+            columnCategory: target.category,
+            position,
+            title: lock.title,
+            priority: task.priority,
+            key: `${projectKey}-${task.number}`,
           })
         }
       }

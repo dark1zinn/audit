@@ -530,7 +530,13 @@ export const ProjectStoreLive = Layer.effect(
           .pipe(Effect.asVoid, Effect.orDie),
       listColumnTasks: (columnId) =>
         db
-          .select({ id: tasks.id, position: tasks.position, completedAt: tasks.completedAt })
+          .select({
+            id: tasks.id,
+            number: tasks.number,
+            priority: tasks.priority,
+            position: tasks.position,
+            completedAt: tasks.completedAt,
+          })
           .from(tasks)
           .innerJoin(entities, eq(entities.id, tasks.id))
           .where(and(eq(tasks.columnId, columnId), sql`${entities.deletedAt} is null`))

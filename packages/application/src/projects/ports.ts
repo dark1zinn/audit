@@ -16,6 +16,7 @@ import type {
 } from "@audit/domain/ids"
 import type { ColumnCategory, Label, ProjectVisibility } from "@audit/domain/projects/schema"
 import type { ResourceRole, WorkspaceRole } from "@audit/domain/roles"
+import type { Priority } from "@audit/domain/tasks/schema"
 import { Context, type Effect } from "effect"
 import type { UniqueViolation } from "../shared/persistence.ts"
 
@@ -143,6 +144,8 @@ export interface ColumnChanges {
 
 export interface ColumnTask {
   readonly id: TaskId
+  readonly number: number
+  readonly priority: Priority
   readonly position: string
   readonly completedAt: Date | null
 }

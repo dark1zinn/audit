@@ -13,7 +13,10 @@ import type { ColumnId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
 import { keysBetween } from "@audit/domain/ordering"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, exitAs, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { Cause, Exit, Option } from "effect"
+import { EventBus } from "@audit/application/shared/event-bus"
+import { CurrentActor } from "@audit/domain/actor"
+import type { DomainEvent } from "@audit/domain/events"
+import { Cause, Effect, Exit, Option } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -245,5 +248,81 @@ describe("task positions", () => {
     const ids = (await columnPositions(first.columnId)).map((row) => row.id)
     expect(ids.indexOf(moving.id)).toBe(2)
     expect(ids.at(-1)).toBe(last.id)
+  })
+})
+
+describe("task changes in the trail", () => {
+  test("a task update records every changed field", async () => {
+    const { boardId } = await newProject("DIFF")
+    const parent = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "P" }))
+    const task = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "T" }))
+    const dueAt = new Date("2027-01-15T10:00:00.000Z")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      updateTask.execute({
+        taskId: task.id as TaskId,
+        assignees: [owner.userId],
+        dueAt,
+        estimate: 3,
+        parentId: parent.id as TaskId,
+        description: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Spec" }] }],
+        },
+      }),
+    )
+
+    const [entry] = await database.superuser`
+      select diff, meta from trail_events where action = 'task.updated' and entity_id = ${task.id}`
+    expect(entry.diff).toEqual({
+      assignees: [[], [owner.userId]],
+      dueAt: [null, dueAt.toISOString()],
+      estimate: [null, 3],
+      parentId: [boardId, parent.id],
+    })
+    expect(entry.meta.details).toEqual({ descriptionChanged: true })
+  })
+
+  test("deleting a column moves its tasks like task.move: versioned, trailed and announced", async () => {
+    const { boardId } = await newProject("COLDEL")
+    const board = await runAs(database, owner.actor)(loadBoard(boardId))
+    const [source, target] = board.columns
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Moved", columnId: source!.id as ColumnId }))
+
+    const published: Array<DomainEvent> = []
+    await database.runtime.runPromise(
+      Effect.gen(function* () {
+        const bus = yield* EventBus
+        const capturing = EventBus.of({
+          ...bus,
+          publish: (events) => Effect.sync(() => published.push(...events)),
+        })
+        yield* deleteColumn
+          .execute({ columnId: source!.id as ColumnId, moveTasksTo: target!.id as ColumnId })
+          .pipe(Effect.provideService(EventBus, capturing))
+      }).pipe(Effect.provideService(CurrentActor, owner.actor)),
+    )
+
+    const stale = await exitAs(
+      database,
+      owner.actor,
+    )(updateTask.execute({ taskId: task.id as TaskId, title: "Stale", version: task.version }))
+    expect(failureTag(stale)).toBe("Conflict")
+    const trail = await database.superuser`
+      select meta from trail_events where action = 'task.moved' and entity_id = ${task.id}`
+    expect(trail.map((row: { meta: { details: unknown } }) => row.meta.details)).toEqual([
+      { from: source!.id, to: target!.id },
+    ])
+    const moved = published.filter(
+      (event) => event._tag === "TaskChanged" && event.entityId === task.id,
+    )
+    expect(moved).toMatchObject([
+      { kind: "moved", columnId: target!.id, title: "Moved", key: task.key },
+    ])
   })
 })

@@ -133,6 +133,27 @@ const taskCard = (taskId: TaskId) =>
     return card
   })
 
+/** Fields of a task update the trail diffs; the description is only flagged, being large. */
+const updatedFields = [
+  "title",
+  "priority",
+  "parentId",
+  "assignees",
+  "labels",
+  "startAt",
+  "dueAt",
+  "estimate",
+] as const
+
+/** The task as `updateTask` compares it before and after: its card and its description. */
+const taskSnapshot = (taskId: TaskId) =>
+  Effect.gen(function* () {
+    const rows = yield* taskRows({ id: taskId })
+    const [card] = yield* toCards(rows)
+    if (!card) return yield* new NotFound({ entity: "task", id: taskId })
+    return { card, description: rows[0]!.description }
+  })
+
 /** Ids of live subtasks under `rootId`, all depths. */
 const liveDescendants = (rootId: TaskId) =>
   Effect.gen(function* () {
@@ -526,6 +547,7 @@ export const updateTask = Command.make("task.update", {
       const lock = yield* lockEntity(input.taskId, "task")
       yield* checkVersion(lock, input.version, { task: input.taskId })
       yield* assertWritable(state.projectId)
+      const before = yield* taskSnapshot(input.taskId)
 
       if (input.parentId !== undefined) {
         yield* requireReparent(state, input.parentId)
@@ -587,16 +609,16 @@ export const updateTask = Command.make("task.update", {
           ? { searchText: taskSearchText(state.key, description) }
           : {}),
       })
+      const after = yield* taskSnapshot(input.taskId)
+      const descriptionChanged =
+        JSON.stringify(before.description) !== JSON.stringify(after.description)
       yield* record({
         action: "task.updated",
         entityId: input.taskId,
         entityType: "task",
         projectId: state.projectId,
-        diff: diff(
-          { title: state.title, priority: state.priority },
-          { title: nextTitle, priority: input.priority ?? state.priority },
-          ["title", "priority"],
-        ),
+        diff: diff(before.card, after.card, updatedFields),
+        ...(descriptionChanged ? { details: { descriptionChanged: true } } : {}),
       })
       yield* taskEvent(
         "updated",
