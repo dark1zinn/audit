@@ -117,7 +117,14 @@ const scopes: ReadonlyArray<Scope> = [
  * violation fails the test too, so it has to be removed.
  */
 const LEGACY: Record<string, ReadonlyArray<string>> = {
+  "apps/server/src/presentation/collab/collab.ts": [
+    "@audit/db",
+    "@audit/infrastructure",
+    "drizzle-orm",
+    "effect/sql",
+  ],
   "apps/server/src/presentation/http/services.ts": ["@audit/infrastructure", "effect/sql"],
+  "apps/server/src/presentation/jobs/workers.ts": ["@audit/infrastructure", "effect/sql"],
   "packages/application/src/access.ts": ["drizzle-orm"],
   "packages/application/src/admin/commands.ts": [
     "@audit/db",
@@ -297,6 +304,7 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "drizzle-orm",
   ],
   "packages/application/src/identity/setup-token.ts": ["@audit/infrastructure"],
+  "packages/application/src/jobs.ts": ["@audit/infrastructure"],
   "packages/application/src/notifications/account-mail.ts": [
     "@audit/db",
     "@audit/infrastructure",

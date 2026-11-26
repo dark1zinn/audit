@@ -46,33 +46,9 @@ import type { PushTransport } from "@audit/application/notifications/push"
 import { CurrentActor } from "@audit/domain/actor"
 import type { BlobStore } from "@audit/infrastructure/blob-store"
 import type { Db } from "@audit/infrastructure/database"
-import { Jobs, type JobDefinition } from "@audit/infrastructure/jobs"
+import { Jobs } from "@audit/infrastructure/jobs"
 import { Effect, Layer } from "effect"
 import type { SqlClient } from "effect/sql"
-
-/** Every background job; queues are created at start. Features add their definitions here. */
-export const jobDefinitions: ReadonlyArray<JobDefinition> = [
-  boardRebalance,
-  boardsRebalanceJob,
-  reindexJob,
-  dueSoonJob,
-  overdueJob,
-  docFreshnessJob,
-  docsCompactJob,
-  orphanCleanupJob,
-  purgeMessagesJob,
-  calendarReminderJob,
-  trailRetentionJob,
-  softDeleteRetentionJob,
-  deliverJob,
-  inviteMailJob,
-  embeddingSyncJob,
-  reembedJob,
-  aiDigestJob,
-  docUpkeepJob,
-  aiRetentionJob,
-  aiProposalExpireJob,
-]
 
 /** Reminders run hourly, on the hour, in UTC. */
 const REMINDER_CRON = "0 * * * *"

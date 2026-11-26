@@ -3,13 +3,13 @@ import { EventBus } from "@audit/application/event-bus"
 import type { DomainEvent } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Effect, ManagedRuntime } from "effect"
-import type { CollabServices } from "../src/collab.ts"
+import type { CollabServices } from "../src/presentation/collab/collab.ts"
 import {
   CLOSE_ACCESS_CHANGED,
   createSocketTracker,
   type SocketTracker,
   type TrackedSocket,
-} from "../src/socket-tracker.ts"
+} from "../src/presentation/realtime/socket-tracker.ts"
 
 // The tracker only uses the event bus, so the runtime is built from the bus layer alone.
 const runtime = ManagedRuntime.make(EventBus.layer) as unknown as ManagedRuntime.ManagedRuntime<

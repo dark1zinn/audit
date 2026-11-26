@@ -16,7 +16,7 @@ import {
 } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Effect, Fiber, type ManagedRuntime, Schema, Stream } from "effect"
-import type { CollabServices } from "./collab.ts"
+import type { CollabServices } from "../collab/collab.ts"
 import { Sessions } from "@audit/application/identity/sessions"
 
 /** Custom close code: the client should reconnect and re-authorise. */

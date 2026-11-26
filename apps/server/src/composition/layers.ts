@@ -15,7 +15,7 @@ import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { pgBossLayer } from "@audit/infrastructure/jobs"
 import { Layer, Option, Redacted } from "effect"
-import { jobDefinitions } from "../jobs.ts"
+import { jobDefinitions } from "@audit/application/jobs"
 import { observabilityLayer } from "@audit/infrastructure/observability"
 
 /** Web push always has keys (env or generated per workspace); email stays off until SMTP is set. */

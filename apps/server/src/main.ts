@@ -16,9 +16,9 @@ import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
 import { type AuthHandle, makeAuth } from "@audit/infrastructure/auth/better-auth"
 import { authSessionLookupLayer } from "@audit/infrastructure/auth/session-lookup"
 import { CLIENT_IP_HEADER } from "./presentation/http/middleware/client-ip.ts"
-import { type CollabSocketData, createCollab } from "./collab.ts"
+import { type CollabSocketData, createCollab } from "./presentation/collab/collab.ts"
 import { makeInfrastructureLayer } from "./composition/layers.ts"
-import { jobWorkersLayer } from "./jobs.ts"
+import { jobWorkersLayer } from "./presentation/jobs/workers.ts"
 import { Presence } from "@audit/application/realtime/presence"
 import { createHttpApp } from "./presentation/http/app.ts"
 import { RpcUpgrade, rpcLayer } from "./presentation/realtime/rpc.ts"
@@ -28,8 +28,12 @@ import { rateLimiterLayer } from "@audit/infrastructure/rate-limit/in-memory"
 import { Realtime } from "@audit/application/realtime/realtime"
 import { sessionsLayer } from "@audit/application/identity/sessions"
 import { SetupToken } from "@audit/application/identity/setup-token"
-import { createSocketTracker, recheckSession, resolveSession } from "./socket-tracker.ts"
-import { makeTrailWriter } from "./trail-writer.ts"
+import {
+  createSocketTracker,
+  recheckSession,
+  resolveSession,
+} from "./presentation/realtime/socket-tracker.ts"
+import { makeTrailWriter } from "./composition/trail-writer.ts"
 
 const isRpcSocket = (ws: ServerWebSocket<SocketData>): ws is ServerWebSocket<RpcSocketData> =>
   ws.data.kind === "rpc"
