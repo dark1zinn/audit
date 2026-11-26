@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@audit/application": "workspace:*",
+    "@audit/contracts": "workspace:*",
     "@audit/db": "workspace:*",
     "@audit/domain": "workspace:*",
     "@audit/infrastructure": "workspace:*",

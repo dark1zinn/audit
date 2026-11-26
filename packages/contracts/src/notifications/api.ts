@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { NotificationId } from "../ids.ts"
+import { NotificationId } from "@audit/domain/ids"
 import {
   Notification,
   NotificationSettings,
@@ -10,7 +10,7 @@ import {
   RemovePushSubscriptionInput,
   UpdateNotificationPrefInput,
   UpdateQuietHoursInput,
-} from "./schema.ts"
+} from "@audit/domain/notifications/schema"
 
 /** The caller's inbox and delivery settings. Every route is scoped to the caller. */
 export const NotificationsApi = HttpApiGroup.make("notifications")

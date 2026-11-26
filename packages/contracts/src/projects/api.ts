@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { BoardId, ColumnId, LabelId, ProjectId } from "../ids.ts"
+import { BoardId, ColumnId, LabelId, ProjectId } from "@audit/domain/ids"
 import {
   AccessEntry,
   Board,
@@ -25,7 +25,7 @@ import {
   UpdateColumnInput,
   UpdateLabelInput,
   UpdateProjectInput,
-} from "./schema.ts"
+} from "@audit/domain/projects/schema"
 
 const projectParams = { params: { projectId: ProjectId } }
 const boardParams = { params: { boardId: BoardId } }

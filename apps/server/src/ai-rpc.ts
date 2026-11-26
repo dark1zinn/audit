@@ -4,7 +4,7 @@
  */
 import { RequestMeta } from "@audit/application/request"
 import { chatTurn } from "@audit/application/ai/assistant"
-import { AiRpcs } from "@audit/domain/ai/rpc"
+import { AiRpcs } from "@audit/contracts/ai/rpc"
 import { Effect, Stream } from "effect"
 
 export const AiRpcLive = AiRpcs.toLayer(

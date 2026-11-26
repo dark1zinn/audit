@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { CommentId, DocId, DocVersionId, EntityId, ProjectId } from "../ids.ts"
+import { CommentId, DocId, DocVersionId, EntityId, ProjectId } from "@audit/domain/ids"
 import {
   BacklinkGroup,
   CreateDocCommentInput,
@@ -25,7 +25,7 @@ import {
   SetDocRestrictedInput,
   SetDocReviewInput,
   UpdateDocCommentInput,
-} from "./schema.ts"
+} from "@audit/domain/docs/schema"
 
 const docParams = { params: { docId: DocId } }
 const projectParams = { params: { projectId: ProjectId } }

@@ -213,6 +213,13 @@ export const ChatInput = Schema.Struct({
 })
 export type ChatInput = typeof ChatInput.Type
 
+/** One assistant turn requested over RPC. */
+export const AiChatRpcInput = Schema.Struct({
+  conversationId: AiConversationId,
+  text: ChatInput.fields.text,
+})
+export type AiChatRpcInput = typeof AiChatRpcInput.Type
+
 /**
  * Stream messages the assistant emits while answering (`ai.chat`). The chat endpoint folds them
  * into the stored message, so clients receive the finished `AiChatResult`.

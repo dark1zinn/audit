@@ -1,9 +1,15 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
-import { Conflict, Forbidden, NotFound, RateLimited, ValidationError } from "../errors.ts"
+import {
+  AiUnavailable,
+  Conflict,
+  Forbidden,
+  NotFound,
+  RateLimited,
+  ValidationError,
+} from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { AiConversationId, AiProposalId, AiProviderId } from "../ids.ts"
-import { AiUnavailable } from "./errors.ts"
+import { AiConversationId, AiProposalId, AiProviderId } from "@audit/domain/ids"
 import {
   AiActionInput,
   AiActionResult,
@@ -22,7 +28,7 @@ import {
   ChatInput,
   ConnectionTestResult,
   CreateConversationInput,
-} from "./schema.ts"
+} from "@audit/domain/ai/schema"
 
 const providerParams = { params: { providerId: AiProviderId } }
 const conversationParams = { params: { conversationId: AiConversationId } }

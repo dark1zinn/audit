@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { Conflict, Forbidden, NotFound, RateLimited, ValidationError } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { InviteId, TeamId, UserId } from "../ids.ts"
+import { InviteId, TeamId, UserId } from "@audit/domain/ids"
 import {
   AcceptInviteInput,
   ChangeRoleInput,
@@ -24,7 +24,7 @@ import {
   UpdateTeamInput,
   UpdateWorkspaceInput,
   Workspace,
-} from "./schema.ts"
+} from "@audit/domain/identity/schema"
 
 /** First run: no session exists yet. */
 export const SetupApi = HttpApiGroup.make("setup")

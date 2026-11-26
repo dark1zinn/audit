@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { Conflict, Forbidden, NotFound, RateLimited, ValidationError } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { EntityId, UserId, Uuid } from "../ids.ts"
+import { EntityId, UserId, Uuid } from "@audit/domain/ids"
 import {
   AccessItemReview,
   AccessPersonReview,
@@ -20,7 +20,7 @@ import {
   SignupInput,
   ApprovedSignup,
   StorageSummary,
-} from "./schema.ts"
+} from "@audit/domain/admin/schema"
 
 const entityParams = { params: { entityId: EntityId } }
 const userParams = { params: { userId: UserId } }

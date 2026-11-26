@@ -1,5 +1,6 @@
-import type { DomainEvent, PresenceViewer, RealtimeMessage } from "@audit/domain/events"
-import { RealtimeRpcs } from "@audit/domain/events"
+import type { DomainEvent } from "@audit/domain/events"
+import type { PresenceViewer, RealtimeMessage } from "@audit/domain/realtime"
+import { RealtimeRpcs } from "@audit/contracts/realtime"
 import type { BoardView, TaskCard } from "@audit/domain/tasks/schema"
 import type { EntityId } from "@audit/domain/ids"
 import type { QueryClient, QueryKey } from "@tanstack/react-query"

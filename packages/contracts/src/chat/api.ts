@@ -2,8 +2,8 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { ChannelId, MessageId } from "../ids.ts"
-import { CreatedFromMessage } from "./schema.ts"
+import { ChannelId, MessageId } from "@audit/domain/ids"
+import { CreatedFromMessage } from "@audit/domain/chat/schema"
 import {
   ChannelHeader,
   ChannelSummary,
@@ -23,7 +23,7 @@ import {
   ThreadToDocInput,
   ThreadView,
   UpdateChannelInput,
-} from "./schema.ts"
+} from "@audit/domain/chat/schema"
 
 const channelParams = { params: { channelId: ChannelId } }
 const messageParams = { params: { messageId: MessageId } }

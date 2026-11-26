@@ -10,7 +10,7 @@ import {
   SearchHit,
   SearchQuery,
   SearchResults,
-} from "./schema.ts"
+} from "@audit/domain/search/schema"
 
 /** Full-text search with filters, quick find for the palette, and recent items. */
 export const SearchApi = HttpApiGroup.make("search")

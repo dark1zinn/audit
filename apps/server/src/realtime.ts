@@ -7,13 +7,9 @@ import { Authz } from "@audit/application/authz"
 import { EventBus } from "@audit/application/event-bus"
 import { projects } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
-import {
-  type DomainEvent,
-  type Hello,
-  type RealtimeMessage,
-  RealtimeRpcs,
-  type SubscribeInput,
-} from "@audit/domain/events"
+import { RealtimeRpcs } from "@audit/contracts/realtime"
+import type { DomainEvent } from "@audit/domain/events"
+import type { Hello, RealtimeMessage, SubscribeInput } from "@audit/domain/realtime"
 import { Db } from "@audit/infrastructure/database"
 import { inArray } from "drizzle-orm"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"

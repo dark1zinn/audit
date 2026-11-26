@@ -1,8 +1,8 @@
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { Conflict, Forbidden, NotFound, ValidationError } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { UserId } from "../ids.ts"
-import { PersonalExport } from "./schema.ts"
+import { UserId } from "@audit/domain/ids"
+import { PersonalExport } from "@audit/domain/people/schema"
 
 const userParams = { params: { userId: UserId } }
 

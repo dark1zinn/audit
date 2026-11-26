@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { BoardId, CommentId, EntityId, ProjectId, TaskId } from "../ids.ts"
+import { BoardId, CommentId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
 import {
   BoardView,
   BulkAssignInput,
@@ -25,7 +25,7 @@ import {
   TaskListResult,
   UpdateCommentInput,
   UpdateTaskInput,
-} from "./schema.ts"
+} from "@audit/domain/tasks/schema"
 
 const taskParams = { params: { taskId: TaskId } }
 const boardParams = { params: { boardId: BoardId } }

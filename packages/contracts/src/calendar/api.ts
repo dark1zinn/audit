@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { CalendarId, EventId } from "../ids.ts"
+import { CalendarId, EventId } from "@audit/domain/ids"
 import {
   CalendarSummary,
   CreateCalendarInput,
@@ -18,7 +18,7 @@ import {
   UnlinkEventInput,
   UpdateCalendarInput,
   UpdateEventInput,
-} from "./schema.ts"
+} from "@audit/domain/calendar/schema"
 
 const calendarParams = { params: { calendarId: CalendarId } }
 const eventParams = { params: { eventId: EventId } }
