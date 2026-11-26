@@ -312,7 +312,7 @@ const LiveEditor = (
         }),
         CommentHighlight.configure({ getAnchors: () => props.comments }),
       ],
-      editable: writable,
+      editable: writable && provider.isSynced,
       editorProps: {
         attributes: {
           class:
@@ -389,9 +389,22 @@ const LiveEditor = (
     if (editor) Object.assign(editor.storage.slashCommand, { items })
   })
 
+  // Edits made before the first sync carry only this tab's Yjs id, which the server reads as a
+  // copy from before compaction and refuses; stay read-only until the document has loaded.
+  const [syncedProvider, setSyncedProvider] = useState<typeof provider | null>(null)
+  const synced = provider.isSynced || syncedProvider === provider
   useEffect(() => {
-    editor?.setEditable(writable)
-  }, [editor, writable])
+    const mark = () => setSyncedProvider(provider)
+    if (provider.isSynced) mark()
+    provider.on("synced", mark)
+    return () => {
+      provider.off("synced", mark)
+    }
+  }, [provider])
+
+  useEffect(() => {
+    editor?.setEditable(writable && synced)
+  }, [editor, writable, synced])
 
   const appliedTemplate = useRef(false)
   useEffect(() => {
