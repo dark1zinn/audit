@@ -380,7 +380,9 @@ export const leaveChannel = Command.make("channel.leave", {
       const channel = yield* channelRow(input.channelId)
       if ((yield* memberRow(input.channelId, userId)) !== undefined) {
         yield* channelStore.deleteMember(input.channelId, userId)
-        if (channel.kind !== "public") yield* channelStore.deleteUserGrant(input.channelId, userId)
+        // Any kind: a public or project channel's user grant is how guests and people outside
+        // the project got in, so it must go with the membership.
+        yield* channelStore.deleteUserGrant(input.channelId, userId)
         yield* authz.rebuild({ containerId: entityOf(input.channelId) })
         yield* record({
           action: "channel.left",
@@ -444,8 +446,7 @@ export const removeMember = Command.make("channel.members.remove", {
       yield* requireNotDirect(channel, "Direct messages have fixed members")
       for (const memberId of input.userIds) {
         yield* channelStore.deleteMember(input.channelId, memberId)
-        if (channel.kind !== "public")
-          yield* channelStore.deleteUserGrant(input.channelId, memberId)
+        yield* channelStore.deleteUserGrant(input.channelId, memberId)
       }
       yield* authz.rebuild({ containerId: entityOf(input.channelId) })
       yield* record({
