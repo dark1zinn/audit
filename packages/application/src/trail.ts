@@ -2,14 +2,13 @@
  * The audit log (trail). Entries are written inside the command's transaction, so an entry exists
  * exactly when the change it describes committed. The hash chain is extended after commit.
  */
-import { trailEvents } from "@audit/db/schema"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
 import type { EntityId, ProjectId } from "@audit/domain/ids"
-import type { TrailDiff } from "@audit/domain/trail/schema"
-import { Db } from "@audit/infrastructure/database"
+import type { TrailDiff, TrailEvent, TrailFilter, TrailHead } from "@audit/domain/trail/schema"
 import { Context, Effect } from "effect"
 import { RequestMeta } from "./request.ts"
+import type { Sealed } from "./shared/secrets.ts"
 
 export interface TrailEntry {
   readonly action: string
@@ -19,6 +18,75 @@ export interface TrailEntry {
   readonly diff?: TrailDiff | null
   readonly details?: Record<string, unknown>
 }
+
+/** One audit row as stored: the actor is split into columns by the adapter. */
+export interface TrailRow {
+  readonly actor: Actor
+  readonly action: string
+  readonly entityId: EntityId | null
+  readonly entityType: string | null
+  readonly projectId: ProjectId | null
+  readonly diff: TrailDiff | null
+  readonly meta: Record<string, unknown>
+}
+
+/** `listEvents` filter: `TrailFilter` with the number of rows to return. */
+export type TrailEventQuery = Omit<TrailFilter, "limit"> & { readonly limit: number }
+
+export interface TrailChainCheck {
+  /** Chained rows checked. */
+  readonly checked: number
+  /** Lowest chain position whose hash, link or position is wrong. */
+  readonly firstBrokenPos: number | null
+}
+
+export interface TrailChainStart {
+  readonly chainPos: number
+  readonly prevHash: string | null
+}
+
+export interface TrailAnchor {
+  readonly keptPos: number
+  readonly keptPrevHash: string | null
+}
+
+export interface TrailUnchainedCounts {
+  readonly pending: number
+  /** Unchained for more than the chainer's 60-second grace period. */
+  readonly overdue: number
+}
+
+export interface TrailStoreShape {
+  /** Inserts one unchained audit row; joins the running transaction. */
+  readonly append: (row: TrailRow) => Effect.Effect<void>
+  /** Newest first (by `seq`), with the actor's display name; at most `query.limit` rows. */
+  readonly listEvents: (query: TrailEventQuery) => Effect.Effect<ReadonlyArray<TrailEvent>>
+  /**
+   * Checks every chained row: its hash (legacy SHA-256 up to `trail_key.legacy_through`, HMAC under
+   * `key` after), its link to the previous row and its position.
+   */
+  readonly checkChain: (key: string) => Effect.Effect<TrailChainCheck>
+  /** The newest chained row. */
+  readonly chainHead: () => Effect.Effect<TrailHead | undefined>
+  /** True when a chained row sits at `head.chainPos` with `head.hash`. */
+  readonly containsEntry: (head: TrailHead) => Effect.Effect<boolean>
+  readonly countUnchained: () => Effect.Effect<TrailUnchainedCounts>
+  /** The oldest chained row. */
+  readonly chainStart: () => Effect.Effect<TrailChainStart | undefined>
+  /** Where the latest retention purge left the chain. */
+  readonly anchor: () => Effect.Effect<TrailAnchor | undefined>
+  readonly hasUnchained: () => Effect.Effect<boolean>
+  /** Chains up to `batch` committed rows with `key`; returns how many it chained. */
+  readonly chainBatch: (key: string, batch: number) => Effect.Effect<number>
+  /** The sealed trail key, or `undefined` before one is stored. */
+  readonly readKey: () => Effect.Effect<Sealed | undefined>
+  /** Stores `sealed` unless a key is already stored (concurrent first writers keep one key). */
+  readonly storeKeyIfAbsent: (sealed: Sealed) => Effect.Effect<void>
+}
+
+export class TrailStore extends Context.Service<TrailStore, TrailStoreShape>()(
+  "@audit/application/TrailStore",
+) {}
 
 /** State of the command being run: its audit entries and the events to publish after commit. */
 export class CommandScope extends Context.Service<
@@ -30,21 +98,10 @@ export class CommandScope extends Context.Service<
   }
 >()("@audit/application/CommandScope") {}
 
-const actorColumns = (actor: Actor) => {
-  switch (actor._tag) {
-    case "user":
-      return { actorType: "user" as const, actorId: actor.userId, onBehalfOf: null }
-    case "ai":
-      return { actorType: "ai" as const, actorId: null, onBehalfOf: actor.onBehalfOf }
-    case "system":
-      return { actorType: "system" as const, actorId: null, onBehalfOf: null }
-  }
-}
-
 /** Writes one audit entry for the current actor and request. */
 export const writeTrail = (entry: TrailEntry) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* TrailStore
     const actor = yield* CurrentActor
     const request = yield* RequestMeta
     const meta = {
@@ -52,8 +109,8 @@ export const writeTrail = (entry: TrailEntry) =>
       ...(entry.details === undefined ? {} : { details: entry.details }),
       ...(actor._tag === "system" ? { system: actor.reason } : {}),
     }
-    yield* db.insert(trailEvents).values({
-      ...actorColumns(actor),
+    yield* store.append({
+      actor,
       action: entry.action,
       entityId: entry.entityId ?? null,
       entityType: entry.entityType ?? null,
@@ -61,7 +118,7 @@ export const writeTrail = (entry: TrailEntry) =>
       diff: entry.diff ?? null,
       meta,
     })
-  }).pipe(Effect.orDie)
+  })
 
 /** Records an audit entry for the running command, inside the command's transaction. */
 export const record = (entry: TrailEntry) =>

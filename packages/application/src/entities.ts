@@ -2,14 +2,11 @@
  * The `entities` row every referenceable thing shares: creation, title and search text, optimistic
  * concurrency, soft deletion. Feature commands call these inside their transaction.
  */
-import { entities } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import type { EntityType } from "@audit/domain/entity"
 import { Conflict, NotFound } from "@audit/domain/errors"
-import type { EntityId, ProjectId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, isNull, sql } from "drizzle-orm"
-import { Effect } from "effect"
+import type { EntityId, ProjectId, UserId } from "@audit/domain/ids"
+import { Context, Effect } from "effect"
 import { newId } from "./shared/ids.ts"
 
 export interface NewEntity<Id extends EntityId> {
@@ -24,23 +21,20 @@ export interface NewEntity<Id extends EntityId> {
   readonly restricted?: boolean
 }
 
+/** The row `EntityStore.create` inserts: `NewEntity` with its id and creator resolved. */
+export interface EntityInsert extends Omit<NewEntity<EntityId>, "id"> {
+  readonly id: EntityId
+  readonly createdBy: UserId | null
+}
+
 export const createEntity = <Id extends EntityId>(input: NewEntity<Id>) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* EntityStore
     const actor = yield* CurrentActor
     const id = input.id ?? (yield* newId<Id>())
-    yield* db.insert(entities).values({
-      id,
-      type: input.type,
-      title: input.title,
-      searchText: input.searchText ?? "",
-      parentId: input.parentId ?? null,
-      projectId: input.projectId ?? null,
-      restricted: input.restricted ?? false,
-      createdBy: actorUserId(actor),
-    })
+    yield* store.create({ ...input, id, createdBy: actorUserId(actor) })
     return id
-  }).pipe(Effect.orDie)
+  })
 
 export interface EntityRow {
   readonly id: EntityId
@@ -53,27 +47,38 @@ export interface EntityRow {
   readonly createdBy: string | null
 }
 
+export interface EntityChanges {
+  readonly title?: string
+  readonly searchText?: string
+  readonly parentId?: EntityId | null
+  readonly projectId?: ProjectId | null
+  readonly restricted?: boolean
+}
+
+export interface EntityStoreShape {
+  readonly create: (entity: EntityInsert) => Effect.Effect<void>
+  /**
+   * The live entity `id` of `type`, or `undefined`. Must run inside
+   * `Transactions.withTransaction`; takes `FOR UPDATE`.
+   */
+  readonly lock: (id: EntityId, type: EntityType) => Effect.Effect<EntityRow | undefined>
+  /** Applies changes, bumps the version and returns the new version. */
+  readonly touch: (id: EntityId, changes: EntityChanges) => Effect.Effect<number>
+  /** Sets `deletedAt` and bumps the version. */
+  readonly softDelete: (id: EntityId) => Effect.Effect<void>
+}
+
+export class EntityStore extends Context.Service<EntityStore, EntityStoreShape>()(
+  "@audit/application/EntityStore",
+) {}
+
 /** Loads a live entity of `type` with a row lock, or fails with NotFound. */
 export const lockEntity = (id: EntityId, type: EntityType) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        id: entities.id,
-        type: entities.type,
-        title: entities.title,
-        parentId: entities.parentId,
-        projectId: entities.projectId,
-        restricted: entities.restricted,
-        version: entities.version,
-        createdBy: entities.createdBy,
-      })
-      .from(entities)
-      .where(and(eq(entities.id, id), eq(entities.type, type), isNull(entities.deletedAt)))
-      .for("update")
-      .pipe(Effect.orDie)
+    const store = yield* EntityStore
+    const row = yield* store.lock(id, type)
     if (row === undefined) return yield* new NotFound({ entity: type, id })
-    return row as EntityRow
+    return row
   })
 
 /**
@@ -90,32 +95,16 @@ export const checkVersion = (row: EntityRow, expected: number | undefined, curre
         }),
       )
 
-export interface EntityChanges {
-  readonly title?: string
-  readonly searchText?: string
-  readonly parentId?: EntityId | null
-  readonly projectId?: ProjectId | null
-  readonly restricted?: boolean
-}
-
 /** Applies changes, bumps the version and returns the new version. */
 export const touchEntity = (id: EntityId, changes: EntityChanges = {}) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .update(entities)
-      .set({ ...changes, updatedAt: new Date(), version: sql`${entities.version} + 1` })
-      .where(eq(entities.id, id))
-      .returning({ version: entities.version })
-    return row!.version
-  }).pipe(Effect.orDie)
+    const store = yield* EntityStore
+    return yield* store.touch(id, changes)
+  })
 
 /** Soft delete; a purge job removes rows after the retention window. */
 export const softDeleteEntity = (id: EntityId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .update(entities)
-      .set({ deletedAt: new Date(), updatedAt: new Date(), version: sql`${entities.version} + 1` })
-      .where(eq(entities.id, id))
-  }).pipe(Effect.orDie)
+    const store = yield* EntityStore
+    yield* store.softDelete(id)
+  })

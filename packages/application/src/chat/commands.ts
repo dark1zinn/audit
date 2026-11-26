@@ -49,6 +49,7 @@ import { and, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
+import { isUniqueViolation } from "@audit/infrastructure/persistence/errors"
 import { currentUser } from "../current-user.ts"
 import { checkVersion, createEntity, lockEntity, touchEntity } from "../entities.ts"
 import { assertWritable } from "../projects/read.ts"
@@ -94,7 +95,7 @@ const nameTaken = <A, R>(effect: Effect.Effect<A, unknown, R>) =>
   effect.pipe(
     Effect.matchEffect({
       onFailure: (error) =>
-        Command.isUniqueViolation(error)
+        isUniqueViolation(error)
           ? Effect.fail(new Conflict({ message: "A channel with this name already exists" }))
           : Effect.die(error),
       onSuccess: (value) => Effect.succeed(value),

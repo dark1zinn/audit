@@ -125,7 +125,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   ],
   "apps/server/src/presentation/http/services.ts": ["@audit/infrastructure", "effect/sql"],
   "apps/server/src/presentation/jobs/workers.ts": ["@audit/infrastructure", "effect/sql"],
-  "packages/application/src/access.ts": ["drizzle-orm"],
   "packages/application/src/admin/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
@@ -189,7 +188,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "drizzle-orm",
   ],
   "packages/application/src/ai/usage.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/authz.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/calendar/commands.ts": [
     "@audit/db",
     "@audit/infrastructure",
@@ -222,12 +220,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/command.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-    "effect/sql",
-  ],
   "packages/application/src/dev/seed-demo.ts": ["effect/sql"],
   "packages/application/src/docs/commands.ts": [
     "@audit/db",
@@ -257,7 +249,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/entities.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/files/cleanup.ts": [
     "@audit/db",
     "@audit/infrastructure",
@@ -364,7 +355,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/references.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/search/queries.ts": ["@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/search/recent.ts": [
     "@audit/db",
@@ -392,14 +382,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/trail-chain.ts": ["@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/trail-key.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/trail-queries.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/trail.ts": ["@audit/db", "@audit/infrastructure"],
 }
 
 const sourceFiles = (dir: string): ReadonlyArray<string> => {

@@ -8,6 +8,11 @@ import type { Jobs } from "../shared/jobs.ts"
 import type { SqlClient } from "effect/sql"
 import type { AiModels } from "./models.ts"
 import type { Secrets } from "../shared/secrets.ts"
+import type { IdempotencyStore } from "../command.ts"
+import type { EntityStore } from "../entities.ts"
+import type { ReferenceStore } from "../references.ts"
+import type { Transactions } from "../shared/transactions.ts"
+import type { TrailStore } from "../trail.ts"
 
 export type ToolRequirements =
   | AiModels
@@ -19,3 +24,8 @@ export type ToolRequirements =
   | EventBus
   | IdGenerator
   | SqlClient.SqlClient
+  | Transactions
+  | IdempotencyStore
+  | TrailStore
+  | EntityStore
+  | ReferenceStore

@@ -8,6 +8,11 @@
  */
 import { Authz } from "@audit/application/authz"
 import { EventBus } from "@audit/application/shared/event-bus"
+import type { IdempotencyStore } from "@audit/application/command"
+import type { EntityStore } from "@audit/application/entities"
+import type { ReferenceStore } from "@audit/application/references"
+import type { Transactions } from "@audit/application/shared/transactions"
+import type { TrailStore } from "@audit/application/trail"
 import { loadDocState, saveDocContent } from "@audit/application/docs/content"
 import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@audit/domain/actor"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
@@ -54,7 +59,18 @@ export interface CollabSocketData {
   closed?: boolean
 }
 
-export type CollabServices = Authz | Db | EventBus | Secrets | Sessions | SqlClient.SqlClient
+export type CollabServices =
+  | Authz
+  | Db
+  | EventBus
+  | Secrets
+  | Sessions
+  | SqlClient.SqlClient
+  | Transactions
+  | IdempotencyStore
+  | TrailStore
+  | EntityStore
+  | ReferenceStore
 
 export interface CollabOptions {
   readonly runtime: ManagedRuntime.ManagedRuntime<CollabServices, unknown>

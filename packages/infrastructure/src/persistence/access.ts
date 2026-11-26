@@ -9,9 +9,10 @@
  * Owners and admins manage all project content and every doc: `adminManaged` is evaluated at query
  * time, so it needs no materialised rows and takes effect as soon as a role changes.
  */
-import { type SQL, sql } from "drizzle-orm"
+import type { RebuildScope } from "@audit/application/authz"
 import type { ContainerType } from "@audit/domain/entity"
 import type { EntityId, UserId } from "@audit/domain/ids"
+import { type SQL, sql } from "drizzle-orm"
 
 export const containerTypes: ReadonlyArray<ContainerType> = [
   "project",
@@ -127,12 +128,6 @@ const ownGrant = sql`(
   )
   order by ${roleRank(sql`ae.role`)} desc limit 1
 )`
-
-export interface RebuildScope {
-  readonly userId?: UserId
-  /** Rebuild this container and the containers inside it. */
-  readonly containerId?: EntityId
-}
 
 /**
  * Statements that rebuild `container_access` for the scope: top-level containers first, then the

@@ -3,7 +3,6 @@
  */
 import { aiProviderGatewayLayer } from "@audit/infrastructure/ai/gateway"
 import { liveAiModels } from "@audit/infrastructure/ai/models"
-import { Authz } from "@audit/application/authz"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import { blobStoreLayer } from "@audit/infrastructure/blob-store"
 import { AppConfig, type AppConfigShape } from "@audit/application/shared/config"
@@ -11,6 +10,7 @@ import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer } from "@audit/infrastructure/database"
 import { outboundHttp } from "@audit/infrastructure/http"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
+import { PersistenceLive } from "@audit/infrastructure/persistence/index"
 import { argon2PasswordHasher } from "@audit/infrastructure/passwords/argon2"
 import { hibpPasswordBreaches } from "@audit/infrastructure/passwords/hibp"
 import { vapidConfig } from "@audit/infrastructure/push/vapid"
@@ -42,7 +42,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
     idGeneratorLayer,
   )
   const services = Layer.mergeAll(
-    Authz.layer,
+    PersistenceLive,
     inProcessEventBusLayer,
     blobStoreLayer,
     mediaProcessorLayer,
@@ -62,8 +62,9 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
   return services.pipe(Layer.provideMerge(base))
 }
 
-/** Database and secrets only: enough to chain the trail without starting the job runner. */
+/** Database, persistence and secrets only: enough to chain the trail without the job runner. */
 export const makeTrailLayer = (config: AppConfigShape) =>
-  Layer.mergeAll(databaseLayer({ url: config.databaseUrl, role: APP_ROLE }), secretsLayer).pipe(
+  Layer.mergeAll(PersistenceLive, secretsLayer).pipe(
+    Layer.provideMerge(databaseLayer({ url: config.databaseUrl, role: APP_ROLE })),
     Layer.provide(Layer.succeed(AppConfig, config)),
   )

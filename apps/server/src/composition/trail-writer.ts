@@ -5,17 +5,12 @@ import { CurrentActor } from "@audit/domain/actor"
 import type { UserId } from "@audit/domain/ids"
 import { Authz } from "@audit/application/authz"
 import { RequestMeta } from "@audit/application/request"
-import { writeTrail } from "@audit/application/trail"
-import type { Db } from "@audit/infrastructure/database"
-import type { Secrets } from "@audit/application/shared/secrets"
-import type { SqlClient } from "effect/sql"
+import { type TrailStore, writeTrail } from "@audit/application/trail"
 import type { TrailWriter } from "@audit/infrastructure/auth/better-auth"
 import { Effect, type ManagedRuntime } from "effect"
 
 export const makeTrailWriter =
-  (
-    runtime: ManagedRuntime.ManagedRuntime<Db | Authz | Secrets | SqlClient.SqlClient, unknown>,
-  ): TrailWriter =>
+  (runtime: ManagedRuntime.ManagedRuntime<Authz | TrailStore, unknown>): TrailWriter =>
   (entry) =>
     runtime.runPromise(
       Effect.gen(function* () {

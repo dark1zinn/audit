@@ -4,21 +4,108 @@
  * backlinks into an entity. Invisible entities are masked (`restricted`, untitled); soft-deleted
  * ones are `deleted` to callers who could see them before deletion, `restricted` to the rest.
  */
-import { entities, events, messages, projects, references, tasks } from "@audit/db/schema"
-import { actorUserId, CurrentActor } from "@audit/domain/actor"
+import { type Actor, actorUserId, CurrentActor } from "@audit/domain/actor"
 import type { BacklinkGroup, Backlink, EntityRef } from "@audit/domain/docs/schema"
-import type { ReferenceKind } from "@audit/domain/entity"
-import type { EntityId } from "@audit/domain/ids"
-import { Db } from "@audit/infrastructure/database"
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
-import { Effect } from "effect"
-import { visibleTo } from "./access.ts"
-import { Authz } from "./authz.ts"
+import type { EntityType, ReferenceKind } from "@audit/domain/entity"
+import type { EntityId, UserId } from "@audit/domain/ids"
+import { Context, Effect } from "effect"
 
 export interface ReferenceTarget {
   readonly targetId: EntityId
   readonly snippet?: string
 }
+
+export interface StoredReference {
+  readonly targetId: EntityId
+  readonly snippet: string | null
+}
+
+export interface NewReference {
+  readonly sourceId: EntityId
+  readonly targetId: EntityId
+  readonly kind: ReferenceKind
+  readonly snippet: string | null
+  readonly createdBy: UserId | null
+}
+
+export interface ReferencedEntity {
+  readonly id: EntityId
+  readonly type: EntityType
+  readonly title: string
+  readonly deletedAt: Date | null
+}
+
+/** Where an entity opens in the client: its project key, task number, channel or start. */
+export interface EntityRoute {
+  readonly id: EntityId
+  readonly projectKey: string | null
+  readonly number: number | null
+  readonly channelId: EntityId | null
+  readonly startsAt: Date | null
+}
+
+export interface BacklinkSource {
+  readonly sourceId: EntityId
+  readonly sourceType: EntityType
+  readonly sourceTitle: string
+  readonly kind: ReferenceKind
+  readonly snippet: string | null
+  readonly updatedAt: Date
+}
+
+export interface ReferenceStoreShape {
+  /** The `kind` references from `sourceId`. */
+  readonly listTargets: (
+    sourceId: EntityId,
+    kind: ReferenceKind,
+  ) => Effect.Effect<ReadonlyArray<StoredReference>>
+  /**
+   * The existing ids among `ids` that `viewer` can see. People see live entities only; the system
+   * sees every row, soft-deleted included.
+   */
+  readonly filterVisible: (
+    viewer: Actor,
+    ids: ReadonlyArray<EntityId>,
+  ) => Effect.Effect<ReadonlyArray<EntityId>>
+  /** The ids among `ids` that `viewer` can see, or that are soft-deleted. */
+  readonly filterVisibleOrDeleted: (
+    viewer: Actor,
+    ids: ReadonlyArray<EntityId>,
+  ) => Effect.Effect<ReadonlyArray<EntityId>>
+  /**
+   * The ids among `ids` that `viewer` could see before they were deleted; the system, every row.
+   */
+  readonly filterFormerlyVisible: (
+    viewer: Actor,
+    ids: ReadonlyArray<EntityId>,
+  ) => Effect.Effect<ReadonlyArray<EntityId>>
+  readonly deleteTargets: (
+    sourceId: EntityId,
+    kind: ReferenceKind,
+    targetIds: ReadonlyArray<EntityId>,
+  ) => Effect.Effect<void>
+  readonly insert: (rows: ReadonlyArray<NewReference>) => Effect.Effect<void>
+  readonly updateSnippet: (
+    sourceId: EntityId,
+    targetId: EntityId,
+    kind: ReferenceKind,
+    snippet: string | null,
+  ) => Effect.Effect<void>
+  /** Entities with these ids, live or soft-deleted. */
+  readonly findEntities: (
+    ids: ReadonlyArray<EntityId>,
+  ) => Effect.Effect<ReadonlyArray<ReferencedEntity>>
+  readonly findRoutes: (ids: ReadonlyArray<EntityId>) => Effect.Effect<ReadonlyArray<EntityRoute>>
+  /** Live sources `viewer` can see that reference `targetId`, most recently updated first. */
+  readonly listBacklinkSources: (
+    viewer: Actor,
+    targetId: EntityId,
+  ) => Effect.Effect<ReadonlyArray<BacklinkSource>>
+}
+
+export class ReferenceStore extends Context.Service<ReferenceStore, ReferenceStoreShape>()(
+  "@audit/application/ReferenceStore",
+) {}
 
 /**
  * Makes the `kind` references from `sourceId` exactly `targets`. Unknown target IDs are ignored.
@@ -30,51 +117,24 @@ export const syncReferences = (
   targets: ReadonlyArray<ReferenceTarget>,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* ReferenceStore
     const actor = yield* CurrentActor
-    const existing = yield* db
-      .select({ targetId: references.targetId, snippet: references.snippet })
-      .from(references)
-      .where(and(eq(references.sourceId, sourceId), eq(references.kind, kind)))
+    const existing = yield* store.listTargets(sourceId, kind)
     const wanted = new Map(targets.map((t) => [t.targetId as string, t.snippet ?? null]))
-    const current = new Map(existing.map((r) => [r.targetId, r.snippet]))
+    const current = new Map(existing.map((r) => [r.targetId as string, r.snippet]))
 
-    const authz = yield* Authz
-    const visible = yield* authz.visible(sql`${entities.id}`)
-    const removable = [...current.keys()].filter((id) => !wanted.has(id))
+    const removable = [...current.keys()].filter((id) => !wanted.has(id)) as EntityId[]
     const removed =
-      removable.length === 0
-        ? []
-        : yield* db
-            .select({ id: entities.id })
-            .from(entities)
-            .where(and(inArray(entities.id, removable), or(visible, isNotNull(entities.deletedAt))))
-            .pipe(Effect.orDie)
+      removable.length === 0 ? [] : yield* store.filterVisibleOrDeleted(actor, removable)
     if (removed.length > 0) {
-      yield* db.delete(references).where(
-        and(
-          eq(references.sourceId, sourceId),
-          eq(references.kind, kind),
-          inArray(
-            references.targetId,
-            removed.map((row) => row.id),
-          ),
-        ),
-      )
+      yield* store.deleteTargets(sourceId, kind, removed)
     }
 
-    const candidates = [...wanted.keys()].filter((id) => !current.has(id))
-    const known =
-      candidates.length === 0
-        ? []
-        : yield* db
-            .select({ id: entities.id })
-            .from(entities)
-            .where(and(inArray(entities.id, candidates), visible))
-            .pipe(Effect.orDie)
-    const added = known.map((row) => row.id as EntityId).filter((id) => id !== sourceId)
+    const candidates = [...wanted.keys()].filter((id) => !current.has(id)) as EntityId[]
+    const known = candidates.length === 0 ? [] : yield* store.filterVisible(actor, candidates)
+    const added = known.filter((id) => id !== sourceId)
     if (added.length > 0) {
-      yield* db.insert(references).values(
+      yield* store.insert(
         added.map((targetId) => ({
           sourceId,
           targetId,
@@ -87,90 +147,30 @@ export const syncReferences = (
 
     for (const [targetId, snippet] of wanted) {
       if (current.has(targetId) && current.get(targetId) !== snippet) {
-        yield* db
-          .update(references)
-          .set({ snippet })
-          .where(
-            and(
-              eq(references.sourceId, sourceId),
-              eq(references.targetId, targetId),
-              eq(references.kind, kind),
-            ),
-          )
+        yield* store.updateSnippet(sourceId, targetId as EntityId, kind, snippet)
       }
     }
     return added
-  }).pipe(Effect.orDie)
+  })
 
 /** Entity refs for the given ids, keyed by id. Missing ids are left out. */
 export const resolveEntities = (ids: ReadonlyArray<EntityId>) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const authz = yield* Authz
+    const store = yield* ReferenceStore
+    const actor = yield* CurrentActor
     const out: Record<string, EntityRef> = {}
     if (ids.length === 0) return out
-    const rows = yield* db
-      .select({
-        id: entities.id,
-        type: entities.type,
-        title: entities.title,
-        deletedAt: entities.deletedAt,
-      })
-      .from(entities)
-      .where(inArray(entities.id, ids))
-      .pipe(Effect.orDie)
-    const visible = yield* authz.visible(sql`${entities.id}`)
-    const seen = yield* db
-      .select({ id: entities.id })
-      .from(entities)
-      .where(and(inArray(entities.id, ids), visible))
-      .pipe(Effect.orDie)
-    const visibleIds = new Set(seen.map((row) => row.id))
+    const rows = yield* store.findEntities(ids)
+    const visibleIds = new Set<string>(yield* store.filterVisible(actor, ids))
     // A soft-deleted entity shows as deleted (with its type, never its title) only to callers who
     // could see it before it was deleted; to everyone else it is indistinguishable from restricted.
     const deletedIds = rows.filter((row) => row.deletedAt !== null).map((row) => row.id)
-    const userId = actorUserId(yield* CurrentActor)
     const formerlySeen =
-      deletedIds.length === 0
-        ? []
-        : yield* db
-            .select({ id: entities.id })
-            .from(entities)
-            .where(
-              and(
-                inArray(entities.id, deletedIds),
-                userId === null
-                  ? sql`true`
-                  : visibleTo(userId, sql`${entities.id}`, { includeDeleted: true }),
-              ),
-            )
-            .pipe(Effect.orDie)
-    const formerlyVisibleIds = new Set(formerlySeen.map((row) => row.id))
+      deletedIds.length === 0 ? [] : yield* store.filterFormerlyVisible(actor, deletedIds)
+    const formerlyVisibleIds = new Set<string>(formerlySeen)
     const routeRows =
-      visibleIds.size === 0
-        ? []
-        : yield* db
-            .select({
-              id: entities.id,
-              projectKey: projects.key,
-              number: tasks.number,
-              channelId: messages.channelId,
-              startsAt: events.startsAt,
-            })
-            .from(entities)
-            .leftJoin(
-              projects,
-              eq(
-                projects.id,
-                sql`coalesce(${entities.projectId}, case when ${entities.type} = 'project' then ${entities.id} end)`,
-              ),
-            )
-            .leftJoin(tasks, eq(tasks.id, entities.id))
-            .leftJoin(messages, eq(messages.id, entities.id))
-            .leftJoin(events, eq(events.id, entities.id))
-            .where(inArray(entities.id, [...visibleIds] as EntityId[]))
-            .pipe(Effect.orDie)
-    const routeById = new Map(routeRows.map((row) => [row.id, row]))
+      visibleIds.size === 0 ? [] : yield* store.findRoutes([...visibleIds] as EntityId[])
+    const routeById = new Map<string, EntityRoute>(routeRows.map((row) => [row.id, row]))
     for (const row of rows) {
       const id = row.id as EntityId
       if (visibleIds.has(row.id)) {
@@ -203,33 +203,15 @@ export const resolveEntities = (ids: ReadonlyArray<EntityId>) =>
 /** Live sources the caller can see that reference `entityId`, grouped by source type. */
 export const backlinks = (entityId: EntityId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const authz = yield* Authz
-    const visible = yield* authz.visible(sql`${entities.id}`)
-    const [target] = yield* db
-      .select({ id: entities.id })
-      .from(entities)
-      .where(and(eq(entities.id, entityId), visible))
-      .pipe(Effect.orDie)
+    const store = yield* ReferenceStore
+    const actor = yield* CurrentActor
+    const [target] = yield* store.filterVisible(actor, [entityId])
     if (target === undefined) return []
-    const rows = yield* db
-      .select({
-        sourceId: references.sourceId,
-        sourceType: entities.type,
-        sourceTitle: entities.title,
-        kind: references.kind,
-        snippet: references.snippet,
-        updatedAt: entities.updatedAt,
-      })
-      .from(references)
-      .innerJoin(entities, eq(entities.id, references.sourceId))
-      .where(and(eq(references.targetId, entityId), isNull(entities.deletedAt), visible))
-      .orderBy(desc(entities.updatedAt))
-      .pipe(Effect.orDie)
+    const rows = yield* store.listBacklinkSources(actor, entityId)
     const groups = new Map<string, Backlink[]>()
     for (const row of rows) {
       const item: Backlink = {
-        sourceId: row.sourceId as EntityId,
+        sourceId: row.sourceId,
         sourceType: row.sourceType,
         sourceTitle: row.sourceTitle,
         kind: row.kind,

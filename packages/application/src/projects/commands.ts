@@ -45,6 +45,7 @@ import { and, asc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
+import { isUniqueViolation } from "@audit/infrastructure/persistence/errors"
 import { checkVersion, createEntity, lockEntity, touchEntity } from "../entities.ts"
 import { diff, emit, record } from "../trail.ts"
 import { initialKeys, keyBetween, keysBetween } from "@audit/domain/ordering"
@@ -144,9 +145,7 @@ const rowsOrConflict = <A>(effect: Effect.Effect<A, unknown, never>, message: st
   effect.pipe(
     Effect.matchEffect({
       onFailure: (error) =>
-        Command.isUniqueViolation(error)
-          ? Effect.fail(new Conflict({ message }))
-          : Effect.die(error),
+        isUniqueViolation(error) ? Effect.fail(new Conflict({ message })) : Effect.die(error),
       onSuccess: (value) => Effect.succeed(value),
     }),
   )

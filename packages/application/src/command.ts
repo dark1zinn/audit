@@ -2,16 +2,13 @@
  * Every write is a named command: decode the input, check permission, run in one transaction with
  * its audit entry and reference changes, then publish events after commit. Nothing else writes.
  */
-import { idempotencyKeys } from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { ValidationError } from "@audit/domain/errors"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, gt } from "drizzle-orm"
-import { Effect, Schema } from "effect"
-import type { EffectDrizzleError, EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
-import { SqlClient, type SqlError } from "effect/sql"
+import type { UserId } from "@audit/domain/ids"
+import { Context, Effect, Schema } from "effect"
 import { EventBus } from "./shared/event-bus.ts"
-import { CommandScope, writeTrail } from "./trail.ts"
+import { Transactions } from "./shared/transactions.ts"
+import { CommandScope, TrailStore, writeTrail } from "./trail.ts"
 
 export interface CommandSpec<I, IE, O, OE, E, R, EA, RA> {
   readonly input: Schema.Codec<I, IE>
@@ -39,37 +36,47 @@ export interface Command<Name extends string, I, IE, O, E, R> {
   ) => Effect.Effect<O, E | ValidationError, R>
 }
 
+export interface StoredResult {
+  /** Name of the command that stored the result. */
+  readonly command: string
+  /** The command's output, JSON-encoded. */
+  readonly result: unknown
+}
+
+export interface IdempotentResult extends StoredResult {
+  readonly key: string
+  readonly actorId: UserId
+  readonly expiresAt: Date
+}
+
+export interface IdempotencyStoreShape {
+  /** The result stored under `key` by `actorId`, unless it expired before `now`. */
+  readonly find: (
+    actorId: UserId,
+    key: string,
+    now: Date,
+  ) => Effect.Effect<StoredResult | undefined>
+  /** Stores a result; keeps the existing one when the key is already taken. */
+  readonly save: (entry: IdempotentResult) => Effect.Effect<void>
+}
+
+export class IdempotencyStore extends Context.Service<IdempotencyStore, IdempotencyStoreShape>()(
+  "@audit/application/IdempotencyStore",
+) {}
+
 const IDEMPOTENCY_HOURS = 24
 
-/** Database failures are defects: commands map the ones they expect (e.g. unique clashes) themselves. */
-type InfraError = SqlError.SqlError | EffectDrizzleQueryError | EffectDrizzleError
-const infraTags: ReadonlyArray<string> = [
-  "SqlError",
-  "EffectDrizzleQueryError",
-  "EffectDrizzleError",
-]
+/**
+ * Database failures are defects: commands map the ones they expect (e.g. unique clashes) themselves.
+ * Matched by tag, so this module needs no database types.
+ */
+const infraTags = ["SqlError", "EffectDrizzleQueryError", "EffectDrizzleError"] as const
+type InfraError = { readonly _tag: (typeof infraTags)[number] }
 const isInfraError = (error: unknown): error is InfraError =>
   typeof error === "object" &&
   error !== null &&
   "_tag" in error &&
-  infraTags.includes(String(error._tag))
-
-/** True when a database error is a unique-constraint violation (SQLSTATE 23505). */
-export const isUniqueViolation = (error: unknown): boolean => {
-  const pending: Array<unknown> = [error]
-  const seen = new Set<unknown>()
-  while (pending.length > 0) {
-    const current = pending.pop()
-    if (typeof current !== "object" || current === null || seen.has(current)) continue
-    seen.add(current)
-    const node = current as Record<string, unknown>
-    if (node._tag === "UniqueViolation" || node.code === "23505") return true
-    // Drizzle wraps the SqlError in an Effect Cause: follow causes, reasons and their errors.
-    pending.push(node.cause, node.reason, node.error)
-    if (Array.isArray(node.reasons)) pending.push(...node.reasons)
-  }
-  return false
-}
+  (infraTags as ReadonlyArray<unknown>).includes(error._tag)
 
 export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
   name: Name,
@@ -80,7 +87,13 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
   IE,
   O,
   Exclude<E | EA, InfraError>,
-  Exclude<R, CommandScope> | RA | CurrentActor | Db | SqlClient.SqlClient | EventBus
+  | Exclude<R, CommandScope>
+  | RA
+  | CurrentActor
+  | Transactions
+  | IdempotencyStore
+  | TrailStore
+  | EventBus
 > => {
   const outputJson = Schema.toCodecJson(spec.output)
 
@@ -88,8 +101,9 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
     | Exclude<R, CommandScope>
     | RA
     | CurrentActor
-    | Db
-    | SqlClient.SqlClient
+    | Transactions
+    | IdempotencyStore
+    | TrailStore
     | EventBus
   const execute = (
     input: I,
@@ -97,8 +111,8 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
   ): Effect.Effect<O, Exclude<E | EA, InfraError>, Requirements> =>
     Effect.gen(function* () {
       const actor = yield* CurrentActor
-      const db = yield* Db
-      const sql = yield* SqlClient.SqlClient
+      const transactions = yield* Transactions
+      const idempotency = yield* IdempotencyStore
       const bus = yield* EventBus
 
       yield* spec.authorize(input)
@@ -107,40 +121,26 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
       const key =
         options?.idempotencyKey !== undefined && userId !== null ? options.idempotencyKey : null
       if (key !== null && userId !== null) {
-        const [stored] = yield* db
-          .select({ command: idempotencyKeys.command, result: idempotencyKeys.result })
-          .from(idempotencyKeys)
-          .where(
-            and(
-              eq(idempotencyKeys.actorId, userId),
-              eq(idempotencyKeys.key, key),
-              gt(idempotencyKeys.expiresAt, new Date()),
-            ),
-          )
-          .pipe(Effect.orDie)
+        const stored = yield* idempotency.find(userId, key, new Date())
         if (stored !== undefined && stored.command === name) {
           return yield* Schema.decodeUnknownEffect(outputJson)(stored.result).pipe(Effect.orDie)
         }
       }
 
       const scope = CommandScope.of({ name, events: [], trailEntries: 0 })
-      const result = yield* sql.withTransaction(
+      const result = yield* transactions.withTransaction(
         Effect.gen(function* () {
           const output = yield* spec.run(input)
           if (scope.trailEntries === 0) yield* writeTrail({ action: name })
           if (key !== null && userId !== null) {
             const encoded = yield* Schema.encodeEffect(outputJson)(output).pipe(Effect.orDie)
-            yield* db
-              .insert(idempotencyKeys)
-              .values({
-                key,
-                actorId: userId,
-                command: name,
-                result: encoded,
-                expiresAt: new Date(Date.now() + IDEMPOTENCY_HOURS * 3_600_000),
-              })
-              .onConflictDoNothing()
-              .pipe(Effect.orDie)
+            yield* idempotency.save({
+              key,
+              actorId: userId,
+              command: name,
+              result: encoded,
+              expiresAt: new Date(Date.now() + IDEMPOTENCY_HOURS * 3_600_000),
+            })
           }
           return output
         }).pipe(Effect.provideService(CommandScope, scope)),

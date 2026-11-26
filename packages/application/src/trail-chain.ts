@@ -3,31 +3,22 @@
  * after their transactions commit. `trail_chain()` takes its own advisory lock, so only one chainer
  * runs at a time and chain order is the order the chainer saw the commits.
  */
-import { Db } from "@audit/infrastructure/database"
-import { sql } from "drizzle-orm"
 import { Effect, Queue, Stream } from "effect"
 import { EventBus } from "./shared/event-bus.ts"
+import { TrailStore } from "./trail.ts"
 import { loadTrailKey } from "./trail-key.ts"
 
 const BATCH = 500
 
 /** Chains every pending entry and returns how many were chained. */
 export const chainTrail = Effect.gen(function* () {
-  const db = yield* Db
-  const pending = yield* db
-    .execute<{ pending: boolean }>(
-      sql`select exists (select 1 from trail_events where chain_pos is null) as pending`,
-    )
-    .pipe(Effect.orDie)
-  if (pending.rows[0]?.pending !== true) return 0
+  const store = yield* TrailStore
+  if (!(yield* store.hasUnchained())) return 0
   const key = yield* loadTrailKey
   let total = 0
   let chained = BATCH
   while (chained === BATCH) {
-    const result = yield* db
-      .execute<{ chained: number }>(sql`select trail_chain(${key}, ${BATCH}) as chained`)
-      .pipe(Effect.orDie)
-    chained = Number(result.rows[0]?.chained ?? 0)
+    chained = yield* store.chainBatch(key, BATCH)
     total += chained
   }
   return total

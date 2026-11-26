@@ -47,6 +47,7 @@ import { notify } from "../notifications/notify.ts"
 import { inviteMailJob } from "../notifications/account-mail.ts"
 import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
+import { isUniqueViolation } from "@audit/infrastructure/persistence/errors"
 import { diff, emit, record } from "../trail.ts"
 import { createAccount, normalizeEmail } from "./accounts.ts"
 import { inviteStatus, toInvite } from "./queries.ts"
@@ -603,7 +604,7 @@ export const createTeam = Command.make("team.created", {
       yield* db
         .insert(teams)
         .values({ id: teamId, name: input.name, slug: input.slug, kind: "workspace" })
-        .pipe(Effect.catchIf(Command.isUniqueViolation, slugClash))
+        .pipe(Effect.catchIf(isUniqueViolation, slugClash))
       yield* record({
         action: "team.created",
         entityId: teamId,
@@ -635,7 +636,7 @@ export const updateTeam = Command.make("team.updated", {
         .update(teams)
         .set(changes)
         .where(eq(teams.id, teamId))
-        .pipe(Effect.catchIf(Command.isUniqueViolation, slugClash))
+        .pipe(Effect.catchIf(isUniqueViolation, slugClash))
       if (changes.name !== undefined) {
         yield* db
           .update(entities)

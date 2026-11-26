@@ -1,0 +1,233 @@
+/**
+ * The audit trail tables: entry inserts, reads, chain checks, chaining and the sealed HMAC key.
+ */
+import { TrailStore } from "@audit/application/trail"
+import { trailEvents, trailKey, userProfiles } from "@audit/db/schema"
+import type { Actor } from "@audit/domain/actor"
+import type { EntityId, ProjectId, TrailEventId, UserId } from "@audit/domain/ids"
+import type { TrailDiff, TrailEvent, TrailMeta } from "@audit/domain/trail/schema"
+import { and, desc, eq, gte, isNull, lt, lte, type SQL, sql } from "drizzle-orm"
+import { Effect, Layer } from "effect"
+import { Db } from "../database.ts"
+
+const actorColumns = (actor: Actor) => {
+  switch (actor._tag) {
+    case "user":
+      return { actorType: "user" as const, actorId: actor.userId, onBehalfOf: null }
+    case "ai":
+      return { actorType: "ai" as const, actorId: null, onBehalfOf: actor.onBehalfOf }
+    case "system":
+      return { actorType: "system" as const, actorId: null, onBehalfOf: null }
+  }
+}
+
+const toEvent = (
+  row: typeof trailEvents.$inferSelect & { readonly actorName: string | null },
+): TrailEvent => ({
+  id: row.id as TrailEventId,
+  seq: row.seq,
+  at: row.at,
+  actorType: row.actorType,
+  actorId: row.actorId as UserId | null,
+  actorName: row.actorName,
+  onBehalfOf: row.onBehalfOf as UserId | null,
+  action: row.action,
+  entityId: row.entityId as EntityId | null,
+  entityType: row.entityType,
+  projectId: row.projectId as ProjectId | null,
+  diff: row.diff as TrailDiff | null,
+  meta: row.meta as TrailMeta,
+})
+
+export const TrailStoreLive = Layer.effect(
+  TrailStore,
+  Effect.gen(function* () {
+    const db = yield* Db
+    return TrailStore.of({
+      append: (row) =>
+        db
+          .insert(trailEvents)
+          .values({
+            ...actorColumns(row.actor),
+            action: row.action,
+            entityId: row.entityId,
+            entityType: row.entityType,
+            projectId: row.projectId,
+            diff: row.diff,
+            meta: row.meta,
+          })
+          .pipe(Effect.asVoid, Effect.orDie),
+
+      listEvents: (query) => {
+        const conditions: Array<SQL> = []
+        if (query.actorId !== undefined) {
+          conditions.push(
+            sql`(${trailEvents.actorId} = ${query.actorId} or ${trailEvents.onBehalfOf} = ${query.actorId})`,
+          )
+        }
+        if (query.action !== undefined) {
+          conditions.push(
+            sql`${trailEvents.action} like ${`${query.action.replace(/[%_]/g, "\\$&")}%`}`,
+          )
+        }
+        if (query.entityId !== undefined) conditions.push(eq(trailEvents.entityId, query.entityId))
+        if (query.projectId !== undefined) {
+          conditions.push(eq(trailEvents.projectId, query.projectId))
+        }
+        if (query.from !== undefined) conditions.push(gte(trailEvents.at, query.from))
+        if (query.to !== undefined) conditions.push(lte(trailEvents.at, query.to))
+        if (query.before !== undefined) conditions.push(lt(trailEvents.seq, query.before))
+        return db
+          .select({ event: trailEvents, actorName: userProfiles.displayName })
+          .from(trailEvents)
+          .leftJoin(
+            userProfiles,
+            sql`${userProfiles.userId} = coalesce(${trailEvents.actorId}, ${trailEvents.onBehalfOf})`,
+          )
+          .where(and(...conditions))
+          .orderBy(desc(trailEvents.seq))
+          .limit(query.limit)
+          .pipe(
+            Effect.map((rows) => rows.map((r) => toEvent({ ...r.event, actorName: r.actorName }))),
+            Effect.orDie,
+          )
+      },
+
+      checkChain: (key) =>
+        db
+          .execute<{ checked: number; first_broken: number | null }>(
+            sql`
+              select count(*)::int as checked,
+                min(chain_pos) filter (where not valid)::int as first_broken
+              from (
+                select chain_pos,
+                  (
+                    case when chain_pos <= (select legacy_through from trail_key where id = 1)
+                      then hash = trail_event_hash(t)
+                      else hash = trail_event_mac(t, ${key})
+                    end
+                  )
+                    and (lag(hash) over (order by chain_pos) is null
+                      or prev_hash = lag(hash) over (order by chain_pos))
+                    and (lag(chain_pos) over (order by chain_pos) is null
+                      or chain_pos = lag(chain_pos) over (order by chain_pos) + 1)
+                    as valid
+                from trail_events t
+                where chain_pos is not null
+              ) chain`,
+          )
+          .pipe(
+            Effect.map((result) => ({
+              checked: result.rows[0]?.checked ?? 0,
+              firstBrokenPos: result.rows[0]?.first_broken ?? null,
+            })),
+            Effect.orDie,
+          ),
+
+      chainHead: () =>
+        db
+          .execute<{ chain_pos: number; hash: string }>(
+            sql`select chain_pos::int as chain_pos, hash from trail_events
+              where chain_pos is not null order by chain_pos desc limit 1`,
+          )
+          .pipe(
+            Effect.map(({ rows: [row] }) =>
+              row === undefined ? undefined : { chainPos: row.chain_pos, hash: row.hash },
+            ),
+            Effect.orDie,
+          ),
+
+      containsEntry: (head) =>
+        db
+          .execute<{ found: boolean }>(
+            sql`select exists(
+              select 1 from trail_events
+              where chain_pos = ${head.chainPos} and hash = ${head.hash}
+            ) as found`,
+          )
+          .pipe(
+            Effect.map((result) => result.rows[0]?.found === true),
+            Effect.orDie,
+          ),
+
+      countUnchained: () =>
+        db
+          .execute<{ pending: number; overdue: number }>(
+            sql`select count(*) filter (where chain_pos is null)::int as pending,
+                count(*) filter (where chain_pos is null and at < now() - interval '60 seconds')::int as overdue
+              from trail_events`,
+          )
+          .pipe(
+            Effect.map((result) => ({
+              pending: result.rows[0]?.pending ?? 0,
+              overdue: result.rows[0]?.overdue ?? 0,
+            })),
+            Effect.orDie,
+          ),
+
+      chainStart: () =>
+        db
+          .execute<{ chain_pos: number; prev_hash: string | null }>(
+            sql`select chain_pos::int as chain_pos, prev_hash from trail_events
+              where chain_pos is not null order by chain_pos limit 1`,
+          )
+          .pipe(
+            Effect.map(({ rows: [row] }) =>
+              row === undefined ? undefined : { chainPos: row.chain_pos, prevHash: row.prev_hash },
+            ),
+            Effect.orDie,
+          ),
+
+      anchor: () =>
+        db
+          .execute<{ kept_pos: number; kept_prev_hash: string | null }>(
+            sql`select kept_pos::int as kept_pos, kept_prev_hash from trail_anchor`,
+          )
+          .pipe(
+            Effect.map(({ rows: [row] }) =>
+              row === undefined
+                ? undefined
+                : { keptPos: row.kept_pos, keptPrevHash: row.kept_prev_hash },
+            ),
+            Effect.orDie,
+          ),
+
+      hasUnchained: () =>
+        db
+          .execute<{ pending: boolean }>(
+            sql`select exists (select 1 from trail_events where chain_pos is null) as pending`,
+          )
+          .pipe(
+            Effect.map((result) => result.rows[0]?.pending === true),
+            Effect.orDie,
+          ),
+
+      chainBatch: (key, batch) =>
+        db.execute<{ chained: number }>(sql`select trail_chain(${key}, ${batch}) as chained`).pipe(
+          Effect.map((result) => Number(result.rows[0]?.chained ?? 0)),
+          Effect.orDie,
+        ),
+
+      readKey: () =>
+        db
+          .select({ ciphertext: trailKey.keyCiphertext, nonce: trailKey.keyNonce })
+          .from(trailKey)
+          .where(eq(trailKey.id, 1))
+          .pipe(
+            Effect.map(([row]) =>
+              row?.ciphertext == null || row.nonce == null
+                ? undefined
+                : { ciphertext: row.ciphertext, nonce: row.nonce },
+            ),
+            Effect.orDie,
+          ),
+
+      storeKeyIfAbsent: (sealed) =>
+        db
+          .update(trailKey)
+          .set({ keyCiphertext: sealed.ciphertext, keyNonce: sealed.nonce })
+          .where(and(eq(trailKey.id, 1), isNull(trailKey.keyCiphertext)))
+          .pipe(Effect.asVoid, Effect.orDie),
+    })
+  }),
+)

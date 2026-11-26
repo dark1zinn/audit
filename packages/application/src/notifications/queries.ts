@@ -5,7 +5,7 @@ import type { Notification, NotificationSettings } from "@audit/domain/notificat
 import { Db } from "@audit/infrastructure/database"
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { Effect } from "effect"
-import { visibleTo } from "../access.ts"
+import { visibleTo } from "@audit/infrastructure/persistence/access"
 import { currentUser } from "../current-user.ts"
 import { Mailer } from "./mail.ts"
 import { PushTransport } from "./push.ts"
