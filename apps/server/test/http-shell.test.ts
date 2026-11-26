@@ -2,13 +2,17 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { defaultWorkspaceSettings } from "@audit/domain/identity/schema"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
+import { PASSWORD, setupWorkspace } from "@audit/testkit/fixtures"
 import { type RunningServer, startServer } from "../src/main.ts"
 
 let db: TestDatabase
 let running: RunningServer
 let origin: string
 let webDist: string
+/** The owner's session cookie. */
+let cookie: string
 
 const freePort = (): number => {
   const probe = Bun.serve({ port: 0, fetch: () => new Response() })
@@ -25,7 +29,23 @@ beforeAll(async () => {
   await writeFile(join(webDist, "assets", "app-abc123.js"), "console.log(1)")
   const port = freePort()
   origin = `http://localhost:${port}`
-  running = await startServer({ ...db.config, port, url: new URL(origin), webDist })
+  // The over-limit upload is answered before its body is read, which keeps Bun from stopping
+  // gracefully; a short grace keeps teardown quick.
+  running = await startServer(
+    { ...db.config, port, url: new URL(origin), webDist },
+    { gracefulStopMs: 500 },
+  )
+  const owner = await setupWorkspace(db)
+  const signIn = await fetch(`${origin}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify({ email: owner.email, password: PASSWORD }),
+  })
+  expect(signIn.status).toBe(200)
+  cookie = signIn.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ")
 }, 60_000)
 
 afterAll(async () => {
@@ -33,6 +53,19 @@ afterAll(async () => {
   await db?.drop()
   await rm(webDist, { recursive: true, force: true })
 })
+
+/** Sends `bytes` with `Transfer-Encoding: chunked`: a stream body carries no `Content-Length`. */
+const chunked = (bytes: Uint8Array) => {
+  const size = 256 * 1024
+  let offset = 0
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.length) return controller.close()
+      controller.enqueue(bytes.subarray(offset, offset + size))
+      offset += size
+    },
+  })
+}
 
 const SECURITY_HEADERS = [
   "x-content-type-options",
@@ -100,5 +133,29 @@ describe("HTTP shell", () => {
     expect(route.status).toBe(200)
     expect(route.headers.get("cache-control")).toBe("no-cache")
     expect(await route.text()).toContain("<title>audit</title>")
+  })
+
+  test("an upload over the limit is refused by its bytes, even chunked without a length", async () => {
+    const settings = await fetch(`${origin}/api/workspace`, {
+      method: "PATCH",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({ settings: { ...defaultWorkspaceSettings, uploadLimitMb: 1 } }),
+    })
+    expect(settings.status).toBe(200)
+    // A well-formed form, so only the size can refuse it: 1 MB limit + 1 MB multipart allowance.
+    const form = new FormData()
+    form.set("parentId", Bun.randomUUIDv7())
+    form.set("file", new File([new Uint8Array(3 * 1024 * 1024)], "big.bin"))
+    const encoded = new Response(form)
+    const response = await fetch(`${origin}/api/files`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": encoded.headers.get("content-type") ?? "" },
+      body: chunked(new Uint8Array(await encoded.arrayBuffer())),
+    })
+    expect(response.status).toBe(422)
+    expect(await response.json()).toEqual({
+      _tag: "ValidationError",
+      message: "The file is larger than the upload limit",
+    })
   })
 })

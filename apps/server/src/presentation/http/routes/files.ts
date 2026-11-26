@@ -23,6 +23,7 @@ import type { Context, Hono } from "hono"
 import { Sessions } from "../../../sessions.ts"
 import { requestMeta } from "../contract/authenticate.ts"
 import type { AppEnv } from "../env.ts"
+import { readLimited } from "../body.ts"
 import { runResponse } from "../run.ts"
 import type { ServerServices } from "../services.ts"
 
@@ -64,10 +65,21 @@ const route = <E extends RouteError>(
     }).pipe(Effect.catch((error: RouteError) => Effect.succeed(errorResponse(error)))),
   )
 
-const readForm = (c: Context<AppEnv>) =>
-  Effect.tryPromise({
-    try: () => c.req.raw.formData(),
-    catch: () => new ValidationError({ message: "Expected a multipart form", field: "body" }),
+/**
+ * Parses a multipart body of at most `maxBytes`. The limit counts the bytes received, so a chunked
+ * upload, which carries no `Content-Length`, cannot slip past it.
+ */
+const readForm = (c: Context<AppEnv>, maxBytes: number, tooLarge: string) =>
+  Effect.gen(function* () {
+    const bytes = yield* Effect.promise(() => readLimited(c, maxBytes))
+    if (bytes === "too-large") {
+      return yield* new ValidationError({ message: tooLarge, field: "file" })
+    }
+    const contentType = c.req.header("content-type") ?? ""
+    return yield* Effect.tryPromise({
+      try: () => new Response(bytes, { headers: { "content-type": contentType } }).formData(),
+      catch: () => new ValidationError({ message: "Expected a multipart form", field: "body" }),
+    })
   })
 
 const formFile = (form: Awaited<ReturnType<Request["formData"]>>) => {
@@ -82,8 +94,6 @@ const fileBytes = (file: File) =>
     Effect.promise(() => file.arrayBuffer()),
     (buffer) => new Uint8Array(buffer),
   )
-
-const declaredLength = (c: Context<AppEnv>): number => Number(c.req.header("content-length") ?? 0)
 
 const fileResponse = (opened: OpenedFile, variant: "original" | "thumbnail") => {
   const inline = variant === "thumbnail" || isInlineMime(opened.mime)
@@ -107,13 +117,11 @@ const fileResponse = (opened: OpenedFile, variant: "original" | "thumbnail") => 
 const upload = (c: Context<AppEnv>) =>
   Effect.gen(function* () {
     const limits = yield* fileLimits
-    if (declaredLength(c) > limits.uploadLimitBytes + MULTIPART_OVERHEAD_BYTES) {
-      return yield* new ValidationError({
-        message: "The file is larger than the upload limit",
-        field: "file",
-      })
-    }
-    const form = yield* readForm(c)
+    const form = yield* readForm(
+      c,
+      limits.uploadLimitBytes + MULTIPART_OVERHEAD_BYTES,
+      "The file is larger than the upload limit",
+    )
     const file = yield* formFile(form)
     const parentRaw = form.get("parentId")
     const parentId = Schema.is(EntityId)(parentRaw) ? parentRaw : null
@@ -133,10 +141,11 @@ const upload = (c: Context<AppEnv>) =>
 
 const uploadLogo = (c: Context<AppEnv>) =>
   Effect.gen(function* () {
-    if (declaredLength(c) > adminCommands.LOGO_MAX_BYTES + MULTIPART_OVERHEAD_BYTES) {
-      return yield* new ValidationError({ message: "The logo is larger than 2 MB", field: "file" })
-    }
-    const form = yield* readForm(c)
+    const form = yield* readForm(
+      c,
+      adminCommands.LOGO_MAX_BYTES + MULTIPART_OVERHEAD_BYTES,
+      "The logo is larger than 2 MB",
+    )
     const file = yield* formFile(form)
     const ref = yield* adminCommands.uploadLogo.execute({
       name: file.name,
