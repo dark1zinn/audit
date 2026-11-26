@@ -144,11 +144,23 @@ interface IcsTime {
   readonly allDay: boolean
 }
 
-/** Converts an iCal date or date-time value (optional TZID) to an instant. */
+/**
+ * Converts an iCal date or date-time value (optional TZID) to an instant. A value whose fields are
+ * out of range (month 13, 31 February, 25:00) converts to an invalid `Date`, which the import
+ * refuses, instead of rolling over to another day.
+ */
 const parseTime = (value: string, tzid: string | null): IcsTime | null => {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(value)
   if (!m) return null
   const [, y, mo, d, h, mi, s = "00", z] = m
+  const day = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)))
+  const inRange =
+    day.getUTCMonth() === Number(mo) - 1 &&
+    day.getUTCDate() === Number(d) &&
+    Number(h ?? 0) < 24 &&
+    Number(mi ?? 0) < 60 &&
+    Number(s) < 60
+  if (!inRange) return { at: new Date(Number.NaN), allDay: h === undefined }
   if (h === undefined || mi === undefined) {
     return { at: new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d))), allDay: true }
   }

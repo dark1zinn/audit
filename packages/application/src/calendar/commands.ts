@@ -36,7 +36,7 @@ import { ReferenceStore, syncReferences } from "../references.ts"
 import { eventSearchText } from "../search/text.ts"
 import { isValidRule, countBefore, withCount, withUntil } from "./recurrence.ts"
 import { scheduleReminders } from "./reminders.ts"
-import { parseIcs } from "./ics.ts"
+import { type ParsedEvent, parseIcs } from "./ics.ts"
 import { CalendarStore, type EventRow } from "./ports.ts"
 import { newId } from "../shared/ids.ts"
 
@@ -964,6 +964,34 @@ export const rsvp = Command.make("event.rsvp", {
     }),
 })
 
+/** Per-import limits: one import runs in one transaction. */
+const IMPORT_MAX_EVENTS = 1_000
+const IMPORT_MAX_EXDATES = 1_000
+const isEventTitle = Schema.is(S.EventInput.fields.title)
+
+/** A date Postgres stores and the calendar can expand: a valid instant in years 1 to 9999. */
+const isStorableDate = (date: Date) => {
+  const year = date.getUTCFullYear()
+  return Number.isFinite(year) && year >= 1 && year <= 9999
+}
+
+const refuse = (message: string) => Effect.fail(new ValidationError({ message, field: "ics" }))
+
+/** Refuses an import above the limits, or holding an event that `createEvent` would refuse. */
+const checkImport = (items: ReadonlyArray<ParsedEvent>) => {
+  if (items.length > IMPORT_MAX_EVENTS)
+    return refuse(`An import may hold at most ${IMPORT_MAX_EVENTS} events`)
+  for (const item of items) {
+    if (!isEventTitle(item.title)) return refuse("Every event needs a title of 1 to 300 characters")
+    if (item.exdates.length > IMPORT_MAX_EXDATES)
+      return refuse(`An event may exclude at most ${IMPORT_MAX_EXDATES} dates`)
+    const dates = [item.startsAt, item.endsAt, ...item.exdates]
+    if (item.recurrenceId !== null) dates.push(item.recurrenceId)
+    if (!dates.every(isStorableDate)) return refuse("The file holds an invalid date")
+  }
+  return Effect.void
+}
+
 export const importIcs = Command.make("calendar.import", {
   input: S.ImportInput,
   output: S.ImportResult,
@@ -974,6 +1002,7 @@ export const importIcs = Command.make("calendar.import", {
       const calendarId = rawId as CalendarId
       const cal = yield* calendarOf(calendarId)
       const items = parseIcs(ics)
+      yield* checkImport(items)
       const seriesByUid = new Map<string, EventId>()
       for (const item of items) {
         if (item.recurrenceId !== null) continue

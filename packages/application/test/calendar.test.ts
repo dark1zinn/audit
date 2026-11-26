@@ -1002,3 +1002,66 @@ describe("RSVP to a hidden event", () => {
     expect(hiddenFailure).toBe(missingFailure)
   })
 })
+
+const vevent = (uid: string, lines: ReadonlyArray<string>) => [
+  "BEGIN:VEVENT",
+  `UID:${uid}`,
+  "DTSTAMP:20260301T000000Z",
+  ...lines,
+  "END:VEVENT",
+]
+const calendarOf = (events: ReadonlyArray<string>) =>
+  ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//test//EN", ...events, "END:VCALENDAR", ""].join(
+    "\r\n",
+  )
+const timed = (title: string, start = "20270810T100000Z") => [
+  `DTSTART:${start}`,
+  "DTEND:20270810T110000Z",
+  `SUMMARY:${title}`,
+]
+const refusal = async (ics: string) => {
+  const cal = await newCalendar("Import limits")
+  const exit = await exitAs(database, owner.actor)(importIcs.execute({ calendarId: cal, ics }))
+  const [row] = await database.superuser`
+    select count(*)::int as n from events where calendar_id = ${cal}`
+  expect(row.n).toBe(0)
+  if (!Exit.isFailure(exit)) return "success"
+  return Option.getOrUndefined(Cause.findErrorOption(exit.cause))
+}
+
+describe("ICS import limits", () => {
+  test("an import with more than 1,000 events is refused", async () => {
+    const events = Array.from({ length: 1001 }, (_, i) => vevent(`many-${i}`, timed("Many")))
+    expect(await refusal(calendarOf(events.flat()))).toMatchObject({
+      _tag: "ValidationError",
+      field: "ics",
+    })
+  })
+
+  test("an event with an empty or overlong title is refused", async () => {
+    for (const title of ["", "x".repeat(301)])
+      expect(await refusal(calendarOf(vevent("title", timed(title))))).toMatchObject({
+        _tag: "ValidationError",
+        field: "ics",
+      })
+  })
+
+  test("an event with more than 1,000 excluded dates is refused", async () => {
+    const exdates = Array.from({ length: 1001 }, (_, i) =>
+      new Date(Date.UTC(2027, 7, 10 + i, 10)).toISOString().replaceAll(/[-:]|\.\d{3}/g, ""),
+    )
+    const lines = [...timed("Daily"), "RRULE:FREQ=DAILY", `EXDATE:${exdates.join(",")}`]
+    expect(await refusal(calendarOf(vevent("exdates", lines)))).toMatchObject({
+      _tag: "ValidationError",
+      field: "ics",
+    })
+  })
+
+  test("an out-of-range date is refused instead of failing or rolling over", async () => {
+    for (const start of ["20271345T100000Z", "20270231T100000Z", "20270231"])
+      expect(await refusal(calendarOf(vevent("date", timed("Bad date", start))))).toMatchObject({
+        _tag: "ValidationError",
+        field: "ics",
+      })
+  })
+})
