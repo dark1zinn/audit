@@ -6,7 +6,7 @@
 import { channels, entities, messages, projects, tasks } from "@audit/db/schema"
 import { ChannelId, EntityId, MessageId, ProjectId, UserId } from "@audit/domain/ids"
 import { Db } from "@audit/infrastructure/database"
-import { defineJob } from "@audit/infrastructure/jobs"
+import { defineJob } from "@audit/application/shared/jobs"
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { visibleTo } from "../access.ts"

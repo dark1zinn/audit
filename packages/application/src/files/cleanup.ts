@@ -4,7 +4,7 @@
  */
 import { files } from "@audit/db/schema"
 import type { FileId } from "@audit/domain/ids"
-import { defineJob } from "@audit/infrastructure/jobs"
+import { defineJob } from "@audit/application/shared/jobs"
 import { BlobStore } from "@audit/application/shared/blob-store"
 import { Db } from "@audit/infrastructure/database"
 import { and, isNotNull, lt } from "drizzle-orm"

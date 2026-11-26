@@ -309,7 +309,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/jobs.ts": ["@audit/infrastructure"],
   "packages/application/src/notifications/account-mail.ts": [
     "@audit/db",
     "@audit/infrastructure",

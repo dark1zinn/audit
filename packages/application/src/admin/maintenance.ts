@@ -9,7 +9,7 @@ import {
   type MaintenanceStatus,
 } from "@audit/domain/admin/schema"
 import { Db } from "@audit/infrastructure/database"
-import { Jobs } from "@audit/infrastructure/jobs"
+import { Jobs } from "@audit/application/shared/jobs"
 import { desc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { reembedJob } from "../ai/reembed.ts"

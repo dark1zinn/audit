@@ -4,7 +4,7 @@
  * rebuilt by the sync, so full-text retrieval keeps working while vectors are back-filled.
  */
 import { Db } from "@audit/infrastructure/database"
-import { defineJob, Jobs } from "@audit/infrastructure/jobs"
+import { defineJob, Jobs } from "@audit/application/shared/jobs"
 import { sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import * as Command from "../command.ts"

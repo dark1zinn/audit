@@ -10,7 +10,7 @@ import {
   trailEvents,
 } from "@audit/db/schema"
 import { ReindexResult, ReindexStatus } from "@audit/domain/search/schema"
-import { defineJob, Jobs } from "@audit/infrastructure/jobs"
+import { defineJob, Jobs } from "@audit/application/shared/jobs"
 import { Db } from "@audit/infrastructure/database"
 import { desc, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"

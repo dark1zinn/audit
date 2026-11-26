@@ -66,7 +66,7 @@ import {
 import { syncReferences } from "../references.ts"
 import { taskSearchText } from "../search/text.ts"
 import { record, emit, diff } from "../trail.ts"
-import { Jobs } from "@audit/infrastructure/jobs"
+import { Jobs } from "@audit/application/shared/jobs"
 import { taskRows, toCards } from "./cards.ts"
 import { extractMentions } from "@audit/editor/mentions"
 import { notify, notifyWatchers, plainText, watch } from "../notifications/notify.ts"

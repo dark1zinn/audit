@@ -5,7 +5,7 @@
  */
 import type { DomainEvent } from "@audit/domain/events"
 import { Db } from "@audit/infrastructure/database"
-import { Jobs } from "@audit/infrastructure/jobs"
+import { Jobs } from "@audit/application/shared/jobs"
 import { sql } from "drizzle-orm"
 import { Effect, Stream } from "effect"
 import { EventBus } from "../event-bus.ts"

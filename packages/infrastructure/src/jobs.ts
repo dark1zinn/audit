@@ -2,53 +2,16 @@
  * Background jobs on pg-boss. Enqueuing joins the caller's transaction, so a job exists only if the
  * command that created it commits.
  */
-import { Cause, Context, Effect, Layer, Redacted, Schema } from "effect"
+import {
+  type EnqueueOptions,
+  type JobData,
+  type JobDefinition,
+  Jobs,
+} from "@audit/application/shared/jobs"
+import { Cause, type Context, Effect, Layer, Redacted, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { type Db as BossDb, PgBoss, type QueueOptions, type SendOptions } from "pg-boss"
+import { type Db as BossDb, PgBoss, type SendOptions } from "pg-boss"
 import { APP_ROLE } from "./database.ts"
-
-export interface JobDefinition<Name extends string = string, S extends Schema.Top = Schema.Top> {
-  readonly name: Name
-  readonly schema: S
-  readonly queue: QueueOptions
-}
-
-export const defineJob = <const Name extends string, S extends Schema.Top>(
-  name: Name,
-  schema: S,
-  queue: QueueOptions = {},
-): JobDefinition<Name, S> => ({ name, schema, queue })
-
-export type JobData<J extends JobDefinition> = J["schema"]["Type"]
-
-export interface EnqueueOptions {
-  readonly startAfter?: Date | number
-  readonly singletonKey?: string
-  /** Debounce: at most one job per key within this many seconds. */
-  readonly singletonSeconds?: number
-}
-
-export interface JobsShape {
-  /** Enqueues inside the current transaction when there is one. */
-  readonly enqueue: <J extends JobDefinition>(
-    job: J,
-    data: JobData<J>,
-    options?: EnqueueOptions,
-  ) => Effect.Effect<void, never, SqlClient.SqlClient>
-  /** Starts a worker; failures are logged and retried by pg-boss. */
-  readonly work: <J extends JobDefinition, R>(
-    job: J,
-    handler: (data: JobData<J>) => Effect.Effect<void, unknown, R>,
-    options?: { readonly batchSize?: number; readonly pollingIntervalSeconds?: number },
-  ) => Effect.Effect<void, never, R>
-  readonly schedule: <J extends JobDefinition>(
-    job: J,
-    cron: string,
-    data: JobData<J>,
-  ) => Effect.Effect<void>
-}
-
-export class Jobs extends Context.Service<Jobs, JobsShape>()("@audit/infrastructure/Jobs") {}
 
 const encode = <J extends JobDefinition>(job: J, data: JobData<J>): object =>
   Schema.encodeUnknownSync(job.schema as Schema.Codec<unknown, unknown>)(data) as object
@@ -75,6 +38,7 @@ export const pgBossLayer = (options: {
   Layer.effect(
     Jobs,
     Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
       const boss = yield* Effect.acquireRelease(
         Effect.promise(async () => {
           const setup = new PgBoss({
@@ -95,8 +59,7 @@ export const pgBossLayer = (options: {
             )
             await db.executeSql(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pgboss TO ${APP_ROLE}`)
             for (const job of options.jobs) {
-              if ((await setup.getQueue(job.name)) === null)
-                await setup.createQueue(job.name, job.queue)
+              if ((await setup.getQueue(job.name)) === null) await setup.createQueue(job.name, {})
             }
           } finally {
             await setup.stop({ graceful: true, timeout: 30_000, close: true })
@@ -116,7 +79,7 @@ export const pgBossLayer = (options: {
       return Jobs.of({
         enqueue: (job, data, enqueueOptions) =>
           Effect.gen(function* () {
-            const sql = yield* SqlClient.SqlClient
+            // The caller's fiber context carries its transaction connection, if any.
             const context = yield* Effect.context<never>()
             const send: SendOptions = { db: transactionDb(sql, context) }
             if (enqueueOptions?.startAfter !== undefined)

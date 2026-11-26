@@ -16,7 +16,7 @@ import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/
 import { workspace } from "@audit/db/schema"
 import { BlobStore } from "@audit/application/shared/blob-store"
 import { Db } from "@audit/infrastructure/database"
-import { defineJob } from "@audit/infrastructure/jobs"
+import { defineJob } from "@audit/application/shared/jobs"
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import * as Command from "../command.ts"

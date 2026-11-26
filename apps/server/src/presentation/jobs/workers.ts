@@ -46,7 +46,7 @@ import type { PushTransport } from "@audit/application/notifications/push"
 import { CurrentActor } from "@audit/domain/actor"
 import type { BlobStore } from "@audit/application/shared/blob-store"
 import type { Db } from "@audit/infrastructure/database"
-import { Jobs } from "@audit/infrastructure/jobs"
+import { Jobs } from "@audit/application/shared/jobs"
 import { Effect, Layer } from "effect"
 import type { SqlClient } from "effect/sql"
 
