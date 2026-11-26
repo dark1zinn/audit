@@ -29,7 +29,7 @@ import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
 import { diff, emit, record } from "../trail.ts"
 import { checkTimezone, createAccount, normalizeEmail } from "./accounts.ts"
-import { inviteStatus, readSettings, toInvite } from "./queries.ts"
+import { inviterStillAllowed, inviteStatus, readSettings, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
 import { newId } from "../shared/ids.ts"
 import { assertPasswordAllowed } from "../admin/passwords.ts"
@@ -239,7 +239,11 @@ export const acceptInvite = Command.make("invite.accept", {
       const store = yield* IdentityStore
       const authz = yield* Authz
       const row = yield* store.lockInviteByTokenHash(sha256Hex(input.token))
-      if (row === undefined || inviteStatus(row, new Date()) !== "active") {
+      if (
+        row === undefined ||
+        inviteStatus(row, new Date()) !== "active" ||
+        !(yield* inviterStillAllowed(row))
+      ) {
         return yield* new NotFound({ entity: "invite", id: "token" })
       }
       if (row.email !== null && row.email !== normalizeEmail(input.email)) {
@@ -341,7 +345,9 @@ export const deactivateMember = Command.make("member.deactivated", {
       const member = yield* loadMember(userId)
       yield* guardManageable(member, userId, "member.deactivated")
       if (member.deactivatedAt !== null) return
-      yield* store.deactivateProfile(userId, new Date())
+      const now = new Date()
+      yield* store.deactivateProfile(userId, now)
+      yield* store.revokePendingInvitesBy(userId, now)
       yield* store.deletePushSubscriptions(userId)
       yield* revokeAllSessions(userId)
       yield* record({ action: "member.deactivated", entityId: userId, entityType: "user" })

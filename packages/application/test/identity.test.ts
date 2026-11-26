@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { updateSecurity } from "@audit/application/admin/commands"
 import * as identity from "@audit/application/identity/commands"
+import { previewInvite } from "@audit/application/identity/queries"
+import { deleteMember } from "@audit/application/people/commands"
 import { EventBus } from "@audit/application/shared/event-bus"
 import { chainTrail } from "@audit/application/trail-chain"
 import { verifyTrail } from "@audit/application/trail-queries"
@@ -324,6 +326,56 @@ describe("invites", () => {
     const [row] =
       await database.superuser`select count(*)::int as n from "user" where email = 'martian@example.test'`
     expect(row.n).toBe(0)
+  })
+})
+
+const acceptLate = (token: string, email: string) =>
+  exitAs(
+    database,
+    system,
+  )(identity.acceptInvite.execute({ token, name: "Late joiner", email, password: PASSWORD }))
+const inviteRevokedAt = async (token: string) => {
+  const [row] = await database.superuser`
+    select revoked_at from invites where token_hash = encode(sha256(${token}::bytea), 'hex')`
+  return row?.revoked_at ?? null
+}
+
+describe("invites after their creator changes", () => {
+  test("deactivating the creator revokes their pending invites", async () => {
+    const inviter = await addPerson(database, owner, "Ivy", "admin")
+    const token = await inviteToken(inviter, { role: "member", maxUses: 10 })
+    await runAs(database, owner.actor)(identity.deactivateMember.execute(inviter.userId))
+    expect(await inviteRevokedAt(token)).not.toBeNull()
+    expect(failureTag(await acceptLate(token, "after-deactivation@example.test"))).toBe("NotFound")
+  })
+
+  test("deleting the creator revokes their pending invites", async () => {
+    const inviter = await addPerson(database, owner, "Del", "admin")
+    const token = await inviteToken(inviter, { role: "member", maxUses: 10 })
+    await runAs(database, owner.actor)(deleteMember.execute(inviter.userId))
+    expect(await inviteRevokedAt(token)).not.toBeNull()
+    expect(failureTag(await acceptLate(token, "after-deletion@example.test"))).toBe("NotFound")
+  })
+
+  test("an invite with grants stops working once its creator can no longer grant", async () => {
+    const inviter = await addPerson(database, owner, "Dem", "admin")
+    const teamId = await runAs(
+      database,
+      admin.actor,
+    )(identity.createTeam.execute({ name: "Demoted grants", slug: "demoted-grants" }))
+    const token = await inviteToken(inviter, { role: "member", teamIds: [teamId], maxUses: 10 })
+    await runAs(
+      database,
+      owner.actor,
+    )(identity.changeRole.execute({ userId: inviter.userId, role: "member" }))
+    expect(failureTag(await exitAs(database, system)(previewInvite(token)))).toBe("NotFound")
+    expect(failureTag(await acceptLate(token, "after-demotion@example.test"))).toBe("NotFound")
+  })
+
+  test("an invite by a creator still allowed to invite keeps working", async () => {
+    const inviter = await addPerson(database, owner, "Kept", "admin")
+    const token = await inviteToken(inviter, { role: "member" })
+    expect(failureTag(await acceptLate(token, "still-valid@example.test"))).toBe("success")
   })
 })
 

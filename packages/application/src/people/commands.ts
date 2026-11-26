@@ -10,6 +10,7 @@ import { currentUser } from "../current-user.ts"
 import { softDeleteEntity, touchEntity } from "../entities.ts"
 import { record, emit } from "../trail.ts"
 import { buildPersonalExport } from "./export.ts"
+import { IdentityStore } from "../identity/ports.ts"
 import { PeopleStore } from "./ports.ts"
 
 const requireCapability = (capability: WorkspaceCapability) =>
@@ -144,6 +145,7 @@ export const deleteMember = Command.make("people.deleteMember", {
       yield* store.deletePersonalState(userId, openTaskIds)
 
       const deletedAt = new Date()
+      yield* (yield* IdentityStore).revokePendingInvitesBy(userId, deletedAt)
       yield* store.anonymiseUser(userId, deletedAt)
       yield* touchEntity(userId, { title: "Deleted member", searchText: "" })
 

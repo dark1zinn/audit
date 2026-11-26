@@ -245,6 +245,8 @@ export interface IdentityStoreShape {
   /** Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`. */
   readonly lockInviteByTokenHash: (tokenHash: string) => Effect.Effect<InviteRecord | undefined>
   readonly revokeInvite: (id: InviteId, at: Date) => Effect.Effect<void>
+  /** Revokes the invites `userId` created that are neither revoked, expired nor used up. */
+  readonly revokePendingInvitesBy: (userId: UserId, at: Date) => Effect.Effect<void>
   readonly incrementInviteUse: (id: InviteId) => Effect.Effect<void>
   /** Adds the user to each team as a member; existing memberships stay. */
   readonly addTeamMemberships: (

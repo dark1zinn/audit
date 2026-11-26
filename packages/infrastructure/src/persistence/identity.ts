@@ -27,7 +27,7 @@ import {
 } from "@audit/db/schema"
 import type { FileId, InviteId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
 import type { Team, TeamMember } from "@audit/domain/identity/schema"
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm"
 import { SESSION_EXPIRES_IN_SECONDS } from "../auth/better-auth.ts"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
@@ -307,6 +307,19 @@ export const IdentityStoreLive = Layer.effect(
           .update(invites)
           .set({ revokedAt: at })
           .where(eq(invites.id, id))
+          .pipe(Effect.asVoid, Effect.orDie),
+      revokePendingInvitesBy: (userId, at) =>
+        db
+          .update(invites)
+          .set({ revokedAt: at })
+          .where(
+            and(
+              eq(invites.createdBy, userId),
+              isNull(invites.revokedAt),
+              gt(invites.expiresAt, at),
+              lt(invites.useCount, invites.maxUses),
+            ),
+          )
           .pipe(Effect.asVoid, Effect.orDie),
       incrementInviteUse: (id) =>
         db

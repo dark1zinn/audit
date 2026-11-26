@@ -140,12 +140,39 @@ export const listInvites = Effect.gen(function* () {
   return rows.map((row) => toInvite(row, now))
 })
 
+/**
+ * Whether the person who created an invite could still create it: an invite stops working when its
+ * creator is deactivated or deleted, or loses the capability (`invites.manage` when it carries
+ * team or project grants). Invites without a creator come from operators and stay valid.
+ */
+export const inviterStillAllowed = (invite: InviteRecord) =>
+  Effect.gen(function* () {
+    if (invite.createdBy === null) return true
+    const authz = yield* Authz
+    const role = yield* authz.workspaceRole(invite.createdBy)
+    if (role === null) return false
+    const hasGrants = invite.teamIds.length > 0 || invite.projectGrants.length > 0
+    return yield* Effect.gen(function* () {
+      yield* authz.requireCapability("invites.create")
+      if (hasGrants) yield* authz.requireCapability("invites.manage")
+    }).pipe(
+      Effect.provideService(CurrentActor, { _tag: "user", userId: invite.createdBy, role }),
+      Effect.as(true),
+      Effect.catchTag("Forbidden", () => Effect.succeed(false)),
+    )
+  })
+
 export const previewInvite = (token: string) =>
   Effect.gen(function* () {
     const reads = yield* IdentityReads
     const row = yield* reads.findInviteByTokenHash(sha256Hex(token))
     const ws = yield* reads.findWorkspace()
-    if (row === undefined || ws === undefined || inviteStatus(row, new Date()) !== "active") {
+    if (
+      row === undefined ||
+      ws === undefined ||
+      inviteStatus(row, new Date()) !== "active" ||
+      !(yield* inviterStillAllowed(row))
+    ) {
       return yield* new NotFound({ entity: "invite", id: "token" })
     }
     return {
