@@ -1,7 +1,9 @@
 /**
- * Ports for uploaded bytes: the MIME type comes from the content, never the client; the digest and
- * thumbnail are derived from the same bytes.
+ * Ports for uploaded files. Bytes: the MIME type comes from the content, never the client; the
+ * digest and thumbnail are derived from the same bytes. Rows: the `files` table and its entity.
  */
+import type { EntityType } from "@audit/domain/entity"
+import type { EntityId, FileId, ProjectId, UserId } from "@audit/domain/ids"
 import { Context, type Effect } from "effect"
 
 export interface MediaProcessorShape {
@@ -18,4 +20,72 @@ export interface MediaProcessorShape {
 
 export class MediaProcessor extends Context.Service<MediaProcessor, MediaProcessorShape>()(
   "@audit/application/MediaProcessor",
+) {}
+
+/** The entity row a file hangs off (its access parent). */
+export interface FileParent {
+  readonly type: EntityType
+  readonly projectId: ProjectId | null
+  readonly deletedAt: Date | null
+}
+
+export interface NewFile {
+  readonly id: FileId
+  readonly storageKey: string
+  readonly thumbnailKey: string | null
+  readonly name: string
+  readonly mime: string
+  readonly size: number
+  readonly sha256: string
+  readonly uploadedBy: UserId
+  readonly scanStatus: "skipped"
+}
+
+/** A file row with the project of its entity, as purge needs it. */
+export interface PurgeableFile {
+  readonly name: string
+  readonly storageKey: string
+  readonly thumbnailKey: string | null
+  readonly projectId: ProjectId | null
+}
+
+export interface FileStoreShape {
+  /** The entity a file would hang off, deleted or not; `undefined` when there is no such entity. */
+  readonly findParent: (id: EntityId) => Effect.Effect<FileParent | undefined>
+  readonly insertFile: (file: NewFile) => Effect.Effect<void>
+  /** The file row joined to its entity (deleted entities included). */
+  readonly findPurgeable: (id: FileId) => Effect.Effect<PurgeableFile | undefined>
+  readonly deleteFile: (id: FileId) => Effect.Effect<void>
+  /**
+   * Stamps `unreferenced_at = at` on unmarked files whose own entity or access parent is deleted.
+   * Returns how many were marked.
+   */
+  readonly markOrphaned: (at: Date) => Effect.Effect<number>
+  /** Files marked unreferenced strictly before `cutoff`. */
+  readonly listUnreferencedBefore: (cutoff: Date) => Effect.Effect<ReadonlyArray<FileId>>
+}
+
+export class FileStore extends Context.Service<FileStore, FileStoreShape>()(
+  "@audit/application/FileStore",
+) {}
+
+/** Blob keys of a downloadable file. */
+export interface FileDownload {
+  readonly name: string
+  readonly mime: string
+  readonly storageKey: string
+  readonly thumbnailKey: string | null
+}
+
+export interface FileReadsShape {
+  /** The workspace settings document (`undefined` without a workspace row). */
+  readonly findWorkspaceSettings: () => Effect.Effect<unknown>
+  /** Total bytes of every stored file. */
+  readonly sumStoredBytes: () => Effect.Effect<number>
+  /** A file whose entity is live and which is not marked unreferenced. */
+  readonly findDownload: (id: FileId) => Effect.Effect<FileDownload | undefined>
+}
+
+export class FileReads extends Context.Service<FileReads, FileReadsShape>()(
+  "@audit/application/FileReads",
 ) {}

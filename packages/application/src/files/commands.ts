@@ -1,12 +1,8 @@
-import { entities, files } from "@audit/db/schema"
 import { CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { FileRef } from "@audit/domain/files/schema"
-import { EntityId, FileId, type ProjectId } from "@audit/domain/ids"
+import { EntityId, FileId } from "@audit/domain/ids"
 import { BlobStore } from "../shared/blob-store.ts"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
-import { alias } from "drizzle-orm/pg-core"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
@@ -14,7 +10,7 @@ import { currentUser } from "../current-user.ts"
 import { createEntity, softDeleteEntity } from "../entities.ts"
 import { record } from "../trail.ts"
 import { cleanFileName } from "./media.ts"
-import { MediaProcessor } from "./ports.ts"
+import { FileStore, MediaProcessor } from "./ports.ts"
 import { assertWritable } from "../projects/read.ts"
 import { fileLimits } from "./queries.ts"
 import { newId } from "../shared/ids.ts"
@@ -24,20 +20,12 @@ const MEGABYTE = 1024 * 1024
 /** The entity row a file hangs off (its access parent). Missing or deleted parents are not found. */
 const parentRow = (id: EntityId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        type: entities.type,
-        projectId: entities.projectId,
-        deletedAt: entities.deletedAt,
-      })
-      .from(entities)
-      .where(eq(entities.id, id))
-      .pipe(Effect.orDie)
+    const store = yield* FileStore
+    const row = yield* store.findParent(id)
     if (row === undefined || row.deletedAt !== null) {
       return yield* new NotFound({ entity: "entity", id })
     }
-    return { ...row, projectId: row.projectId as ProjectId | null }
+    return row
   })
 
 const requireSystem = (action: string) =>
@@ -71,7 +59,7 @@ export const uploadFile = Command.make("file.upload", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* FileStore
       const blobs = yield* BlobStore
       const userId = yield* currentUser("file.upload")
       const parent = yield* parentRow(input.parentId)
@@ -117,20 +105,17 @@ export const uploadFile = Command.make("file.upload", {
         parentId: input.parentId,
         projectId: parent.projectId,
       })
-      yield* db
-        .insert(files)
-        .values({
-          id,
-          storageKey,
-          thumbnailKey,
-          name,
-          mime,
-          size,
-          sha256,
-          uploadedBy: userId,
-          scanStatus: "skipped",
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertFile({
+        id,
+        storageKey,
+        thumbnailKey,
+        name,
+        mime,
+        size,
+        sha256,
+        uploadedBy: userId,
+        scanStatus: "skipped",
+      })
       yield* record({
         action: "file.uploaded",
         entityId: id,
@@ -165,26 +150,16 @@ export const purgeFile = Command.make("file.purge", {
   authorize: () => requireSystem("file.purge"),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
-      const [row] = yield* db
-        .select({
-          name: files.name,
-          storageKey: files.storageKey,
-          thumbnailKey: files.thumbnailKey,
-          projectId: entities.projectId,
-        })
-        .from(files)
-        .innerJoin(entities, eq(entities.id, files.id))
-        .where(eq(files.id, input.fileId))
-        .pipe(Effect.orDie)
+      const store = yield* FileStore
+      const row = yield* store.findPurgeable(input.fileId)
       if (row === undefined) return yield* new NotFound({ entity: "file", id: input.fileId })
-      yield* db.delete(files).where(eq(files.id, input.fileId)).pipe(Effect.orDie)
+      yield* store.deleteFile(input.fileId)
       yield* softDeleteEntity(input.fileId)
       yield* record({
         action: "file.deleted",
         entityId: input.fileId,
         entityType: "file",
-        projectId: row.projectId as ProjectId | null,
+        projectId: row.projectId,
         details: { name: row.name, reason: "orphaned" },
       })
       return { storageKey: row.storageKey, thumbnailKey: row.thumbnailKey }
@@ -198,28 +173,11 @@ export const markOrphanedFiles = Command.make("files.mark_orphaned", {
   authorize: () => requireSystem("files.mark_orphaned"),
   run: () =>
     Effect.gen(function* () {
-      const db = yield* Db
-      const parent = alias(entities, "parent")
-      const orphanIds = db
-        .select({ id: files.id })
-        .from(files)
-        .innerJoin(entities, eq(entities.id, files.id))
-        .leftJoin(parent, eq(parent.id, entities.parentId))
-        .where(
-          and(
-            isNull(files.unreferencedAt),
-            or(isNotNull(entities.deletedAt), isNotNull(parent.deletedAt)),
-          ),
-        )
-      const marked = yield* db
-        .update(files)
-        .set({ unreferencedAt: new Date() })
-        .where(inArray(files.id, orphanIds))
-        .returning({ id: files.id })
-        .pipe(Effect.orDie)
-      if (marked.length > 0) {
-        yield* record({ action: "files.unreferenced", details: { count: marked.length } })
+      const store = yield* FileStore
+      const marked = yield* store.markOrphaned(new Date())
+      if (marked > 0) {
+        yield* record({ action: "files.unreferenced", details: { count: marked } })
       }
-      return { marked: marked.length }
+      return { marked }
     }),
 })
