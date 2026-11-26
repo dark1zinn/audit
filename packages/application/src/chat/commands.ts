@@ -54,6 +54,7 @@ import {
   messageRow,
   threadRootOf,
   threadView,
+  visibleMessageRow,
 } from "./queries.ts"
 import { ChannelStore, ChatReads, MessageStore, type ChannelRow, type MessageRow } from "./ports.ts"
 import { newId } from "../shared/ids.ts"
@@ -511,7 +512,7 @@ export const markRead = Command.make("channel.read_state", {
       const userId = yield* currentUser("channel.read_state")
       const channel = yield* channelRow(input.channelId)
       yield* requireMember(channel, userId)
-      const message = yield* messageRow(input.messageId)
+      const message = yield* visibleMessageRow(input.messageId)
       if (message.channelId !== input.channelId) {
         return yield* invalid("That message is not in this channel", "messageId")
       }
@@ -700,7 +701,7 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
     if (bodyText === "") return yield* invalid("Message is empty", "body")
     let root: MessageRow | null = null
     if (input.threadRootId) {
-      const candidate = yield* messageRow(input.threadRootId)
+      const candidate = yield* visibleMessageRow(input.threadRootId)
       if (candidate.channelId !== channelId || candidate.threadRootId !== null) {
         return yield* invalid("Replies go to a top-level message in this channel", "threadRootId")
       }
@@ -812,7 +813,7 @@ export const editMessage = Command.make("message.edit", {
     Effect.gen(function* () {
       const authz = yield* Authz
       const userId = yield* currentUser("message.edit")
-      const message = yield* messageRow(input.messageId)
+      const message = yield* visibleMessageRow(input.messageId)
       if (message.authorId !== userId) {
         return yield* forbidden("message.edit", "Only the author can edit a message")
       }

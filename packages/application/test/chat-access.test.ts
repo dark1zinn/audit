@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import * as chat from "@audit/application/chat/commands"
 import * as chatQueries from "@audit/application/chat/queries"
 import { createProject } from "@audit/application/projects/commands"
-import type { ChannelId, ProjectId, UserId } from "@audit/domain/ids"
+import type { ChannelId, MessageId, ProjectId, UserId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { Exit } from "effect"
+import { Cause, Exit, Option } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -26,6 +26,17 @@ const projectChannelId = async (projectId: string) => {
   const rows = await database.superuser`select id from channels where project_id = ${projectId}`
   return rows[0]?.id as ChannelId
 }
+
+/** The typed failure of an exit, reduced to what a client sees of a NotFound. */
+const failure = (exit: Exit.Exit<unknown, unknown>) => {
+  if (Exit.isSuccess(exit)) return "success"
+  const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
+    | { readonly _tag: string; readonly entity?: string; readonly id?: string }
+    | undefined
+  return { tag: error?._tag, entity: error?.entity, id: error?.id }
+}
+
+const notFound = (id: string) => ({ tag: "NotFound", entity: "message", id })
 
 beforeAll(async () => {
   database = await makeTestDatabase()
@@ -162,5 +173,48 @@ describe("channel names", () => {
       mia.actor,
     )(chat.createChannel.execute({ name: "town-square", kind: "public" }))
     expect(Exit.isFailure(clash)).toBe(true)
+  })
+})
+
+describe("hidden messages answer like missing ones", () => {
+  test("edit, thread view, mark-read and replies treat a hidden message as missing", async () => {
+    const secret = await runAs(
+      database,
+      owner.actor,
+    )(chat.createChannel.execute({ name: "secret-room", kind: "private" }))
+    const hidden = await runAs(
+      database,
+      owner.actor,
+    )(chat.postMessage.execute({ channelId: secret.id, body: paragraph("hidden") }))
+    const hiddenId = hidden.id as MessageId
+    const missingId = Bun.randomUUIDv7() as MessageId
+    const open = await runAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "open-room", kind: "public" }))
+    const asMia = exitAs(database, mia.actor)
+
+    for (const id of [hiddenId, missingId]) {
+      expect(
+        failure(await asMia(chat.editMessage.execute({ messageId: id, body: paragraph("x") }))),
+      ).toEqual(notFound(id))
+      expect(failure(await asMia(chatQueries.threadView(id, {}, mia.userId as UserId)))).toEqual(
+        notFound(id),
+      )
+      expect(
+        failure(await asMia(chat.markRead.execute({ channelId: open.id, messageId: id }))),
+      ).toEqual(notFound(id))
+      expect(
+        failure(
+          await asMia(
+            chat.postMessage.execute({
+              channelId: open.id,
+              body: paragraph("reply"),
+              threadRootId: id,
+            }),
+          ),
+        ),
+      ).toEqual(notFound(id))
+    }
   })
 })

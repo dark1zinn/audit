@@ -54,6 +54,19 @@ export const messageRow = (messageId: MessageId): Effect.Effect<MessageRow, NotF
     return row
   })
 
+/**
+ * A message the actor can read. A hidden message answers the same NotFound as a missing one, so
+ * its existence does not leak.
+ */
+export const visibleMessageRow = (messageId: MessageId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    if (!(yield* authz.can("message.read", entityOf(messageId)))) {
+      return yield* new NotFound({ entity: "message", id: messageId })
+    }
+    return yield* messageRow(messageId)
+  })
+
 export const channelSummary = (channelId: ChannelId, viewerId: UserId) =>
   Effect.gen(function* () {
     const reads = yield* ChatReads
@@ -287,7 +300,7 @@ export const threadView = (rootId: MessageId, query: MessagePageQuery, viewerId:
   Effect.gen(function* () {
     const reads = yield* ChatReads
     const authz = yield* Authz
-    const rootRow = yield* messageRow(rootId)
+    const rootRow = yield* visibleMessageRow(rootId)
     yield* authz.requireOn("channel.read", entityOf(rootRow.channelId))
     const [root] = yield* loadMessages({ id: rootId }, "desc", 1, viewerId)
     if (root === undefined) return yield* new NotFound({ entity: "message", id: rootId })
