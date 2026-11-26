@@ -3796,6 +3796,11 @@ msgstr "Senha alterada"
 msgid "Password reset link (share it privately)"
 msgstr "Link de redefinição de senha (compartilhe em privado)"
 
+#. placeholder {0}: member.displayName
+#: ../../apps/web/src/components/actions/member-actions.ts
+msgid "Password reset link emailed to {0}"
+msgstr "Link de redefinição de senha enviado por e-mail para {0}"
+
 #: ../../apps/web/src/routes/_app.admin.access.tsx
 msgid "Path"
 msgstr "Caminho"

@@ -13,7 +13,7 @@ import {
   InvitePreview,
   Me,
   Member,
-  PasswordResetLink,
+  PasswordResetIssued,
   RemoveTeamMemberInput,
   SetTeamMemberInput,
   SetupInput,
@@ -111,7 +111,7 @@ export const MembersApi = HttpApiGroup.make("members")
   .add(
     HttpApiEndpoint.post("passwordResetLink", "/api/members/:userId/password-reset-link", {
       ...userParams,
-      success: PasswordResetLink,
+      success: PasswordResetIssued,
       error: [Forbidden, NotFound, ValidationError],
     }),
   )

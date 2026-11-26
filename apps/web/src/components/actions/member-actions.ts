@@ -87,10 +87,11 @@ export const useMemberActions = (target: MemberTarget | null): ReadonlyArray<Act
           icon: Link2,
           run: () =>
             run.mutate(async () => {
-              const link = await callApi((api) =>
+              const issued = await callApi((api) =>
                 api.members.passwordResetLink({ params: { userId } }),
               )
-              target.onResetLink?.(link.url)
+              if (issued._tag === "Link") target.onResetLink?.(issued.url)
+              else toast.success(t`Password reset link emailed to ${member.displayName}`)
             }),
         },
         { id: "open-channel", label: t`Open private channel or DM`, run: target.onOpenChannel },

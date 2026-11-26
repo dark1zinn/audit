@@ -166,8 +166,19 @@ export const ChangeRoleInput = Schema.Struct({
 })
 export type ChangeRoleInput = typeof ChangeRoleInput.Type
 
+/** A one-time reset link, handed to whoever asked for it (the operator CLI). */
 export const PasswordResetLink = Schema.Struct({ url: Schema.String, expiresAt: Schema.Date })
 export type PasswordResetLink = typeof PasswordResetLink.Type
+
+/**
+ * A member's password reset as issued from the admin console: emailed to the member when the
+ * workspace has email, otherwise a link returned to the owner to share privately.
+ */
+export const PasswordResetIssued = Schema.Union([
+  Schema.TaggedStruct("Emailed", { expiresAt: Schema.Date }),
+  Schema.TaggedStruct("Link", { url: Schema.String, expiresAt: Schema.Date }),
+])
+export type PasswordResetIssued = typeof PasswordResetIssued.Type
 
 // --- Invites -------------------------------------------------------------
 

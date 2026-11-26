@@ -77,12 +77,15 @@ describe("password reset tokens", () => {
     expect(signIn.status).toBe(200)
   })
 
-  test("a link issued by a workspace admin resets the password the same way", async () => {
-    const link = await runAs(
+  test("a reset an admin sends from the console emails a link that works the same way", async () => {
+    const mailed = database.mail.length
+    const issued = await runAs(
       database,
       owner.actor,
     )(identity.createPasswordResetLink.execute(member.userId))
-    const token = tokenOf(link.url)
+    expect(issued._tag).toBe("Emailed")
+    const text = database.mail[mailed]?.text ?? ""
+    const token = tokenOf(text.match(/https?:\/\/\S+/)?.[0] ?? "http://invalid")
 
     const reset = await post("/reset-password", { newPassword: "member-new-passphrase", token })
     expect(reset.status).toBe(200)

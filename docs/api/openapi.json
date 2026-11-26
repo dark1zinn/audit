@@ -1620,17 +1620,39 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "url": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "_tag": {
+                          "type": "string",
+                          "enum": ["Emailed"]
+                        },
+                        "expiresAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["_tag", "expiresAt"],
+                      "additionalProperties": false
                     },
-                    "expiresAt": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "_tag": {
+                          "type": "string",
+                          "enum": ["Link"]
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["_tag", "url", "expiresAt"],
+                      "additionalProperties": false
                     }
-                  },
-                  "required": ["url", "expiresAt"],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }

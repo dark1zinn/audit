@@ -3796,6 +3796,11 @@ msgstr ""
 msgid "Password reset link (share it privately)"
 msgstr ""
 
+#. placeholder {0}: member.displayName
+#: ../../apps/web/src/components/actions/member-actions.ts
+msgid "Password reset link emailed to {0}"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.admin.access.tsx
 msgid "Path"
 msgstr ""

@@ -1,4 +1,4 @@
-import { actorUserId, CurrentActor } from "@audit/domain/actor"
+import { type Actor, actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { type InviteId, TeamId, type UserId, UserId as UserIdSchema } from "@audit/domain/ids"
 import {
@@ -8,7 +8,7 @@ import {
   CreateInviteInput,
   CreateTeamInput,
   defaultWorkspaceSettings,
-  PasswordResetLink,
+  PasswordResetIssued,
   RemoveTeamMemberInput,
   SetTeamMemberInput,
   SetupInput,
@@ -24,7 +24,7 @@ import { Jobs } from "../shared/jobs.ts"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { notify } from "../notifications/notify.ts"
-import { inviteMailJob } from "../notifications/account-mail.ts"
+import { inviteMailJob, sendResetPasswordEmail } from "../notifications/account-mail.ts"
 import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
 import { diff, emit, record } from "../trail.ts"
@@ -66,7 +66,21 @@ const loadMember = (userId: UserId) =>
     return member
   })
 
-/** Owners are only changed by ownership transfer; nobody manages themselves here. */
+/** The host's system actor and the owner outrank admins; admins outrank members and guests. */
+const outranksAdmins = (actor: Actor) => actor._tag === "system" || actor.role === "owner"
+
+/** Only the owner manages an admin, so one admin cannot take over another admin's account. */
+const guardOutranks = (target: { readonly role: string }, action: string) =>
+  Effect.gen(function* () {
+    if (target.role === "admin" && !outranksAdmins(yield* CurrentActor)) {
+      return yield* new Forbidden({ action, message: "Only the owner can manage an admin" })
+    }
+  })
+
+/**
+ * Owners are only changed by ownership transfer; nobody manages themselves here; the actor must
+ * outrank the target.
+ */
 const guardManageable = (target: { readonly role: string }, targetId: UserId, action: string) =>
   Effect.gen(function* () {
     const actorId = actorUserId(yield* CurrentActor)
@@ -76,6 +90,7 @@ const guardManageable = (target: { readonly role: string }, targetId: UserId, ac
     if (target.role === "owner") {
       return yield* new Forbidden({ action, message: "The owner cannot be changed this way" })
     }
+    yield* guardOutranks(target, action)
   })
 
 // --- Setup and invites ------------------------------------------------------
@@ -335,6 +350,7 @@ export const reactivateMember = Command.make("member.reactivated", {
     Effect.gen(function* () {
       const store = yield* IdentityStore
       const member = yield* loadMember(userId)
+      yield* guardOutranks(member, "member.reactivated")
       if (member.deactivatedAt === null) return
       yield* store.reactivateProfile(userId)
       yield* record({ action: "member.reactivated", entityId: userId, entityType: "user" })
@@ -349,9 +365,11 @@ export const revokeSessions = Command.make("member.sessions_revoked", {
   run: (userId) =>
     Effect.gen(function* () {
       const member = yield* loadMember(userId)
-      if (member.role === "owner" && actorUserId(yield* CurrentActor) !== userId) {
+      const self = actorUserId(yield* CurrentActor) === userId
+      if (member.role === "owner" && !self) {
         yield* requireCapability("workspace.transfer")
       }
+      if (!self) yield* guardOutranks(member, "member.sessions_revoked")
       yield* revokeAllSessions(userId)
       yield* memberEvent(userId, actorUserId(yield* CurrentActor))
       yield* record({ action: "member.sessions_revoked", entityId: userId, entityType: "user" })
@@ -376,29 +394,42 @@ export const resetTwoFactor = Command.make("member.two_factor_reset", {
 
 const RESET_LINK_HOURS = 24
 
-/** One-time reset link for workspaces without email; uses Better Auth's reset-password token. */
+/**
+ * One-time password reset for a member, using Better Auth's reset-password token. With email the
+ * link goes only to the member, so whoever asked never holds it; without email only the owner
+ * may ask, and gets the link to share privately.
+ */
 export const createPasswordResetLink = Command.make("member.password_reset_link_created", {
   input: UserIdSchema,
-  output: PasswordResetLink,
+  output: PasswordResetIssued,
   authorize: () => requireCapability("members.manage"),
   run: (userId) =>
     Effect.gen(function* () {
       const store = yield* IdentityStore
       const config = yield* AppConfig
+      const mailer = yield* Mailer
       const member = yield* loadMember(userId)
       yield* guardManageable(member, userId, "member.password_reset_link_created")
+      if (!mailer.enabled && !outranksAdmins(yield* CurrentActor)) {
+        return yield* new Forbidden({
+          action: "member.password_reset_link_created",
+          message: "Without email, only the owner can create password reset links",
+        })
+      }
       const token = generateToken(24)
       const expiresAt = new Date(Date.now() + RESET_LINK_HOURS * 3_600_000)
       yield* store.insertResetToken({ identifier: resetIdentifier(token), userId, expiresAt })
+      const delivery = mailer.enabled ? "email" : "link"
       yield* record({
         action: "member.password_reset_link_created",
         entityId: userId,
         entityType: "user",
+        details: { delivery },
       })
-      return {
-        url: new URL(`/reset-password?token=${token}`, config.url).toString(),
-        expiresAt,
-      }
+      const url = new URL(`/reset-password?token=${token}`, config.url).toString()
+      if (delivery === "link") return { _tag: "Link" as const, url, expiresAt }
+      yield* sendResetPasswordEmail({ userId, email: member.email, url })
+      return { _tag: "Emailed" as const, expiresAt }
     }),
 })
 

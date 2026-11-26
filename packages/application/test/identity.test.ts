@@ -16,6 +16,7 @@ import {
   system,
 } from "@audit/testkit/fixtures"
 import { Cause, Effect, Exit, Fiber, Option, Stream } from "effect"
+import { disabledMailer } from "@audit/infrastructure/mail/disabled"
 import { SqlClient } from "effect/sql"
 
 let database: TestDatabase
@@ -289,6 +290,48 @@ describe("member administration", () => {
         )(identity.changeRole.execute({ userId: admin.userId, role: "member" })),
       ),
     ).toBe("Forbidden")
+  })
+
+  test("only the owner manages an admin", async () => {
+    const peer = await addPerson(database, owner, "Peer Admin", "admin")
+    const asAdmin = exitAs(database, admin.actor)
+    const refused = [
+      await asAdmin(identity.resetTwoFactor.execute(peer.userId)),
+      await asAdmin(identity.createPasswordResetLink.execute(peer.userId)),
+      await asAdmin(identity.deactivateMember.execute(peer.userId)),
+      await asAdmin(identity.reactivateMember.execute(peer.userId)),
+      await asAdmin(identity.revokeSessions.execute(peer.userId)),
+      await asAdmin(identity.changeRole.execute({ userId: peer.userId, role: "member" })),
+    ]
+    expect(refused.map(failureTag)).toEqual(Array(refused.length).fill("Forbidden"))
+    expect(
+      failureTag(await exitAs(database, owner.actor)(identity.resetTwoFactor.execute(peer.userId))),
+    ).toBe("success")
+  })
+
+  test("with email, a member's reset link is emailed to them and never returned", async () => {
+    const target = await addPerson(database, owner, "Mailed Member", "member")
+    const sent = database.mail.length
+    const issued = await runAs(
+      database,
+      admin.actor,
+    )(identity.createPasswordResetLink.execute(target.userId))
+    expect(issued._tag).toBe("Emailed")
+    expect("url" in issued).toBe(false)
+    const mails = database.mail.slice(sent)
+    expect(mails.map((mail) => mail.to)).toEqual([target.email])
+    expect(mails[0]?.text).toContain("/reset-password?token=")
+  })
+
+  test("without email, only the owner gets a member's reset link", async () => {
+    const target = await addPerson(database, owner, "Linked Member", "member")
+    const resetWithoutEmail = identity.createPasswordResetLink
+      .execute(target.userId)
+      .pipe(Effect.provide(disabledMailer))
+    const byAdmin = await exitAs(database, admin.actor)(resetWithoutEmail)
+    expect(failureTag(byAdmin)).toBe("Forbidden")
+    const byOwner = await runAs(database, owner.actor)(resetWithoutEmail)
+    expect(byOwner._tag === "Link" && byOwner.url.includes("/reset-password?token=")).toBe(true)
   })
 })
 
