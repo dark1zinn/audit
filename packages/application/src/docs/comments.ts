@@ -51,6 +51,20 @@ const commentTarget = (commentId: CommentId) =>
     return target
   })
 
+/**
+ * `commentTarget` for a comment the actor may see: a comment on a doc they cannot read answers the
+ * same `NotFound` as a missing one, before any check that would tell the two apart.
+ */
+const visibleCommentTarget = (commentId: CommentId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    const target = yield* commentTarget(commentId)
+    if (!(yield* authz.can("doc.read", target.docId))) {
+      return yield* new NotFound({ entity: "comment", id: commentId })
+    }
+    return target
+  })
+
 export const createDocComment = Command.make("doc.comment.create", {
   input: Schema.Struct({ docId: DocId, ...CreateDocCommentInput.fields }),
   output: DocComment,
@@ -117,7 +131,7 @@ export const updateDocComment = Command.make("doc.comment.update", {
     Effect.gen(function* () {
       const authz = yield* Authz
       const userId = yield* currentUser("doc.comment.update")
-      const target = yield* commentTarget(input.commentId)
+      const target = yield* visibleCommentTarget(input.commentId)
       if (input.body !== undefined && target.authorId !== userId) {
         return yield* new Forbidden({
           action: "doc.comment.update",
@@ -184,7 +198,7 @@ export const deleteDocComment = Command.make("doc.comment.delete", {
     Effect.gen(function* () {
       const authz = yield* Authz
       const userId = yield* currentUser("doc.comment.delete")
-      const target = yield* commentTarget(input.commentId)
+      const target = yield* visibleCommentTarget(input.commentId)
       if (target.authorId === userId) {
         yield* authz.requireOn("doc.comment", target.docId)
         return

@@ -1,10 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createDoc } from "@audit/application/docs/commands"
-import { createDocComment } from "@audit/application/docs/comments"
+import {
+  createDocComment,
+  deleteDocComment,
+  updateDocComment,
+} from "@audit/application/docs/comments"
 import { getDoc, spaceTree } from "@audit/application/docs/queries"
 import { backlinks, resolveEntities, syncReferences } from "@audit/application/references"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
-import type { DocId, EntityId, ProjectId } from "@audit/domain/ids"
+import type { CommentId, DocId, EntityId, ProjectId } from "@audit/domain/ids"
+import { NotFound } from "@audit/domain/errors"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Exit, Option } from "effect"
@@ -35,6 +40,10 @@ const failureTag = (exit: Exit.Exit<unknown, unknown>) =>
         Option.getOrElse(() => "defect"),
       )
     : "success"
+
+/** The typed error a failed exit carries; a success stays as it is. */
+const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : exit
 
 const spaceId = WORKSPACE_SPACE_ID as EntityId
 
@@ -158,6 +167,32 @@ describe("doc comments", () => {
     expect(failureTag(guestExit)).not.toBe("success")
     const comment = await runAs(database, member.actor)(createDocComment.execute({ docId, body }))
     expect(comment.docId).toBe(docId)
+  })
+
+  test("editing or deleting a comment on a hidden doc answers like a missing comment", async () => {
+    const hiddenDoc = await createSpaceDoc(owner, "Board minutes")
+    await restrict(hiddenDoc)
+    const comment = await runAs(
+      database,
+      owner.actor,
+    )(createDocComment.execute({ docId: hiddenDoc, body: messageBody("Confidential") }))
+    const missing = Bun.randomUUIDv7() as CommentId
+    const attempts = (commentId: CommentId) =>
+      Promise.all([
+        exitAs(
+          database,
+          member.actor,
+        )(updateDocComment.execute({ commentId, body: messageBody("Mine now") })),
+        exitAs(database, member.actor)(updateDocComment.execute({ commentId, resolved: true })),
+        exitAs(database, member.actor)(deleteDocComment.execute({ commentId })),
+      ]).then((exits) => exits.map(failureOf))
+
+    const hidden = await attempts(comment.id)
+    const absent = await attempts(missing)
+    for (const [index, refusal] of hidden.entries()) {
+      expect(refusal).toEqual(new NotFound({ entity: "comment", id: comment.id }))
+      expect(absent[index]).toEqual(new NotFound({ entity: "comment", id: missing }))
+    }
   })
 })
 
