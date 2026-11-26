@@ -16,6 +16,7 @@ import {
   TaskId,
   UserId,
 } from "@audit/domain/ids"
+import type { ResourceAction } from "@audit/domain/permissions"
 import { keyBetween, needsRebalance } from "@audit/domain/ordering"
 import {
   BulkAssignInput,
@@ -395,6 +396,20 @@ const commentTarget = (commentId: CommentId) =>
     if (!target) return yield* new NotFound({ entity: "comment", id: commentId })
     return target
   })
+
+/**
+ * Authorizes `action` on the comment's task. A task the caller cannot see answers the same
+ * `NotFound` naming the comment as a missing comment does, so a hidden comment does not leak.
+ */
+const requireOnCommentTask = (action: ResourceAction, taskId: TaskId, commentId: CommentId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    yield* authz.requireOn(action, taskId)
+  }).pipe(
+    Effect.catchTag("NotFound", () =>
+      Effect.fail(new NotFound({ entity: "comment", id: commentId })),
+    ),
+  )
 
 // ---------------------------------------------------------------------------------------------
 // Tasks
@@ -937,16 +952,16 @@ export const updateComment = Command.make("comment.update", {
   output: Comment,
   authorize: (input) =>
     Effect.gen(function* () {
-      const authz = yield* Authz
       const userId = yield* currentUser("comment.update")
       const target = yield* commentTarget(input.commentId)
+      yield* requireOnCommentTask("task.read", target.taskId, input.commentId)
       if (target.authorId !== userId) {
         return yield* new Forbidden({
           action: "comment.update",
           message: "Only the author can edit this comment",
         })
       }
-      yield* authz.requireOn("task.comment", target.taskId)
+      yield* requireOnCommentTask("task.comment", target.taskId, input.commentId)
     }),
   run: (input) =>
     Effect.gen(function* () {
@@ -1007,14 +1022,13 @@ export const deleteComment = Command.make("comment.delete", {
   output: Schema.Void,
   authorize: (input) =>
     Effect.gen(function* () {
-      const authz = yield* Authz
       const userId = yield* currentUser("comment.delete")
       const target = yield* commentTarget(input.commentId)
-      if (target.authorId === userId) {
-        yield* authz.requireOn("task.comment", target.taskId)
-        return
-      }
-      yield* authz.requireOn("task.delete", target.taskId)
+      yield* requireOnCommentTask(
+        target.authorId === userId ? "task.comment" : "task.delete",
+        target.taskId,
+        input.commentId,
+      )
     }),
   run: (input) =>
     Effect.gen(function* () {

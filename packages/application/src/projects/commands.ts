@@ -55,6 +55,19 @@ const requireOn = (action: ResourceAction, id: EntityId) =>
     yield* authz.requireOn(action, id)
   })
 
+/**
+ * Authorizes `action` on the board or project that owns a column or label. A parent the caller
+ * cannot see answers the same `NotFound` naming the requested item as a missing item does.
+ */
+const requireOnOwner = (
+  action: ResourceAction,
+  ownerId: EntityId,
+  item: { readonly entity: "column" | "label"; readonly id: string },
+) =>
+  requireOn(action, ownerId).pipe(
+    Effect.catchTag("NotFound", () => Effect.fail(new NotFound(item))),
+  )
+
 const requireCapability = (capability: "projects.create" | "access.override") =>
   Effect.gen(function* () {
     const authz = yield* Authz
@@ -886,7 +899,7 @@ export const updateColumn = Command.make("column.update", {
   authorize: (input) =>
     Effect.gen(function* () {
       const row = yield* columnRow(input.columnId)
-      yield* requireOn("board.update", row.boardId)
+      yield* requireOnOwner("board.update", row.boardId, { entity: "column", id: input.columnId })
     }),
   run: (input) =>
     Effect.gen(function* () {
@@ -935,7 +948,7 @@ export const moveColumn = Command.make("column.move", {
   authorize: (input) =>
     Effect.gen(function* () {
       const row = yield* columnRow(input.columnId)
-      yield* requireOn("board.update", row.boardId)
+      yield* requireOnOwner("board.update", row.boardId, { entity: "column", id: input.columnId })
     }),
   run: (input) =>
     Effect.gen(function* () {
@@ -983,7 +996,7 @@ export const deleteColumn = Command.make("column.delete", {
   authorize: (input) =>
     Effect.gen(function* () {
       const row = yield* columnRow(input.columnId)
-      yield* requireOn("board.delete", row.boardId)
+      yield* requireOnOwner("board.delete", row.boardId, { entity: "column", id: input.columnId })
     }),
   run: (input) =>
     Effect.gen(function* () {
@@ -1092,7 +1105,8 @@ export const updateLabel = Command.make("label.update", {
   output: Label,
   authorize: (input) =>
     Effect.gen(function* () {
-      yield* requireOn("label.update", (yield* labelRow(input.labelId)).projectId)
+      const label = yield* labelRow(input.labelId)
+      yield* requireOnOwner("label.update", label.projectId, { entity: "label", id: input.labelId })
     }),
   run: (input) =>
     Effect.gen(function* () {
@@ -1136,7 +1150,8 @@ export const deleteLabel = Command.make("label.delete", {
   output: Schema.Void,
   authorize: (input) =>
     Effect.gen(function* () {
-      yield* requireOn("label.delete", (yield* labelRow(input.labelId)).projectId)
+      const label = yield* labelRow(input.labelId)
+      yield* requireOnOwner("label.delete", label.projectId, { entity: "label", id: input.labelId })
     }),
   run: (input) =>
     Effect.gen(function* () {
