@@ -44,7 +44,7 @@ import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications
 import type { Mailer } from "@audit/application/notifications/mail"
 import type { PushTransport } from "@audit/application/notifications/push"
 import { CurrentActor } from "@audit/domain/actor"
-import type { BlobStore } from "@audit/infrastructure/blob-store"
+import type { BlobStore } from "@audit/application/shared/blob-store"
 import type { Db } from "@audit/infrastructure/database"
 import { Jobs } from "@audit/infrastructure/jobs"
 import { Effect, Layer } from "effect"

@@ -3,21 +3,13 @@
  */
 import { mkdir, rm } from "node:fs/promises"
 import { dirname, join, normalize } from "node:path"
-import { Context, Effect, Layer, Redacted, Schema } from "effect"
+import {
+  BlobStore,
+  BlobStoreError,
+  type BlobStoreShape,
+} from "@audit/application/shared/blob-store"
 import { AppConfig, type StorageConfig } from "@audit/application/shared/config"
-
-export class BlobStoreError extends Schema.TaggedError<BlobStoreError>()("BlobStoreError", {
-  operation: Schema.String,
-  key: Schema.String,
-  message: Schema.String,
-}) {}
-
-export interface BlobStoreShape {
-  readonly put: (key: string, body: Blob | Uint8Array) => Effect.Effect<void, BlobStoreError>
-  /** A Blob that streams lazily from the store, or `null` when the key does not exist. */
-  readonly get: (key: string) => Effect.Effect<Blob | null, BlobStoreError>
-  readonly delete: (key: string) => Effect.Effect<void, BlobStoreError>
-}
+import { Effect, Layer, Redacted } from "effect"
 
 const attempt = <A>(operation: string, key: string, run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -72,14 +64,10 @@ const s3Store = (config: Extract<StorageConfig, { driver: "s3" }>): BlobStoreSha
 export const makeBlobStore = (config: StorageConfig): BlobStoreShape =>
   config.driver === "local" ? localStore(config.root) : s3Store(config)
 
-export class BlobStore extends Context.Service<BlobStore, BlobStoreShape>()(
-  "@audit/infrastructure/BlobStore",
-) {
-  static readonly layer = Layer.effect(
-    BlobStore,
-    Effect.gen(function* () {
-      const config = yield* AppConfig
-      return makeBlobStore(config.storage)
-    }),
-  )
-}
+export const blobStoreLayer = Layer.effect(
+  BlobStore,
+  Effect.gen(function* () {
+    const config = yield* AppConfig
+    return makeBlobStore(config.storage)
+  }),
+)

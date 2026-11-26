@@ -16,7 +16,7 @@ import {
 import type { FileId } from "@audit/domain/ids"
 import { FileRef } from "@audit/domain/files/schema"
 import { Db } from "@audit/infrastructure/database"
-import { BlobStore } from "@audit/infrastructure/blob-store"
+import { BlobStore } from "@audit/application/shared/blob-store"
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm"
 import { Effect, Option, Schema, Stream } from "effect"
 import * as Command from "../command.ts"

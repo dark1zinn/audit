@@ -9,7 +9,7 @@ import { createProject, deleteProject, restoreProject } from "@audit/application
 import { defaultBoardId } from "@audit/application/projects/read"
 import { createTask } from "@audit/application/tasks/commands"
 import type { BoardId, EntityId, ProjectId } from "@audit/domain/ids"
-import { BlobStore } from "@audit/infrastructure/blob-store"
+import { BlobStore } from "@audit/application/shared/blob-store"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
 import { Effect } from "effect"

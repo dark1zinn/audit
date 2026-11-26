@@ -11,7 +11,8 @@ import { type PostFn, PushTransport } from "@audit/application/notifications/pus
 import type { Resolve } from "@audit/infrastructure/address"
 import { vapidConfig } from "@audit/application/notifications/vapid"
 import { AppConfig, type AppConfigShape } from "@audit/application/shared/config"
-import { BlobStore } from "@audit/infrastructure/blob-store"
+import type { BlobStore } from "@audit/application/shared/blob-store"
+import { blobStoreLayer } from "@audit/infrastructure/blob-store"
 import type { Secrets } from "@audit/application/shared/secrets"
 import { secretsLayer } from "@audit/infrastructure/crypto"
 import { APP_ROLE, databaseLayer, type Db, migrateDatabase } from "@audit/infrastructure/database"
@@ -125,7 +126,7 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
   const layer = Layer.mergeAll(
     Authz.layer,
     EventBus.layer,
-    BlobStore.layer,
+    blobStoreLayer,
     secretsLayer,
     jobs.layer,
     Mailer.recording(mail),
