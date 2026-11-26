@@ -199,22 +199,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "drizzle-orm",
   ],
   "packages/application/src/calendar/rows.ts": ["@audit/db"],
-  "packages/application/src/chat/commands.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/chat/queries.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/chat/retention.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/chat/thread-doc.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
   "packages/application/src/dev/seed-demo.ts": ["effect/sql"],
   "packages/application/src/identity/accounts.ts": ["@audit/db", "@audit/infrastructure"],
   "packages/application/src/identity/commands.ts": [

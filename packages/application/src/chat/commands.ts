@@ -4,18 +4,6 @@
  * syncs mentions and notifications inside the same transaction.
  */
 import {
-  accessEntries,
-  channelMembers,
-  channels,
-  entities,
-  messages,
-  pins,
-  reactions,
-  savedMessages,
-  teamMembers,
-  threadFollowers,
-} from "@audit/db/schema"
-import {
   ChannelSummary,
   CreateChannelInput,
   CreatedFromMessage,
@@ -40,16 +28,15 @@ import type {
   MessageId,
   ProjectId,
   TaskId,
+  TeamId,
   UserId,
 } from "@audit/domain/ids"
 import { ChannelId as ChannelIdSchema, MessageId as MessageIdSchema } from "@audit/domain/ids"
 import { extractMentions } from "@audit/editor/mentions"
-import { Db } from "@audit/infrastructure/database"
-import { and, eq, sql } from "drizzle-orm"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
-import { isUniqueViolation } from "@audit/infrastructure/persistence/errors"
+import type { UniqueViolation } from "../shared/persistence.ts"
 import { currentUser } from "../current-user.ts"
 import { checkVersion, createEntity, lockEntity, touchEntity } from "../entities.ts"
 import { assertWritable } from "../projects/read.ts"
@@ -63,13 +50,11 @@ import {
   channelSummary,
   loadMessage,
   memberRow,
-  memberRows,
   messageRow,
   threadRootOf,
   threadView,
-  type ChannelRow,
-  type MessageRow,
 } from "./queries.ts"
+import { ChannelStore, ChatReads, MessageStore, type ChannelRow, type MessageRow } from "./ports.ts"
 import { newId } from "../shared/ids.ts"
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/
@@ -90,96 +75,13 @@ const requireName = (raw: string) => {
     : Effect.fail(invalid("Channel names use lowercase letters, digits and dashes", "name"))
 }
 
-/** A unique-name clash becomes a Conflict; any other database failure stays a defect. */
-const nameTaken = <A, R>(effect: Effect.Effect<A, unknown, R>) =>
+/** A unique-name clash becomes a Conflict. */
+const nameTaken = <A, R>(effect: Effect.Effect<A, UniqueViolation, R>) =>
   effect.pipe(
-    Effect.matchEffect({
-      onFailure: (error) =>
-        isUniqueViolation(error)
-          ? Effect.fail(new Conflict({ message: "A channel with this name already exists" }))
-          : Effect.die(error),
-      onSuccess: (value) => Effect.succeed(value),
-    }),
+    Effect.catchTag("UniqueViolation", () =>
+      Effect.fail(new Conflict({ message: "A channel with this name already exists" })),
+    ),
   )
-
-const setUserGrant = (
-  resourceId: ChannelId,
-  userId: UserId,
-  role: "commenter" | "manager",
-  grantedBy: UserId,
-) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .delete(accessEntries)
-      .where(
-        and(
-          eq(accessEntries.resourceId, resourceId),
-          eq(accessEntries.principalType, "user"),
-          eq(accessEntries.principalId, userId),
-        ),
-      )
-      .pipe(Effect.orDie)
-    yield* db
-      .insert(accessEntries)
-      .values({
-        resourceId,
-        principalType: "user",
-        principalId: userId,
-        principalRole: null,
-        role,
-        grantedBy,
-      })
-      .pipe(Effect.orDie)
-  })
-
-const dropUserGrant = (resourceId: ChannelId, userId: UserId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .delete(accessEntries)
-      .where(
-        and(
-          eq(accessEntries.resourceId, resourceId),
-          eq(accessEntries.principalType, "user"),
-          eq(accessEntries.principalId, userId),
-        ),
-      )
-      .pipe(Effect.orDie)
-  })
-
-/** Public channels: owners, admins and members may comment; guests need a user grant. */
-const setPublicRoleGrants = (channelId: ChannelId, grantedBy: UserId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .delete(accessEntries)
-      .where(and(eq(accessEntries.resourceId, channelId), eq(accessEntries.principalType, "role")))
-      .pipe(Effect.orDie)
-    yield* db
-      .insert(accessEntries)
-      .values(
-        (["owner", "admin", "member"] as const).map((principalRole) => ({
-          resourceId: channelId,
-          principalType: "role" as const,
-          principalId: null,
-          principalRole,
-          role: "commenter" as const,
-          grantedBy,
-        })),
-      )
-      .pipe(Effect.orDie)
-  })
-
-const insertMember = (channelId: ChannelId, userId: UserId, role: "member" | "manager") =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    yield* db
-      .insert(channelMembers)
-      .values({ channelId, userId, role })
-      .onConflictDoNothing()
-      .pipe(Effect.orDie)
-  })
 
 const emitChannel = (
   channel: { id: string; projectId: string | null; version: number },
@@ -216,7 +118,8 @@ const ensureMember = (channel: ChannelRow, userId: UserId) =>
     if (channel.kind !== "public") {
       return yield* forbidden("channel.post", "Join this channel to take part")
     }
-    yield* insertMember(channel.id as ChannelId, userId, "member")
+    const channelStore = yield* ChannelStore
+    yield* channelStore.insertMember(channel.id, userId, "member")
     yield* emit({
       _tag: "ChannelChanged",
       entityId: entityOf(channel.id),
@@ -268,7 +171,7 @@ export const createChannel = Command.make("channel.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const channelStore = yield* ChannelStore
       const authz = yield* Authz
       const userId = yield* currentUser("channel.create")
       const name = yield* requireName(input.name)
@@ -280,7 +183,7 @@ export const createChannel = Command.make("channel.create", {
         searchText: channelSearchText(name, input.topic ?? ""),
       })
       yield* nameTaken(
-        db.insert(channels).values({
+        channelStore.insertChannel({
           id: channelId,
           kind: input.kind,
           projectId: null,
@@ -289,9 +192,9 @@ export const createChannel = Command.make("channel.create", {
           createdBy: userId,
         }),
       )
-      yield* insertMember(channelId, userId, "manager")
-      if (input.kind === "public") yield* setPublicRoleGrants(channelId, userId)
-      yield* setUserGrant(channelId, userId, "manager", userId)
+      yield* channelStore.insertMember(channelId, userId, "manager")
+      if (input.kind === "public") yield* channelStore.setPublicRoleGrants(channelId, userId)
+      yield* channelStore.setUserGrant(channelId, userId, "manager", userId)
       yield* authz.rebuild({ containerId: entityOf(channelId) })
       yield* record({
         action: "channel.created",
@@ -310,7 +213,7 @@ export const createChannel = Command.make("channel.create", {
  */
 export const insertProjectChannel = (projectId: ProjectId, key: string, userId: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const channelStore = yield* ChannelStore
     const authz = yield* Authz
     const channelId = yield* newId<ChannelId>()
     const name = key.toLowerCase()
@@ -323,7 +226,7 @@ export const insertProjectChannel = (projectId: ProjectId, key: string, userId: 
       projectId,
     })
     yield* nameTaken(
-      db.insert(channels).values({
+      channelStore.insertChannel({
         id: channelId,
         kind: "public",
         projectId,
@@ -332,8 +235,8 @@ export const insertProjectChannel = (projectId: ProjectId, key: string, userId: 
         createdBy: userId,
       }),
     )
-    yield* insertMember(channelId, userId, "manager")
-    yield* setUserGrant(channelId, userId, "manager", userId)
+    yield* channelStore.insertMember(channelId, userId, "manager")
+    yield* channelStore.setUserGrant(channelId, userId, "manager", userId)
     yield* authz.rebuild({ containerId: entityOf(channelId) })
     return channelId
   })
@@ -348,7 +251,7 @@ export const updateChannel = Command.make("channel.update", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const channelStore = yield* ChannelStore
       const userId = yield* currentUser("channel.update")
       const channel = yield* channelRow(input.channelId)
       yield* requireActive(channel)
@@ -360,19 +263,10 @@ export const updateChannel = Command.make("channel.update", {
         name = yield* requireName(input.name)
       }
       yield* nameTaken(
-        db
-          .update(channels)
-          .set({ name, topic: input.topic ?? channel.topic })
-          .where(eq(channels.id, input.channelId)),
+        channelStore.updateChannel(input.channelId, { name, topic: input.topic ?? channel.topic }),
       )
-      if (name !== channel.name) {
-        yield* db
-          .update(entities)
-          .set({ title: name })
-          .where(eq(entities.id, entityOf(input.channelId)))
-          .pipe(Effect.orDie)
-      }
       const version = yield* touchEntity(entityOf(input.channelId), {
+        ...(name !== channel.name ? { title: name } : {}),
         searchText: channelSearchText(name, input.topic ?? channel.topic),
       })
       yield* record({
@@ -392,17 +286,13 @@ export const updateChannel = Command.make("channel.update", {
 
 const setArchived = (channelId: ChannelId, archive: boolean) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const channelStore = yield* ChannelStore
     const userId = yield* currentUser(archive ? "channel.archive" : "channel.unarchive")
     const channel = yield* channelRow(channelId)
     if ((channel.archivedAt !== null) === archive) {
       return yield* invalid(archive ? "Channel is already archived" : "Channel is not archived")
     }
-    yield* db
-      .update(channels)
-      .set({ archivedAt: archive ? new Date() : null })
-      .where(eq(channels.id, channelId))
-      .pipe(Effect.orDie)
+    yield* channelStore.updateArchivedAt(channelId, archive ? new Date() : null)
     const version = yield* touchEntity(entityOf(channelId))
     yield* record({
       action: archive ? "channel.archived" : "channel.unarchived",
@@ -452,6 +342,7 @@ export const joinChannel = Command.make("channel.join", {
     }),
   run: (input) =>
     Effect.gen(function* () {
+      const channelStore = yield* ChannelStore
       const userId = yield* currentUser("channel.join")
       const channel = yield* channelRow(input.channelId)
       yield* requireActive(channel)
@@ -459,7 +350,7 @@ export const joinChannel = Command.make("channel.join", {
         return yield* forbidden("channel.join", "Only a manager can add you to this channel")
       }
       if ((yield* memberRow(input.channelId, userId)) === undefined) {
-        yield* insertMember(input.channelId, userId, "member")
+        yield* channelStore.insertMember(input.channelId, userId, "member")
         yield* emitChannel(channel, userId, "membership_changed")
       }
       return yield* channelSummary(input.channelId, userId)
@@ -476,18 +367,13 @@ export const leaveChannel = Command.make("channel.leave", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const channelStore = yield* ChannelStore
       const authz = yield* Authz
       const userId = yield* currentUser("channel.leave")
       const channel = yield* channelRow(input.channelId)
       if ((yield* memberRow(input.channelId, userId)) !== undefined) {
-        yield* db
-          .delete(channelMembers)
-          .where(
-            and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, userId)),
-          )
-          .pipe(Effect.orDie)
-        if (channel.kind !== "public") yield* dropUserGrant(input.channelId, userId)
+        yield* channelStore.deleteMember(input.channelId, userId)
+        if (channel.kind !== "public") yield* channelStore.deleteUserGrant(input.channelId, userId)
         yield* authz.rebuild({ containerId: entityOf(input.channelId) })
         yield* emitChannel(channel, userId, "membership_changed")
       }
@@ -505,6 +391,7 @@ export const addMembers = Command.make("channel.members.add", {
     }),
   run: (input) =>
     Effect.gen(function* () {
+      const channelStore = yield* ChannelStore
       const authz = yield* Authz
       const userId = yield* currentUser("channel.members.add")
       const channel = yield* channelRow(input.channelId)
@@ -513,8 +400,8 @@ export const addMembers = Command.make("channel.members.add", {
       for (const memberId of input.userIds) {
         yield* requireActiveWorkspaceUser(memberId)
         if ((yield* memberRow(input.channelId, memberId)) !== undefined) continue
-        yield* insertMember(input.channelId, memberId, "member")
-        yield* setUserGrant(input.channelId, memberId, "commenter", userId)
+        yield* channelStore.insertMember(input.channelId, memberId, "member")
+        yield* channelStore.setUserGrant(input.channelId, memberId, "commenter", userId)
       }
       yield* authz.rebuild({ containerId: entityOf(input.channelId) })
       yield* record({
@@ -538,19 +425,15 @@ export const removeMember = Command.make("channel.members.remove", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const channelStore = yield* ChannelStore
       const authz = yield* Authz
       const userId = yield* currentUser("channel.members.remove")
       const channel = yield* channelRow(input.channelId)
       yield* requireNotDirect(channel, "Direct messages have fixed members")
       for (const memberId of input.userIds) {
-        yield* db
-          .delete(channelMembers)
-          .where(
-            and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, memberId)),
-          )
-          .pipe(Effect.orDie)
-        if (channel.kind !== "public") yield* dropUserGrant(input.channelId, memberId)
+        yield* channelStore.deleteMember(input.channelId, memberId)
+        if (channel.kind !== "public")
+          yield* channelStore.deleteUserGrant(input.channelId, memberId)
       }
       yield* authz.rebuild({ containerId: entityOf(input.channelId) })
       yield* record({
@@ -574,17 +457,11 @@ export const setNotify = Command.make("channel.notify", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const channelStore = yield* ChannelStore
       const userId = yield* currentUser("channel.notify")
       const channel = yield* channelRow(input.channelId)
       yield* requireMember(channel, userId)
-      yield* db
-        .update(channelMembers)
-        .set({ notifyLevel: input.level, mutedUntil: input.mutedUntil })
-        .where(
-          and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, userId)),
-        )
-        .pipe(Effect.orDie)
+      yield* channelStore.updateMemberNotify(input.channelId, userId, input.level, input.mutedUntil)
       yield* emit({
         _tag: "ReadStateChanged",
         entityId: null,
@@ -609,7 +486,7 @@ export const markRead = Command.make("channel.read_state", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const channelStore = yield* ChannelStore
       const userId = yield* currentUser("channel.read_state")
       const channel = yield* channelRow(input.channelId)
       yield* requireMember(channel, userId)
@@ -617,15 +494,7 @@ export const markRead = Command.make("channel.read_state", {
       if (message.channelId !== input.channelId) {
         return yield* invalid("That message is not in this channel", "messageId")
       }
-      yield* db
-        .update(channelMembers)
-        .set({
-          lastReadMessageId: sql`greatest(${channelMembers.lastReadMessageId}, ${input.messageId}::uuid)`,
-        })
-        .where(
-          and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, userId)),
-        )
-        .pipe(Effect.orDie)
+      yield* channelStore.advanceLastRead(input.channelId, userId, input.messageId)
       yield* emit({
         _tag: "ReadStateChanged",
         entityId: null,
@@ -648,7 +517,7 @@ export const openDm = Command.make("dm.open", {
   authorize: () => Effect.void,
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const channelStore = yield* ChannelStore
       const authz = yield* Authz
       const userId = yield* currentUser("dm.open")
       const everyone = [...new Set<string>([userId, ...input.userIds])].sort()
@@ -660,16 +529,12 @@ export const openDm = Command.make("dm.open", {
         yield* requireActiveWorkspaceUser(memberId as UserId)
       }
       const dmKey = everyone.join(",")
-      const [existing] = yield* db
-        .select({ id: channels.id })
-        .from(channels)
-        .where(eq(channels.dmKey, dmKey))
-        .pipe(Effect.orDie)
+      const existing = yield* channelStore.findChannelIdByDmKey(dmKey)
       if (existing !== undefined) {
-        const channelId = existing.id as ChannelId
+        const channelId = existing
         if ((yield* memberRow(channelId, userId)) === undefined) {
-          yield* insertMember(channelId, userId, "member")
-          yield* setUserGrant(channelId, userId, "commenter", userId)
+          yield* channelStore.insertMember(channelId, userId, "member")
+          yield* channelStore.setUserGrant(channelId, userId, "commenter", userId)
           yield* authz.rebuild({ containerId: entityOf(channelId) })
         }
         return yield* channelSummary(channelId, userId)
@@ -677,9 +542,8 @@ export const openDm = Command.make("dm.open", {
       const channelId = yield* newId<ChannelId>()
       const kind = everyone.length === 2 ? "dm" : "group_dm"
       yield* createEntity({ id: entityOf(channelId), type: "channel", title: "" })
-      yield* db
-        .insert(channels)
-        .values({
+      yield* channelStore
+        .insertChannel({
           id: channelId,
           kind,
           projectId: null,
@@ -688,11 +552,15 @@ export const openDm = Command.make("dm.open", {
           dmKey,
           createdBy: userId,
         })
-        .pipe(Effect.orDie)
+        .pipe(Effect.catchTag("UniqueViolation", Effect.die))
       for (const memberId of everyone) {
         const isCreator = memberId === userId
-        yield* insertMember(channelId, memberId as UserId, isCreator ? "manager" : "member")
-        yield* setUserGrant(
+        yield* channelStore.insertMember(
+          channelId,
+          memberId as UserId,
+          isCreator ? "manager" : "member",
+        )
+        yield* channelStore.setUserGrant(
           channelId,
           memberId as UserId,
           isCreator ? "manager" : "commenter",
@@ -735,9 +603,10 @@ const syncMentions = (
   created: boolean,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const channelStore = yield* ChannelStore
+    const reads = yield* ChatReads
     const mentions: ReadonlyArray<MentionTarget> = extractMentions(body)
-    const members = yield* memberRows(message.channelId)
+    const members = yield* reads.listMembers(message.channelId)
     const broadcast = mentions.some((m) => BROADCAST_TYPES.has(m.type))
     if (broadcast && members.length > MENTION_BROADCAST_MIN) {
       const actor = members.find((m) => m.userId === actorId)
@@ -761,12 +630,9 @@ const syncMentions = (
       if (!added.has(m.id)) continue
       if (m.type === "user") targets.add(m.id)
       if (m.type === "team") {
-        const rows = yield* db
-          .select({ userId: teamMembers.userId })
-          .from(teamMembers)
-          .where(eq(teamMembers.teamId, m.id))
-          .pipe(Effect.orDie)
-        for (const row of rows) targets.add(row.userId)
+        for (const memberId of yield* channelStore.listTeamMemberIds(m.id as TeamId)) {
+          targets.add(memberId)
+        }
       }
     }
     if (broadcast && created) for (const m of members) targets.add(m.userId)
@@ -799,7 +665,9 @@ const wantsEveryMessage = (
 
 const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, channelId: ChannelId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const channelStore = yield* ChannelStore
+    const messageStore = yield* MessageStore
+    const reads = yield* ChatReads
     const userId = yield* currentUser("message.post")
     const channel = yield* channelRow(channelId)
     yield* requireActive(channel)
@@ -825,46 +693,22 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
       parentId: entityOf(channelId),
       projectId: channel.projectId as ProjectId | null,
     })
-    yield* db
-      .insert(messages)
-      .values({
-        id: messageId,
-        channelId,
-        threadRootId: root?.id ?? null,
-        authorId: userId,
-        body,
-        bodyText,
-      })
-      .pipe(Effect.orDie)
+    yield* messageStore.insertMessage({
+      id: messageId,
+      channelId,
+      threadRootId: root?.id ?? null,
+      authorId: userId,
+      body,
+      bodyText,
+    })
     if (root === null) {
       // Your own message is never unread for you.
-      yield* db
-        .update(channelMembers)
-        .set({
-          lastReadMessageId: sql`greatest(${channelMembers.lastReadMessageId}, ${messageId}::uuid)`,
-        })
-        .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)))
-        .pipe(Effect.orDie)
+      yield* channelStore.advanceLastRead(channelId, userId, messageId)
     }
     if (root !== null) {
-      yield* db
-        .update(messages)
-        .set({ replyCount: sql`${messages.replyCount} + 1`, lastReplyAt: new Date() })
-        .where(eq(messages.id, root.id))
-        .pipe(Effect.orDie)
-      yield* db
-        .insert(threadFollowers)
-        .values({ rootId: root.id, userId: root.authorId, lastReadId: null })
-        .onConflictDoNothing()
-        .pipe(Effect.orDie)
-      yield* db
-        .insert(threadFollowers)
-        .values({ rootId: root.id, userId, lastReadId: messageId })
-        .onConflictDoUpdate({
-          target: [threadFollowers.rootId, threadFollowers.userId],
-          set: { lastReadId: messageId },
-        })
-        .pipe(Effect.orDie)
+      yield* messageStore.addReply(root.id, new Date())
+      yield* messageStore.insertThreadFollower(root.id, root.authorId)
+      yield* messageStore.upsertThreadFollower(root.id, userId, messageId)
     }
     const projectId = channel.projectId as ProjectId | null
     const notified = yield* syncMentions(
@@ -873,7 +717,7 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
       userId,
       true,
     )
-    const members = yield* memberRows(channelId)
+    const members = yield* reads.listMembers(channelId)
     const byId = new Map(members.map((m) => [m.userId, m]))
     const now = new Date()
     const preview = bodyText.slice(0, 120)
@@ -893,12 +737,8 @@ const postMessageRun = (input: Schema.Schema.Type<typeof PostMessageInput>, chan
       }
     }
     if (root !== null) {
-      const followers = yield* db
-        .select({ userId: sql<UserId>`${threadFollowers.userId}` })
-        .from(threadFollowers)
-        .where(eq(threadFollowers.rootId, root.id))
-        .pipe(Effect.orDie)
-      for (const { userId: followerId } of followers) {
+      const followers = yield* messageStore.listThreadFollowerIds(root.id)
+      for (const followerId of followers) {
         if (followerId === userId || notified.has(followerId)) continue
         if (!wantsEveryMessage(byId.get(followerId), now)) continue
         yield* notify({
@@ -957,7 +797,7 @@ export const editMessage = Command.make("message.edit", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("message.edit")
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Deleted messages cannot be edited")
@@ -968,11 +808,7 @@ export const editMessage = Command.make("message.edit", {
       const body = yield* cleanRichDoc(input.body, "body", "message")
       const bodyText = plainText(body).trim()
       if (bodyText === "") return yield* invalid("Message is empty", "body")
-      yield* db
-        .update(messages)
-        .set({ body, bodyText, editedAt: new Date() })
-        .where(eq(messages.id, input.messageId))
-        .pipe(Effect.orDie)
+      yield* messageStore.updateMessageBody(input.messageId, body, bodyText, new Date())
       yield* syncMentions(
         {
           id: input.messageId,
@@ -1014,7 +850,7 @@ export const deleteMessage = Command.make("message.delete", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("message.delete")
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Message is already deleted")
@@ -1028,17 +864,10 @@ export const deleteMessage = Command.make("message.delete", {
           )
         }
       }
-      yield* db
-        .update(messages)
-        .set({ deletedAt: new Date(), body: { type: "doc", content: [] }, bodyText: "" })
-        .where(eq(messages.id, input.messageId))
-        .pipe(Effect.orDie)
-      yield* db.delete(reactions).where(eq(reactions.messageId, input.messageId)).pipe(Effect.orDie)
-      yield* db.delete(pins).where(eq(pins.messageId, input.messageId)).pipe(Effect.orDie)
-      yield* db
-        .delete(savedMessages)
-        .where(eq(savedMessages.messageId, input.messageId))
-        .pipe(Effect.orDie)
+      yield* messageStore.tombstoneMessage(input.messageId, new Date())
+      yield* messageStore.deleteReactions(input.messageId)
+      yield* messageStore.deletePins(input.messageId)
+      yield* messageStore.deleteSaves(input.messageId)
       yield* syncReferences(entityOf(input.messageId), "mention", [])
       const version = yield* touchEntity(entityOf(input.messageId))
       yield* record({
@@ -1088,7 +917,7 @@ export const addReaction = Command.make("message.react", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("message.react")
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Deleted messages cannot be reacted to")
@@ -1096,11 +925,7 @@ export const addReaction = Command.make("message.react", {
       yield* ensureMember(channel, userId)
       const emoji = input.emoji.trim()
       if (emoji === "" || emoji.length > EMOJI_MAX) return yield* invalid("Pick an emoji", "emoji")
-      yield* db
-        .insert(reactions)
-        .values({ messageId: input.messageId, userId, emoji })
-        .onConflictDoNothing()
-        .pipe(Effect.orDie)
+      yield* messageStore.insertReaction(input.messageId, userId, emoji)
       yield* reactionEvent(message, channel, userId, input.messageId)
       return yield* loadMessage(input.messageId, userId)
     }),
@@ -1116,20 +941,11 @@ export const removeReaction = Command.make("message.unreact", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("message.unreact")
       const message = yield* messageRow(input.messageId)
       const channel = yield* channelRow(message.channelId as ChannelId)
-      yield* db
-        .delete(reactions)
-        .where(
-          and(
-            eq(reactions.messageId, input.messageId),
-            eq(reactions.userId, userId),
-            eq(reactions.emoji, input.emoji.trim()),
-          ),
-        )
-        .pipe(Effect.orDie)
+      yield* messageStore.deleteReaction(input.messageId, userId, input.emoji.trim())
       yield* reactionEvent(message, channel, userId, input.messageId)
       return yield* loadMessage(input.messageId, userId)
     }),
@@ -1137,30 +953,16 @@ export const removeReaction = Command.make("message.unreact", {
 
 const pinOrUnpin = (messageId: MessageId, pin: boolean) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const messageStore = yield* MessageStore
     const userId = yield* currentUser(pin ? "message.pin" : "message.unpin")
     const message = yield* messageRow(messageId)
     if (message.deletedAt !== null) return yield* invalid("Deleted messages cannot be pinned")
     const channel = yield* channelRow(message.channelId as ChannelId)
     yield* ensureMember(channel, userId)
     if (pin) {
-      yield* db
-        .insert(pins)
-        .values({
-          channelId: message.channelId as ChannelId,
-          messageId,
-          pinnedBy: userId,
-          pinnedAt: new Date(),
-        })
-        .onConflictDoNothing()
-        .pipe(Effect.orDie)
+      yield* messageStore.insertPin(message.channelId, messageId, userId, new Date())
     } else {
-      yield* db
-        .delete(pins)
-        .where(
-          and(eq(pins.messageId, messageId), eq(pins.channelId, message.channelId as ChannelId)),
-        )
-        .pipe(Effect.orDie)
+      yield* messageStore.deletePin(message.channelId, messageId)
     }
     yield* record({
       action: pin ? "message.pinned" : "message.unpinned",
@@ -1205,20 +1007,13 @@ export const unpinMessage = Command.make("message.unpin", {
 
 const saveOrUnsave = (messageId: MessageId, save: boolean) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const messageStore = yield* MessageStore
     const userId = yield* currentUser(save ? "message.save" : "message.unsave")
     yield* messageRow(messageId)
     if (save) {
-      yield* db
-        .insert(savedMessages)
-        .values({ userId, messageId, savedAt: new Date() })
-        .onConflictDoNothing()
-        .pipe(Effect.orDie)
+      yield* messageStore.insertSave(userId, messageId, new Date())
     } else {
-      yield* db
-        .delete(savedMessages)
-        .where(and(eq(savedMessages.userId, userId), eq(savedMessages.messageId, messageId)))
-        .pipe(Effect.orDie)
+      yield* messageStore.deleteSave(userId, messageId)
     }
     return yield* loadMessage(messageId, userId)
   })
@@ -1255,16 +1050,11 @@ export const messageToTask = Command.make("message.to_task", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("message.to_task")
       const message = yield* messageRow(input.messageId)
       if (message.deletedAt !== null) return yield* invalid("Deleted messages cannot become tasks")
-      const body = yield* db
-        .select({ body: messages.body, bodyText: messages.bodyText })
-        .from(messages)
-        .where(eq(messages.id, input.messageId))
-        .pipe(Effect.orDie)
-      const [source] = body
+      const source = yield* messageStore.findMessageContent(input.messageId)
       if (source === undefined) return yield* invalid("Message not found", "messageId")
       const fallback = source.bodyText.trim().slice(0, 200)
       const title = (input.title?.trim() || fallback || "Message from chat").slice(0, 300)
@@ -1315,15 +1105,11 @@ export const followThread = Command.make("thread.follow", {
   authorize: (input) => threadAuthorize(input.messageId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("thread.follow")
       const rootId = yield* threadRootOf(input.messageId)
       const root = yield* messageRow(rootId)
-      yield* db
-        .insert(threadFollowers)
-        .values({ rootId, userId, lastReadId: null })
-        .onConflictDoNothing()
-        .pipe(Effect.orDie)
+      yield* messageStore.insertThreadFollower(rootId, userId)
       yield* threadEvent(root.channelId as ChannelId, userId, "thread_followed")
       return yield* threadView(rootId, {}, userId)
     }),
@@ -1335,14 +1121,11 @@ export const unfollowThread = Command.make("thread.unfollow", {
   authorize: (input) => threadAuthorize(input.messageId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("thread.unfollow")
       const rootId = yield* threadRootOf(input.messageId)
       const root = yield* messageRow(rootId)
-      yield* db
-        .delete(threadFollowers)
-        .where(and(eq(threadFollowers.rootId, rootId), eq(threadFollowers.userId, userId)))
-        .pipe(Effect.orDie)
+      yield* messageStore.deleteThreadFollower(rootId, userId)
       yield* threadEvent(root.channelId as ChannelId, userId, "thread_unfollowed")
       return yield* threadView(rootId, {}, userId)
     }),
@@ -1354,7 +1137,7 @@ export const threadMarkRead = Command.make("thread.read", {
   authorize: (input) => threadAuthorize(input.messageId),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const messageStore = yield* MessageStore
       const userId = yield* currentUser("thread.read")
       const rootId = yield* threadRootOf(input.messageId)
       const root = yield* messageRow(rootId)
@@ -1362,16 +1145,7 @@ export const threadMarkRead = Command.make("thread.read", {
       if ((target.threadRootId ?? target.id) !== rootId) {
         return yield* invalid("That message is not in this thread", "messageId")
       }
-      yield* db
-        .insert(threadFollowers)
-        .values({ rootId, userId, lastReadId: input.messageId })
-        .onConflictDoUpdate({
-          target: [threadFollowers.rootId, threadFollowers.userId],
-          set: {
-            lastReadId: sql`greatest(${threadFollowers.lastReadId}, ${input.messageId}::uuid)`,
-          },
-        })
-        .pipe(Effect.orDie)
+      yield* messageStore.advanceThreadRead(rootId, userId, input.messageId)
       yield* threadEvent(root.channelId as ChannelId, userId, "read")
       return yield* threadView(rootId, {}, userId)
     }),

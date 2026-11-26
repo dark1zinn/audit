@@ -8,6 +8,7 @@ import type { ProjectReads, ProjectStore } from "./projects/ports.ts"
 import type { ReferenceStore } from "./references.ts"
 import type { Transactions } from "./shared/transactions.ts"
 import type { TrailStore } from "./trail.ts"
+import type { ChannelStore, ChatReads, MessageStore } from "./chat/ports.ts"
 
 /** Every persistence port; `@audit/infrastructure/persistence`'s `PersistenceLive` provides them. */
 export type PersistencePorts =
@@ -26,3 +27,6 @@ export type PersistencePorts =
   | ProjectStore
   | DocsStore
   | DocsReads
+  | ChannelStore
+  | MessageStore
+  | ChatReads
