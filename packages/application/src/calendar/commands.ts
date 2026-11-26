@@ -573,6 +573,8 @@ const updateThis = (
       recurrenceParentId: series.id,
       originalStart: occurrence,
     })
+    // Invitees see event rows through grants on each row, so the override needs the series' ones.
+    yield* store.replaceAttendeeGrants([id], yield* store.listAttendees(series.id))
     yield* emitEvent(
       "updated",
       series.calendarId as CalendarId,

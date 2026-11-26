@@ -727,3 +727,47 @@ describe("event description on update", () => {
     expect(refused._tag).toBe("Failure")
   })
 })
+
+describe("moving one occurrence of an invited series", () => {
+  test("an invitee without calendar access sees the moved occurrence at its new time", async () => {
+    const frank = await addPerson(database, owner, "Frank", "member")
+    const cal = await newCalendar("Moved occurrence calendar")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      createEvent.execute(
+        seriesInput({
+          calendarId: cal,
+          title: "Moved",
+          startsAt: new Date("2026-07-10T09:00:00Z"),
+          endsAt: new Date("2026-07-10T09:30:00Z"),
+          timezone: "UTC",
+          rrule: "FREQ=DAILY;COUNT=2",
+          attendees: [{ principalType: "user", principalId: frank.userId }],
+        }),
+      ),
+    )
+    const range = { from: "2026-07-09T00:00:00Z", to: "2026-07-13T00:00:00Z" }
+    const second = (await listAs(owner, range)).find(
+      (o) => o.title === "Moved" && o.startsAt.toISOString() === "2026-07-11T09:00:00.000Z",
+    )!
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      updateEvent.execute({
+        eventId: second.eventId,
+        patch: {
+          scope: "this",
+          occurrenceStart: second.occurrenceStart,
+          startsAt: new Date("2026-07-11T15:00:00Z"),
+          endsAt: new Date("2026-07-11T15:30:00Z"),
+          version: second.version,
+        },
+      }),
+    )
+    const seen = (await listAs(frank, range)).filter((o) => o.title === "Moved")
+    expect(starts(seen)).toEqual(["2026-07-10T09:00:00.000Z", "2026-07-11T15:00:00.000Z"])
+  })
+})
