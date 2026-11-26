@@ -12,6 +12,7 @@ import type { Transactions } from "./shared/transactions.ts"
 import type { TrailStore } from "./trail.ts"
 import type { ChannelStore, ChatReads, MessageStore } from "./chat/ports.ts"
 import type { CalendarReads, CalendarStore } from "./calendar/ports.ts"
+import type { TaskReads, TaskStore } from "./tasks/ports.ts"
 
 /** Every persistence port; `@audit/infrastructure/persistence`'s `PersistenceLive` provides them. */
 export type PersistencePorts =
@@ -38,3 +39,5 @@ export type PersistencePorts =
   | RealtimeReads
   | CalendarStore
   | CalendarReads
+  | TaskStore
+  | TaskReads

@@ -190,22 +190,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "@audit/infrastructure",
     "drizzle-orm",
   ],
-  "packages/application/src/tasks/cards.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/tasks/commands.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/tasks/queries.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
-  "packages/application/src/tasks/reminders.ts": [
-    "@audit/db",
-    "@audit/infrastructure",
-    "drizzle-orm",
-  ],
 }
 
 const sourceFiles = (dir: string): ReadonlyArray<string> => {

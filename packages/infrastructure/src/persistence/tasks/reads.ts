@@ -1,0 +1,345 @@
+/**
+ * Visibility-filtered task lists, card details and the task detail view over Postgres.
+ */
+import {
+  type NamedRow,
+  type TaskRow,
+  type TaskRowFilter,
+  TaskReads,
+} from "@audit/application/tasks/ports"
+import {
+  boardColumns,
+  comments,
+  entities,
+  labels,
+  projects,
+  references,
+  savedFilters,
+  taskAssignees,
+  taskLabels,
+  tasks,
+  trailEvents,
+  userProfiles,
+  watchers,
+} from "@audit/db/schema"
+import type {
+  BoardId,
+  ColumnId,
+  EntityId,
+  LabelId,
+  ProjectId,
+  TaskId,
+  UserId,
+} from "@audit/domain/ids"
+import type { ColumnCategory } from "@audit/domain/projects/schema"
+import type { Priority, RelationKind } from "@audit/domain/tasks/schema"
+import { and, asc, desc, eq, gte, inArray, isNull, lt, type SQL, sql } from "drizzle-orm"
+import { Effect, Layer } from "effect"
+import { Db } from "../../database.ts"
+import { visibilityCondition } from "../authz.ts"
+import { commentColumns, toComment } from "./comments.ts"
+
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${char}`)
+
+/** `filter` as SQL over `tasks`/`entities`/`boardColumns`. */
+const filterConditions = (filter: TaskRowFilter) => {
+  const conditions: Array<SQL | undefined> = []
+  if (filter.id !== undefined) conditions.push(eq(tasks.id, filter.id))
+  if (filter.boardId !== undefined) conditions.push(eq(tasks.boardId, filter.boardId))
+  if (filter.projectId !== undefined) conditions.push(eq(tasks.projectId, filter.projectId))
+  if (filter.number !== undefined) conditions.push(eq(tasks.number, filter.number))
+  if (filter.parentId !== undefined) conditions.push(eq(entities.parentId, filter.parentId))
+  if (filter.open === true) conditions.push(isNull(tasks.completedAt))
+  if (filter.dueFrom !== undefined) conditions.push(gte(tasks.dueAt, filter.dueFrom))
+  if (filter.dueTo !== undefined) conditions.push(lt(tasks.dueAt, filter.dueTo))
+  if (filter.assigneeId !== undefined) {
+    conditions.push(
+      sql`exists (select 1 from ${taskAssignees} where ${taskAssignees.taskId} = ${tasks.id} and ${taskAssignees.userId} = ${filter.assigneeId})`,
+    )
+  }
+  if (filter.labelId !== undefined) {
+    conditions.push(
+      sql`exists (select 1 from ${taskLabels} where ${taskLabels.taskId} = ${tasks.id} and ${taskLabels.labelId} = ${filter.labelId})`,
+    )
+  }
+  if (filter.priority !== undefined) conditions.push(eq(tasks.priority, filter.priority))
+  if (filter.category !== undefined) conditions.push(eq(boardColumns.category, filter.category))
+  if (filter.dueAfter !== undefined) conditions.push(gte(tasks.dueAt, filter.dueAfter))
+  if (filter.dueBefore !== undefined) conditions.push(lt(tasks.dueAt, filter.dueBefore))
+  if (filter.titleContains !== undefined) {
+    conditions.push(sql`${entities.title} ilike ${`%${escapeLike(filter.titleContains)}%`}`)
+  }
+  if (filter.mentioning !== undefined) {
+    const me = filter.mentioning
+    conditions.push(
+      sql`(exists (select 1 from ${taskAssignees} where ${taskAssignees.taskId} = ${tasks.id} and ${taskAssignees.userId} = ${me})
+          or exists (select 1 from ${comments} join "references" on "references"."source_id" = ${comments.id}
+            where ${comments.targetId} = ${tasks.id} and "references"."kind" = 'mention' and "references"."target_id" = ${me}))`,
+    )
+  }
+  return conditions
+}
+
+const named = <Id extends string>(rows: ReadonlyArray<{ id: string; name: string }>) =>
+  rows.map((row): NamedRow<Id> => ({ id: row.id as Id, name: row.name }))
+
+export const TaskReadsLive = Layer.effect(
+  TaskReads,
+  Effect.gen(function* () {
+    const db = yield* Db
+
+    return TaskReads.of({
+      listTasks: (viewer, filter) =>
+        db
+          .select({
+            id: tasks.id,
+            boardId: tasks.boardId,
+            columnId: tasks.columnId,
+            columnCategory: boardColumns.category,
+            projectId: tasks.projectId,
+            projectKey: projects.key,
+            number: tasks.number,
+            title: entities.title,
+            priority: tasks.priority,
+            position: tasks.position,
+            startAt: tasks.startAt,
+            dueAt: tasks.dueAt,
+            estimate: tasks.estimate,
+            description: tasks.description,
+            completedAt: tasks.completedAt,
+            parentId: entities.parentId,
+            creatorId: entities.createdBy,
+            restricted: entities.restricted,
+            version: entities.version,
+            updatedAt: entities.updatedAt,
+          })
+          .from(tasks)
+          .innerJoin(entities, eq(entities.id, tasks.id))
+          .innerJoin(boardColumns, eq(boardColumns.id, tasks.columnId))
+          .innerJoin(projects, eq(projects.id, tasks.projectId))
+          .where(
+            and(
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${entities.id}`),
+              ...filterConditions(filter),
+            ),
+          )
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row): TaskRow => ({
+                ...row,
+                id: row.id as TaskId,
+                boardId: row.boardId as BoardId,
+                columnId: row.columnId as ColumnId,
+                columnCategory: row.columnCategory as ColumnCategory,
+                projectId: row.projectId as ProjectId,
+                priority: row.priority as Priority,
+                description: row.description,
+                parentId: row.parentId as TaskId | null,
+                creatorId: row.creatorId as UserId | null,
+              })),
+            ),
+            Effect.orDie,
+          ),
+
+      listAssigneesOf: (taskIds) =>
+        db
+          .select({ taskId: taskAssignees.taskId, userId: taskAssignees.userId })
+          .from(taskAssignees)
+          .where(inArray(taskAssignees.taskId, [...taskIds]))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ taskId: row.taskId as TaskId, userId: row.userId as UserId })),
+            ),
+            Effect.orDie,
+          ),
+
+      listLabelsOf: (taskIds) =>
+        db
+          .select({ taskId: taskLabels.taskId, labelId: taskLabels.labelId })
+          .from(taskLabels)
+          .innerJoin(labels, eq(labels.id, taskLabels.labelId))
+          .where(inArray(taskLabels.taskId, [...taskIds]))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                taskId: row.taskId as TaskId,
+                labelId: row.labelId as LabelId,
+              })),
+            ),
+            Effect.orDie,
+          ),
+
+      countSubtasks: (parentIds) =>
+        db
+          .select({
+            parentId: entities.parentId,
+            total: sql<number>`count(*)::int`,
+            done: sql<number>`count(${tasks.completedAt})::int`,
+          })
+          .from(tasks)
+          .innerJoin(entities, eq(entities.id, tasks.id))
+          .where(and(inArray(entities.parentId, [...parentIds]), isNull(entities.deletedAt)))
+          .groupBy(entities.parentId)
+          .pipe(
+            Effect.map((rows) => rows.map((row) => ({ ...row, parentId: row.parentId as TaskId }))),
+            Effect.orDie,
+          ),
+
+      countComments: (taskIds) =>
+        db
+          .select({ targetId: comments.targetId, count: sql<number>`count(*)::int` })
+          .from(comments)
+          .innerJoin(entities, eq(entities.id, comments.id))
+          .where(and(inArray(comments.targetId, [...taskIds]), isNull(entities.deletedAt)))
+          .groupBy(comments.targetId)
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ taskId: row.targetId as TaskId, count: row.count })),
+            ),
+            Effect.orDie,
+          ),
+
+      listColumnNames: (columnIds) =>
+        db
+          .select({ id: boardColumns.id, name: boardColumns.name })
+          .from(boardColumns)
+          .where(inArray(boardColumns.id, [...columnIds]))
+          .pipe(Effect.map(named<ColumnId>), Effect.orDie),
+
+      listDisplayNames: (userIds) =>
+        db
+          .select({ id: userProfiles.userId, name: userProfiles.displayName })
+          .from(userProfiles)
+          .where(inArray(userProfiles.userId, [...userIds]))
+          .pipe(Effect.map(named<UserId>), Effect.orDie),
+
+      listLabelNames: (labelIds) =>
+        db
+          .select({ id: labels.id, name: labels.name })
+          .from(labels)
+          .where(inArray(labels.id, [...labelIds]))
+          .pipe(Effect.map(named<LabelId>), Effect.orDie),
+
+      listBoardColumns: (boardId) =>
+        db
+          .select({
+            id: boardColumns.id,
+            name: boardColumns.name,
+            category: boardColumns.category,
+            position: boardColumns.position,
+            wipLimit: boardColumns.wipLimit,
+          })
+          .from(boardColumns)
+          .where(eq(boardColumns.boardId, boardId))
+          .orderBy(asc(sql`${boardColumns.position} collate "C"`))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                ...row,
+                id: row.id as ColumnId,
+                category: row.category as ColumnCategory,
+              })),
+            ),
+            Effect.orDie,
+          ),
+
+      listRelations: (taskId) =>
+        Effect.gen(function* () {
+          // The WHERE clause limits rows to the three task-to-task kinds; the cast names that subset.
+          const kind = sql<RelationKind>`${references.kind}`
+          const kinds = ["blocks", "relates", "duplicates"] as const
+          const outgoing = yield* db
+            .select({ kind, targetId: references.targetId })
+            .from(references)
+            .where(and(eq(references.sourceId, taskId), inArray(references.kind, [...kinds])))
+          const incoming = yield* db
+            .select({ kind, targetId: references.sourceId })
+            .from(references)
+            .where(and(eq(references.targetId, taskId), inArray(references.kind, [...kinds])))
+          return [
+            ...outgoing.map((row) => ({
+              kind: row.kind,
+              targetId: row.targetId as EntityId,
+              direction: "outgoing" as const,
+            })),
+            ...incoming.map((row) => ({
+              kind: row.kind,
+              targetId: row.targetId as EntityId,
+              direction: "incoming" as const,
+            })),
+          ]
+        }).pipe(Effect.orDie),
+
+      listWatchers: (entityId) =>
+        db
+          .select({ userId: watchers.userId })
+          .from(watchers)
+          .where(eq(watchers.entityId, entityId))
+          .pipe(
+            Effect.map((rows) => rows.map((row) => row.userId as UserId)),
+            Effect.orDie,
+          ),
+
+      listComments: (taskId) =>
+        db
+          .select(commentColumns)
+          .from(comments)
+          .innerJoin(entities, eq(entities.id, comments.id))
+          .where(and(eq(comments.targetId, taskId), isNull(entities.deletedAt)))
+          .orderBy(asc(entities.createdAt))
+          .pipe(
+            Effect.map((rows) => rows.map(toComment)),
+            Effect.orDie,
+          ),
+
+      listActivity: (entityId, limit) =>
+        db
+          .select({
+            id: trailEvents.id,
+            action: trailEvents.action,
+            actorId: trailEvents.actorId,
+            at: trailEvents.at,
+            diff: trailEvents.diff,
+          })
+          .from(trailEvents)
+          .where(eq(trailEvents.entityId, entityId))
+          .orderBy(desc(trailEvents.at))
+          .limit(limit)
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((event) => ({
+                id: String(event.id),
+                action: event.action,
+                actorId: (event.actorId as UserId | null) ?? null,
+                createdAt: event.at,
+                diff: event.diff,
+              })),
+            ),
+            Effect.orDie,
+          ),
+
+      listSavedFilters: (userId, projectId) =>
+        db
+          .select({
+            id: savedFilters.id,
+            projectId: savedFilters.projectId,
+            name: savedFilters.name,
+            filter: savedFilters.filter,
+          })
+          .from(savedFilters)
+          .where(and(eq(savedFilters.userId, userId), eq(savedFilters.projectId, projectId)))
+          .orderBy(asc(savedFilters.name))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                ...row,
+                id: row.id as EntityId,
+                projectId: row.projectId as ProjectId | null,
+              })),
+            ),
+            Effect.orDie,
+          ),
+    })
+  }),
+)

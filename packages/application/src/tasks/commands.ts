@@ -3,19 +3,6 @@
  * `Command.make`: authorize first, then the transaction records the trail, emits events, syncs
  * references and enqueues jobs.
  */
-import {
-  boardColumns,
-  comments,
-  entities,
-  labels,
-  projects,
-  references,
-  savedFilters,
-  taskAssignees,
-  taskLabels,
-  tasks,
-  watchers,
-} from "@audit/db/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import type { ColumnCategory } from "@audit/domain/projects/schema"
@@ -46,9 +33,8 @@ import {
   UpdateCommentInput,
   UpdateTaskInput,
 } from "@audit/domain/tasks/schema"
-import { Db } from "@audit/infrastructure/database"
-import { Effect, Schema } from "effect"
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
+import { Effect, Schema, type Types } from "effect"
+import { type TaskPatch, TaskStore } from "./ports.ts"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { boundAnchor, cleanRichDoc } from "../rich-text.ts"
@@ -94,31 +80,16 @@ interface TaskState {
 /** Locks a live task (FOR UPDATE on its entity row) and loads its board state. */
 const loadTaskState = (taskId: TaskId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* TaskStore
     const lock = yield* lockEntity(taskId, "task")
-    const [row] = yield* db
-      .select({
-        boardId: tasks.boardId,
-        columnId: tasks.columnId,
-        number: tasks.number,
-        position: tasks.position,
-        priority: tasks.priority,
-        completedAt: tasks.completedAt,
-        category: boardColumns.category,
-        projectKey: projects.key,
-      })
-      .from(tasks)
-      .innerJoin(boardColumns, eq(boardColumns.id, tasks.columnId))
-      .innerJoin(projects, eq(projects.id, tasks.projectId))
-      .where(eq(tasks.id, taskId))
-      .pipe(Effect.orDie)
+    const row = yield* store.findBoardState(taskId)
     if (!row) return yield* new NotFound({ entity: "task", id: taskId })
     const state: TaskState = {
       id: taskId,
       projectId: lock.projectId as ProjectId,
-      boardId: row.boardId as BoardId,
-      columnId: row.columnId as ColumnId,
-      columnCategory: row.category as ColumnCategory,
+      boardId: row.boardId,
+      columnId: row.columnId,
+      columnCategory: row.category,
       position: row.position,
       title: lock.title,
       parentId: lock.parentId,
@@ -154,7 +125,7 @@ const taskEvent = (
 
 const taskCard = (taskId: TaskId) =>
   Effect.gen(function* () {
-    const cards = yield* toCards(yield* taskRows([sql`${tasks.id} = ${taskId}`]))
+    const cards = yield* toCards(yield* taskRows({ id: taskId }))
     const card = cards[0]
     if (!card) return yield* new NotFound({ entity: "task", id: taskId })
     return card
@@ -163,22 +134,11 @@ const taskCard = (taskId: TaskId) =>
 /** Ids of live subtasks under `rootId`, all depths. */
 const liveDescendants = (rootId: TaskId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* TaskStore
     const found: EntityId[] = []
     let frontier: EntityId[] = [rootId]
     while (frontier.length > 0) {
-      const rows = yield* db
-        .select({ id: entities.id })
-        .from(entities)
-        .where(
-          and(
-            inArray(entities.parentId, frontier),
-            eq(entities.type, "task"),
-            isNull(entities.deletedAt),
-          ),
-        )
-        .pipe(Effect.orDie)
-      frontier = rows.map((row) => row.id as EntityId)
+      frontier = [...(yield* store.listLiveChildTaskIds(frontier))]
       found.push(...frontier)
     }
     return found
@@ -187,25 +147,15 @@ const liveDescendants = (rootId: TaskId) =>
 /** Rejects a parent that is not a task on the same board, or that would create a cycle. */
 const requireParent = (parentId: TaskId, boardId: BoardId, self: TaskId | null) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ boardId: tasks.boardId })
-      .from(tasks)
-      .innerJoin(entities, eq(entities.id, tasks.id))
-      .where(and(eq(tasks.id, parentId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
-    if (!row || row.boardId !== boardId) {
+    const store = yield* TaskStore
+    const parentBoard = yield* store.findLiveTaskBoard(parentId)
+    if (parentBoard === undefined || parentBoard !== boardId) {
       return yield* invalid("Parent must be a task on this board", "parentId")
     }
     let current: EntityId | null = parentId
     for (let depth = 0; current !== null && current !== boardId && depth < 100; depth++) {
       if (current === self) return yield* invalid("A task cannot be its own ancestor", "parentId")
-      const parents: ReadonlyArray<{ readonly parentId: string | null }> = yield* db
-        .select({ parentId: entities.parentId })
-        .from(entities)
-        .where(eq(entities.id, current))
-        .pipe(Effect.orDie)
-      current = (parents[0]?.parentId ?? null) as EntityId | null
+      current = yield* store.findEntityParent(current)
     }
   })
 
@@ -216,20 +166,8 @@ const placeInColumn = (
   movingId: TaskId | null,
 ) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const siblings = yield* db
-      .select({ id: tasks.id, position: tasks.position })
-      .from(tasks)
-      .innerJoin(entities, eq(entities.id, tasks.id))
-      .where(
-        and(
-          eq(tasks.columnId, columnId),
-          movingId === null ? undefined : ne(tasks.id, movingId),
-          isNull(entities.deletedAt),
-        ),
-      )
-      .orderBy(asc(sql`${tasks.position} collate "C"`))
-      .pipe(Effect.orDie)
+    const store = yield* TaskStore
+    const siblings = yield* store.listColumnPositions(columnId, movingId)
     if (afterTaskId === undefined) return keyBetween(siblings.at(-1)?.position ?? null, null)
     if (afterTaskId === null) return keyBetween(null, siblings[0]?.position ?? null)
     const index = siblings.findIndex((s) => s.id === afterTaskId)
@@ -250,38 +188,25 @@ const rebalanceIfNeeded = (boardId: BoardId, position: string) =>
 /** Column in `boardId`; fails when the column is missing or belongs to another board. */
 const columnOnBoard = (columnId: ColumnId, boardId: BoardId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ category: boardColumns.category, boardId: boardColumns.boardId })
-      .from(boardColumns)
-      .where(eq(boardColumns.id, columnId))
-      .pipe(Effect.orDie)
+    const store = yield* TaskStore
+    const row = yield* store.findColumn(columnId)
     if (!row || row.boardId !== boardId) {
       return yield* invalid("Column must belong to this board", "columnId")
     }
-    return row.category as ColumnCategory
+    return row.category
   })
 
 /** Assignees must be able to see the task. Adds and removes are deltas. */
 const addAssignees = (task: TaskState, userIds: ReadonlyArray<UserId>, actor: UserId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* TaskStore
     const authz = yield* Authz
-    const existing = yield* db
-      .select({ userId: taskAssignees.userId })
-      .from(taskAssignees)
-      .where(eq(taskAssignees.taskId, task.id))
-      .pipe(Effect.orDie)
-    const known = new Set(existing.map((row) => row.userId))
+    const known = new Set(yield* store.listAssignees(task.id))
     for (const userId of new Set(userIds)) {
       if (known.has(userId)) continue
       const role = yield* authz.roleOn(userId, task.id)
       if (role === null) return yield* invalid("Assignee cannot see this task", "assignees")
-      yield* db
-        .insert(taskAssignees)
-        .values({ taskId: task.id, userId })
-        .onConflictDoNothing()
-        .pipe(Effect.orDie)
+      yield* store.insertAssignee(task.id, userId)
       yield* watch(task.id, userId)
       if (userId !== actor) {
         yield* notify({
@@ -301,13 +226,8 @@ const removeAssignees = (task: TaskState, userIds: ReadonlyArray<UserId>, actor:
   userIds.length === 0
     ? Effect.void
     : Effect.gen(function* () {
-        const db = yield* Db
-        yield* db
-          .delete(taskAssignees)
-          .where(
-            and(eq(taskAssignees.taskId, task.id), inArray(taskAssignees.userId, [...userIds])),
-          )
-          .pipe(Effect.orDie)
+        const store = yield* TaskStore
+        yield* store.deleteAssignees(task.id, userIds)
         for (const userId of userIds) {
           yield* notify({
             userId,
@@ -324,70 +244,31 @@ const removeAssignees = (task: TaskState, userIds: ReadonlyArray<UserId>, actor:
 /** Labels must belong to the task's project. */
 const addLabels = (taskId: TaskId, projectId: ProjectId, labelIds: ReadonlyArray<LabelId>) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* TaskStore
     const unique = [...new Set(labelIds)]
     if (unique.length === 0) return
-    const found = yield* db
-      .select({ id: labels.id })
-      .from(labels)
-      .where(and(eq(labels.projectId, projectId), inArray(labels.id, unique)))
-      .pipe(Effect.orDie)
+    const found = yield* store.listProjectLabelIds(projectId, unique)
     if (found.length !== unique.length) return yield* invalid("Unknown label", "labels")
-    yield* db
-      .insert(taskLabels)
-      .values(unique.map((labelId) => ({ taskId, labelId })))
-      .onConflictDoNothing()
-      .pipe(Effect.orDie)
+    yield* store.insertLabels(taskId, unique)
   })
 
 const removeLabels = (taskId: TaskId, labelIds: ReadonlyArray<LabelId>) =>
   labelIds.length === 0
     ? Effect.void
     : Effect.gen(function* () {
-        const db = yield* Db
-        yield* db
-          .delete(taskLabels)
-          .where(and(eq(taskLabels.taskId, taskId), inArray(taskLabels.labelId, [...labelIds])))
-          .pipe(Effect.orDie)
+        const store = yield* TaskStore
+        yield* store.deleteLabels(taskId, labelIds)
       })
-
-const currentAssignees = (taskId: TaskId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ userId: taskAssignees.userId })
-      .from(taskAssignees)
-      .where(eq(taskAssignees.taskId, taskId))
-      .pipe(Effect.orDie)
-    return rows.map((row) => row.userId as UserId)
-  })
-
-const currentLabels = (taskId: TaskId) =>
-  Effect.gen(function* () {
-    const db = yield* Db
-    const rows = yield* db
-      .select({ labelId: taskLabels.labelId })
-      .from(taskLabels)
-      .where(eq(taskLabels.taskId, taskId))
-      .pipe(Effect.orDie)
-    return rows.map((row) => row.labelId as LabelId)
-  })
 
 /** Authorize for delete: the creator may delete their own task with `task.delete_own`. */
 const requireTaskDelete = (taskId: TaskId) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const store = yield* TaskStore
     const authz = yield* Authz
     const userId = actorUserId(yield* CurrentActor)
-    const [row] = yield* db
-      .select({ createdBy: entities.createdBy })
-      .from(entities)
-      .where(eq(entities.id, taskId))
-      .pipe(Effect.orDie)
+    const createdBy = yield* store.findCreator(taskId)
     const ownDelete =
-      userId !== null && row?.createdBy === userId
-        ? yield* authz.can("task.delete_own", taskId)
-        : false
+      userId !== null && createdBy === userId ? yield* authz.can("task.delete_own", taskId) : false
     if (ownDelete) return
     yield* authz.requireOn("task.delete", taskId)
   })
@@ -449,47 +330,19 @@ const syncMentions = (
 
 const loadComment = (commentId: CommentId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({
-        id: comments.id,
-        taskId: comments.targetId,
-        authorId: comments.authorId,
-        body: comments.body,
-        bodyText: comments.bodyText,
-        anchor: comments.anchor,
-        parentCommentId: comments.parentCommentId,
-        resolvedAt: comments.resolvedAt,
-        editedAt: comments.editedAt,
-        createdAt: entities.createdAt,
-        version: entities.version,
-      })
-      .from(comments)
-      .innerJoin(entities, eq(entities.id, comments.id))
-      .where(eq(comments.id, commentId))
-      .pipe(Effect.orDie)
-    if (!row) return yield* new NotFound({ entity: "comment", id: commentId })
-    return {
-      ...row,
-      id: row.id as CommentId,
-      taskId: row.taskId as TaskId,
-      authorId: row.authorId as UserId,
-      parentCommentId: row.parentCommentId as CommentId | null,
-    }
+    const store = yield* TaskStore
+    const comment = yield* store.findComment(commentId)
+    if (!comment) return yield* new NotFound({ entity: "comment", id: commentId })
+    return comment
   })
 
 /** Author and target task of a live comment. */
 const commentTarget = (commentId: CommentId) =>
   Effect.gen(function* () {
-    const db = yield* Db
-    const [row] = yield* db
-      .select({ taskId: comments.targetId, authorId: comments.authorId })
-      .from(comments)
-      .innerJoin(entities, eq(entities.id, comments.id))
-      .where(and(eq(comments.id, commentId), isNull(entities.deletedAt)))
-      .pipe(Effect.orDie)
-    if (!row) return yield* new NotFound({ entity: "comment", id: commentId })
-    return { taskId: row.taskId as TaskId, authorId: row.authorId }
+    const store = yield* TaskStore
+    const target = yield* store.findLiveCommentTarget(commentId)
+    if (!target) return yield* new NotFound({ entity: "comment", id: commentId })
+    return target
   })
 
 // ---------------------------------------------------------------------------------------------
@@ -505,35 +358,18 @@ export const createTask = Command.make("task.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.create")
       const board = yield* boardRow(input.boardId)
       yield* assertWritable(board.projectId)
 
-      const [project] = yield* db
-        .select({ key: projects.key, taskSeq: projects.taskSeq })
-        .from(projects)
-        .where(eq(projects.id, board.projectId))
-        .for("update")
-        .pipe(Effect.orDie)
+      const project = yield* store.lockProjectTaskSeq(board.projectId)
       const number = (project?.taskSeq ?? 0) + 1
-      yield* db
-        .update(projects)
-        .set({ taskSeq: number })
-        .where(eq(projects.id, board.projectId))
-        .pipe(Effect.orDie)
+      yield* store.updateProjectTaskSeq(board.projectId, number)
 
-      const columnId =
-        input.columnId ??
-        (yield* db
-          .select({ id: boardColumns.id })
-          .from(boardColumns)
-          .where(eq(boardColumns.boardId, input.boardId))
-          .orderBy(asc(sql`${boardColumns.position} collate "C"`))
-          .limit(1)
-          .pipe(Effect.orDie))[0]?.id
+      const columnId = input.columnId ?? (yield* store.findFirstColumnId(input.boardId))
       if (columnId === undefined) return yield* invalid("Board has no columns", "columnId")
-      const category = yield* columnOnBoard(columnId as ColumnId, input.boardId)
+      const category = yield* columnOnBoard(columnId, input.boardId)
       if (input.parentId !== undefined && input.parentId !== null) {
         yield* requireParent(input.parentId, input.boardId, null)
       }
@@ -550,23 +386,20 @@ export const createTask = Command.make("task.create", {
         parentId: input.parentId ?? input.boardId,
         projectId: board.projectId,
       })) as TaskId
-      yield* db
-        .insert(tasks)
-        .values({
-          id,
-          boardId: input.boardId,
-          columnId: columnId as ColumnId,
-          projectId: board.projectId,
-          number,
-          position,
-          priority: input.priority ?? "none",
-          startAt: input.startAt ?? null,
-          dueAt: input.dueAt ?? null,
-          estimate: input.estimate ?? null,
-          description: description ?? null,
-          completedAt: completedAtFor(category, null, new Date()),
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertTask({
+        id,
+        boardId: input.boardId,
+        columnId,
+        projectId: board.projectId,
+        number,
+        position,
+        priority: input.priority ?? "none",
+        startAt: input.startAt ?? null,
+        dueAt: input.dueAt ?? null,
+        estimate: input.estimate ?? null,
+        description: description ?? null,
+        completedAt: completedAtFor(category, null, new Date()),
+      })
 
       const state: TaskState = {
         id,
@@ -611,7 +444,7 @@ export const updateTask = Command.make("task.update", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.update")
       const state = yield* loadTaskState(input.taskId)
       const lock = yield* lockEntity(input.taskId, "task")
@@ -625,7 +458,7 @@ export const updateTask = Command.make("task.update", {
         ? yield* cleanRichDoc(input.description, "description", "doc")
         : input.description
 
-      const patch: Partial<typeof tasks.$inferInsert> = {}
+      const patch: Types.Mutable<TaskPatch> = {}
       if (input.priority !== undefined) patch.priority = input.priority
       if (input.startAt !== undefined) patch.startAt = input.startAt
       if (input.estimate !== undefined) patch.estimate = input.estimate
@@ -636,14 +469,14 @@ export const updateTask = Command.make("task.update", {
         patch.overdueNotifiedAt = null
       }
       if (Object.keys(patch).length > 0) {
-        yield* db.update(tasks).set(patch).where(eq(tasks.id, input.taskId)).pipe(Effect.orDie)
+        yield* store.updateTask(input.taskId, patch)
       }
       if (description !== undefined) {
         yield* syncMentions(input.taskId, input.taskId, description, userId, {})
       }
 
       if (input.assignees !== undefined) {
-        const current = yield* currentAssignees(input.taskId)
+        const current = yield* store.listAssignees(input.taskId)
         const next = new Set(input.assignees)
         yield* removeAssignees(
           state,
@@ -657,7 +490,7 @@ export const updateTask = Command.make("task.update", {
         )
       }
       if (input.labels !== undefined) {
-        const current = yield* currentLabels(input.taskId)
+        const current = yield* store.listLabels(input.taskId)
         const next = new Set(input.labels)
         yield* removeLabels(
           input.taskId,
@@ -719,7 +552,7 @@ export const moveTask = Command.make("task.move", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.move")
       const state = yield* loadTaskState(input.taskId)
       const lock = yield* lockEntity(input.taskId, "task")
@@ -729,11 +562,7 @@ export const moveTask = Command.make("task.move", {
       const category = yield* columnOnBoard(input.columnId, state.boardId)
       const position = yield* placeInColumn(input.columnId, input.afterTaskId, input.taskId)
       const completedAt = completedAtFor(category, state.completedAt, new Date())
-      yield* db
-        .update(tasks)
-        .set({ columnId: input.columnId, position, completedAt })
-        .where(eq(tasks.id, input.taskId))
-        .pipe(Effect.orDie)
+      yield* store.updateTask(input.taskId, { columnId: input.columnId, position, completedAt })
       const version = yield* touchEntity(input.taskId)
       yield* record({
         action: "task.moved",
@@ -779,14 +608,10 @@ export const bulkMoveTasks = Command.make("task.bulk_move", {
         const state = yield* loadTaskState(taskId)
         yield* assertWritable(state.projectId)
         const category = yield* columnOnBoard(input.columnId, state.boardId)
-        const db = yield* Db
+        const store = yield* TaskStore
         const position = yield* placeInColumn(input.columnId, undefined, taskId)
         const completedAt = completedAtFor(category, state.completedAt, new Date())
-        yield* db
-          .update(tasks)
-          .set({ columnId: input.columnId, position, completedAt })
-          .where(eq(tasks.id, taskId))
-          .pipe(Effect.orDie)
+        yield* store.updateTask(taskId, { columnId: input.columnId, position, completedAt })
         const version = yield* touchEntity(taskId)
         yield* record({
           action: "task.moved",
@@ -879,22 +704,18 @@ export const linkTask = Command.make("task.link", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.link")
       const state = yield* loadTaskState(input.taskId)
       yield* assertWritable(state.projectId)
       if (input.targetId === input.taskId)
         return yield* invalid("A task cannot link to itself", "targetId")
-      yield* db
-        .insert(references)
-        .values({
-          sourceId: input.taskId,
-          targetId: input.targetId,
-          kind: input.kind,
-          createdBy: userId,
-        })
-        .onConflictDoNothing()
-        .pipe(Effect.orDie)
+      yield* store.insertRelation({
+        sourceId: input.taskId,
+        targetId: input.targetId,
+        kind: input.kind,
+        createdBy: userId,
+      })
       const version = yield* touchEntity(input.taskId)
       yield* taskEvent("updated", state, version, userId)
     }),
@@ -910,20 +731,11 @@ export const unlinkTask = Command.make("task.unlink", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.unlink")
       const state = yield* loadTaskState(input.taskId)
       yield* assertWritable(state.projectId)
-      yield* db
-        .delete(references)
-        .where(
-          and(
-            eq(references.sourceId, input.taskId),
-            eq(references.targetId, input.targetId),
-            eq(references.kind, input.kind),
-          ),
-        )
-        .pipe(Effect.orDie)
+      yield* store.deleteRelation(input.taskId, input.targetId, input.kind)
       const version = yield* touchEntity(input.taskId)
       yield* taskEvent("updated", state, version, userId)
     }),
@@ -954,12 +766,9 @@ export const unwatchTask = Command.make("task.unwatch", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("task.unwatch")
-      yield* db
-        .delete(watchers)
-        .where(and(eq(watchers.entityId, input.taskId), eq(watchers.userId, userId)))
-        .pipe(Effect.orDie)
+      yield* store.deleteWatcher(input.taskId, userId)
     }),
 })
 
@@ -976,17 +785,13 @@ export const createComment = Command.make("comment.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("comment.create")
       const state = yield* loadTaskState(input.taskId)
       yield* assertWritable(state.projectId)
       if (input.parentCommentId !== undefined && input.parentCommentId !== null) {
-        const [parent] = yield* db
-          .select({ id: comments.id })
-          .from(comments)
-          .where(and(eq(comments.id, input.parentCommentId), eq(comments.targetId, input.taskId)))
-          .pipe(Effect.orDie)
-        if (!parent) return yield* invalid("Parent comment must be on this task", "parentCommentId")
+        const onTask = yield* store.commentOnTask(input.parentCommentId, input.taskId)
+        if (!onTask) return yield* invalid("Parent comment must be on this task", "parentCommentId")
       }
       const body = yield* cleanRichDoc(input.body, "body", "message")
       const id = (yield* createEntity({
@@ -996,18 +801,15 @@ export const createComment = Command.make("comment.create", {
         parentId: input.taskId,
         projectId: state.projectId,
       })) as CommentId
-      yield* db
-        .insert(comments)
-        .values({
-          id,
-          targetId: input.taskId,
-          authorId: userId,
-          anchor: input.anchor ? yield* boundAnchor(input.anchor, "anchor") : null,
-          body,
-          bodyText: plainText(body),
-          parentCommentId: input.parentCommentId ?? null,
-        })
-        .pipe(Effect.orDie)
+      yield* store.insertComment({
+        id,
+        targetId: input.taskId,
+        authorId: userId,
+        anchor: input.anchor ? yield* boundAnchor(input.anchor, "anchor") : null,
+        body,
+        bodyText: plainText(body),
+        parentCommentId: input.parentCommentId ?? null,
+      })
       yield* watch(input.taskId, userId)
       yield* notifyWatchers({
         entityId: input.taskId,
@@ -1056,7 +858,7 @@ export const updateComment = Command.make("comment.update", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("comment.update")
       const target = yield* commentTarget(input.commentId)
       const state = yield* loadTaskState(target.taskId)
@@ -1066,25 +868,19 @@ export const updateComment = Command.make("comment.update", {
       const body =
         input.body === undefined ? undefined : yield* cleanRichDoc(input.body, "body", "message")
       if (body !== undefined) {
-        yield* db
-          .update(comments)
-          .set({
-            body,
-            bodyText: plainText(body),
-            editedAt: new Date(),
-          })
-          .where(eq(comments.id, input.commentId))
-          .pipe(Effect.orDie)
+        yield* store.updateComment(input.commentId, {
+          body,
+          bodyText: plainText(body),
+          editedAt: new Date(),
+        })
         yield* syncMentions(input.commentId, target.taskId, body, userId, {
           commentId: input.commentId,
         })
       }
       if (input.resolved !== undefined) {
-        yield* db
-          .update(comments)
-          .set({ resolvedAt: input.resolved ? new Date() : null })
-          .where(eq(comments.id, input.commentId))
-          .pipe(Effect.orDie)
+        yield* store.updateComment(input.commentId, {
+          resolvedAt: input.resolved ? new Date() : null,
+        })
       }
       const version = yield* touchEntity(
         input.commentId,
@@ -1152,28 +948,19 @@ export const createSavedFilter = Command.make("saved_filter.create", {
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("saved_filter.create")
-      const [row] = yield* db
-        .insert(savedFilters)
-        .values({
-          userId,
-          projectId: input.projectId ?? null,
-          name: input.name,
-          filter: input.filter,
-        })
-        .returning({
-          id: savedFilters.id,
-          projectId: savedFilters.projectId,
-          name: savedFilters.name,
-          filter: savedFilters.filter,
-        })
-        .pipe(Effect.orDie)
+      const row = yield* store.insertSavedFilter({
+        userId,
+        projectId: input.projectId ?? null,
+        name: input.name,
+        filter: input.filter,
+      })
       return {
-        id: row!.id as EntityId,
-        projectId: (row!.projectId as ProjectId | null) ?? null,
-        name: row!.name,
-        filter: row!.filter as typeof input.filter,
+        id: row.id,
+        projectId: row.projectId,
+        name: row.name,
+        filter: row.filter as typeof input.filter,
       }
     }),
 })
@@ -1183,20 +970,16 @@ export const deleteSavedFilter = Command.make("saved_filter.delete", {
   output: Schema.Void,
   authorize: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const store = yield* TaskStore
       const userId = yield* currentUser("saved_filter.delete")
-      const [row] = yield* db
-        .select({ userId: savedFilters.userId })
-        .from(savedFilters)
-        .where(eq(savedFilters.id, input.filterId))
-        .pipe(Effect.orDie)
-      if (!row || row.userId !== userId) {
+      const owner = yield* store.findSavedFilterOwner(input.filterId)
+      if (owner === undefined || owner !== userId) {
         return yield* new NotFound({ entity: "saved_filter", id: input.filterId })
       }
     }),
   run: (input) =>
     Effect.gen(function* () {
-      const db = yield* Db
-      yield* db.delete(savedFilters).where(eq(savedFilters.id, input.filterId)).pipe(Effect.orDie)
+      const store = yield* TaskStore
+      yield* store.deleteSavedFilter(input.filterId)
     }),
 })
