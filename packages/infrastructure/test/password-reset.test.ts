@@ -4,7 +4,7 @@ import { RESET_IDENTIFIER_PREFIX } from "@audit/application/identity/reset-token
 import { sha256Hex } from "@audit/application/shared/tokens"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { type AuthHandle, makeAuth } from "../src/auth.ts"
+import { type AuthHandle, makeAuth } from "@audit/infrastructure/auth/better-auth"
 
 let database: TestDatabase
 let owner: Person
@@ -18,6 +18,7 @@ beforeAll(async () => {
   member = await addPerson(database, owner, "Member", "member")
   auth = makeAuth({
     config: database.config,
+    clientIpHeader: "x-audit-client-ip",
     canSignIn: async () => true,
     trail: async () => {},
     sendResetPassword: async ({ url }) => {

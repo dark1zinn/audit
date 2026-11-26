@@ -6,16 +6,15 @@
  */
 import * as Command from "@audit/application/command"
 import { record } from "@audit/application/trail"
-import type { AppConfigShape } from "@audit/infrastructure/config"
+import type { AppConfigShape } from "../config.ts"
 import type { TrailHead } from "@audit/domain/trail/schema"
-import { migrationsFolder } from "@audit/infrastructure/database"
+import { migrationsFolder } from "../database.ts"
 import { readMigrationFiles } from "drizzle-orm/migrator"
 import { Decrypter, Encrypter } from "age-encryption"
 import { SQL } from "bun"
 import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { Data, Effect, Redacted, Schema } from "effect"
-import pkg from "../package.json" with { type: "json" }
 
 export const MANIFEST_FILE = "manifest.json"
 export const DATABASE_FILE = "database.dump"
@@ -239,6 +238,8 @@ export const createBackup = async (options: {
   readonly config: AppConfigShape
   readonly out: string
   readonly recipients: ReadonlyArray<string>
+  /** The server version that writes the backup, recorded in the manifest. */
+  readonly version: string
 }): Promise<BackupResult> => {
   const { config, recipients } = options
   for (const recipient of recipients) {
@@ -271,7 +272,7 @@ export const createBackup = async (options: {
   const manifest: BackupManifest = {
     format: 1,
     createdAt: new Date().toISOString(),
-    version: pkg.version,
+    version: options.version,
     migrations,
     ...(keyed ? { trail } : {}),
     database: await storedFile(dir, `${DATABASE_FILE}${suffix}`),

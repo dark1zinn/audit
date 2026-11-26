@@ -12,6 +12,7 @@ import { migrateDatabase } from "@audit/infrastructure/database"
 import { Effect, Layer, ManagedRuntime, Redacted } from "effect"
 import { makeInfrastructureLayer, makeTrailLayer } from "./composition/layers.ts"
 import { startServer } from "./main.ts"
+import pkg from "../package.json" with { type: "json" }
 import { seedDemo } from "./seed-demo.ts"
 import { basename } from "node:path"
 import {
@@ -23,9 +24,9 @@ import {
   trailChainPresent,
   trailKeyPresent,
   staleBackupWarning,
-} from "./backup.ts"
+} from "@audit/infrastructure/backup/backup"
 import { createOwner, reembed, reindex, resetPassword, type OwnerStatus } from "./operator.ts"
-import { backupRestored, restoreBackup } from "./restore.ts"
+import { backupRestored, restoreBackup } from "@audit/infrastructure/backup/restore"
 
 const usage = `Usage: audit <command>
 
@@ -281,6 +282,7 @@ const backupCommand = async () => {
     config,
     out: flagValue("--out") ?? backupDirectory(config),
     recipients,
+    version: pkg.version,
   })
   if (chained && (await trailKeyPresent(databaseUrl))) {
     const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))

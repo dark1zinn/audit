@@ -16,7 +16,7 @@ import { outboundHttp } from "@audit/infrastructure/http"
 import { pgBossLayer } from "@audit/infrastructure/jobs"
 import { Layer, Option, Redacted } from "effect"
 import { jobDefinitions } from "../jobs.ts"
-import { observabilityLayer } from "../observability.ts"
+import { observabilityLayer } from "@audit/infrastructure/observability"
 
 /** Web push always has keys (env or generated per workspace); email stays off until SMTP is set. */
 const notificationTransports = (config: AppConfigShape) =>

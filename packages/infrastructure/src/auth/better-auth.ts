@@ -11,16 +11,12 @@ import { twoFactor } from "better-auth/plugins"
 import { defineRelations } from "drizzle-orm"
 import { SQL } from "bun"
 import { drizzle } from "drizzle-orm/bun-sql"
-import type { AppConfigShape } from "@audit/infrastructure/config"
+import type { AppConfigShape } from "../config.ts"
 import { sha256Hex } from "@audit/application/shared/tokens"
 import { RESET_IDENTIFIER_PREFIX, resetIdentifier } from "@audit/application/identity/reset-token"
-import { AuthSessionLookup } from "@audit/application/identity/ports"
-import type { UserId } from "@audit/domain/ids"
-import { Effect, Layer, Redacted } from "effect"
-import { CLIENT_IP_HEADER } from "./presentation/http/middleware/client-ip.ts"
+import { Redacted } from "effect"
 import { makeSignInLockout } from "@audit/application/identity/signin-lockout"
 import { makeResetRequestLimit } from "@audit/application/identity/reset-request-limit"
-import type { TrailWriter } from "./trail-writer.ts"
 
 const recordOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
@@ -43,8 +39,26 @@ const hashResetToken = (ctx: { readonly body?: unknown; readonly query?: unknown
 
 const DAY = 60 * 60 * 24
 
+/** One audit entry from Better Auth's sign-in and security hooks. */
+export interface TrailWriterEntry {
+  /** `null` records the server as actor (e.g. a failed sign-in for an unknown account). */
+  readonly actor: { readonly userId: string } | null
+  readonly action: string
+  readonly entityId?: string
+  readonly entityType?: string
+  readonly meta?: {
+    readonly ip?: string
+    readonly userAgent?: string
+    readonly details?: Record<string, unknown>
+  }
+}
+
+export type TrailWriter = (entry: TrailWriterEntry) => Promise<void>
+
 export interface AuthOptions {
   readonly config: AppConfigShape
+  /** The request header the HTTP layer stamps the client address into. */
+  readonly clientIpHeader: string
   /** Whether a user may get a session (an active workspace member). */
   readonly canSignIn: (userId: string) => Promise<boolean>
   readonly trail: TrailWriter
@@ -58,9 +72,9 @@ export interface AuthOptions {
   readonly checkPassword: (password: string) => Promise<string | null>
 }
 
-const requestMeta = (request: Request | undefined) => {
+const requestMeta = (request: Request | undefined, clientIpHeader: string) => {
   const userAgent = request?.headers.get("user-agent")
-  const ip = request?.headers.get(CLIENT_IP_HEADER)
+  const ip = request?.headers.get(clientIpHeader)
   return { ...(userAgent ? { userAgent } : {}), ...(ip ? { ip } : {}) }
 }
 
@@ -155,7 +169,7 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
       defaultCookieAttributes: { httpOnly: true, secure, sameSite: "lax" },
       database: { generateId: () => Bun.randomUUIDv7() },
       // The client-ip middleware sets this header from the socket or the trusted proxy.
-      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      ipAddress: { ipAddressHeaders: [options.clientIpHeader] },
     },
     rateLimit: {
       enabled: true,
@@ -183,7 +197,7 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
               entityId: String(session.userId),
               entityType: "user",
               meta: {
-                ...requestMeta(context?.request),
+                ...requestMeta(context?.request, options.clientIpHeader),
                 ...(session.ipAddress ? { ip: String(session.ipAddress) } : {}),
               },
             })
@@ -237,7 +251,7 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
             await options.trail({
               actor: null,
               action: "auth.sign_in_failed",
-              meta: { ...requestMeta(ctx.request), details: { email } },
+              meta: { ...requestMeta(ctx.request, options.clientIpHeader), details: { email } },
             })
           } else if (email !== null) {
             signInLockout.reset(email)
@@ -252,7 +266,7 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
           action,
           entityId: userId,
           entityType: "user",
-          meta: requestMeta(ctx.request),
+          meta: requestMeta(ctx.request, options.clientIpHeader),
         })
       }),
     },
@@ -269,20 +283,3 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
     close: () => client.close(),
   }
 }
-
-/** Better Auth as the session lookup the application resolves requests with. */
-export const authSessionLookupLayer = (auth: AuthHandle) =>
-  Layer.succeed(AuthSessionLookup, {
-    lookup: (headers, { disableRefresh }) =>
-      Effect.map(
-        Effect.promise(() => auth.getSession(headers, { disableRefresh })),
-        (found) =>
-          found === null
-            ? null
-            : {
-                sessionId: found.session.id,
-                userId: found.user.id as UserId,
-                updatedAt: found.session.updatedAt,
-              },
-      ),
-  })

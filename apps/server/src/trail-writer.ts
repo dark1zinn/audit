@@ -9,22 +9,8 @@ import { writeTrail } from "@audit/application/trail"
 import type { Db } from "@audit/infrastructure/database"
 import type { Secrets } from "@audit/infrastructure/crypto"
 import type { SqlClient } from "effect/sql"
+import type { TrailWriter } from "@audit/infrastructure/auth/better-auth"
 import { Effect, type ManagedRuntime } from "effect"
-
-export interface TrailWriterEntry {
-  /** `null` records the server as actor (e.g. a failed sign-in for an unknown account). */
-  readonly actor: { readonly userId: string } | null
-  readonly action: string
-  readonly entityId?: string
-  readonly entityType?: string
-  readonly meta?: {
-    readonly ip?: string
-    readonly userAgent?: string
-    readonly details?: Record<string, unknown>
-  }
-}
-
-export type TrailWriter = (entry: TrailWriterEntry) => Promise<void>
 
 export const makeTrailWriter =
   (

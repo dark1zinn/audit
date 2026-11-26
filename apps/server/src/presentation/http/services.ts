@@ -10,7 +10,7 @@ import type { Db } from "@audit/infrastructure/database"
 import type { Jobs } from "@audit/infrastructure/jobs"
 import type { HttpClient } from "effect/http/HttpClient"
 import type { SqlClient } from "effect/sql"
-import type { RateLimiter } from "../../rate-limit.ts"
+import type { RateLimiter } from "@audit/application/shared/rate-limiter"
 import type { Sessions } from "@audit/application/identity/sessions"
 import type { SetupToken } from "@audit/application/identity/setup-token"
 

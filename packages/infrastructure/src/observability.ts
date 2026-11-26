@@ -9,7 +9,7 @@
 import { Config, Effect, Layer, Logger, LogLevel, Option, References } from "effect"
 import { FetchHttpClient } from "effect/http"
 import * as Otlp from "effect/observability/Otlp"
-import type { AppConfigShape } from "@audit/infrastructure/config"
+import type { AppConfigShape } from "./config.ts"
 
 const LEVELS: Record<string, LogLevel.LogLevel> = {
   all: "All",

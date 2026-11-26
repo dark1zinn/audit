@@ -2,16 +2,9 @@
  * Fixed-window, in-memory rate limiting for unauthenticated endpoints (invite joins). One process
  * serves the workspace, so memory is the right store.
  */
+import { RateLimiter } from "@audit/application/shared/rate-limiter"
 import { RateLimited } from "@audit/domain/errors"
-import { Context, Effect, Layer } from "effect"
-
-export interface RateLimiterShape {
-  readonly check: (bucket: string, key: string) => Effect.Effect<void, RateLimited>
-}
-
-export class RateLimiter extends Context.Service<RateLimiter, RateLimiterShape>()(
-  "@audit/server/RateLimiter",
-) {}
+import { Effect, Layer } from "effect"
 
 export const rateLimiterLayer = (limits: Record<string, { max: number; windowMs: number }>) =>
   Layer.sync(RateLimiter, () => {

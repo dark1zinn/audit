@@ -13,7 +13,9 @@ import type { AppConfigShape } from "@audit/infrastructure/config"
 import { migrateDatabase, migrationStatus } from "@audit/infrastructure/database"
 import type { ServerWebSocket } from "bun"
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
-import { type AuthHandle, authSessionLookupLayer, makeAuth } from "./auth.ts"
+import { type AuthHandle, makeAuth } from "@audit/infrastructure/auth/better-auth"
+import { authSessionLookupLayer } from "@audit/infrastructure/auth/session-lookup"
+import { CLIENT_IP_HEADER } from "./presentation/http/middleware/client-ip.ts"
 import { type CollabSocketData, createCollab } from "./collab.ts"
 import { makeInfrastructureLayer } from "./composition/layers.ts"
 import { jobWorkersLayer } from "./jobs.ts"
@@ -22,7 +24,7 @@ import { createHttpApp } from "./presentation/http/app.ts"
 import { RpcUpgrade, rpcLayer } from "./presentation/realtime/rpc.ts"
 import { type RpcSocketData, rpcSocketHandlers } from "./presentation/realtime/websocket.ts"
 import type { SocketData } from "./presentation/socket-data.ts"
-import { rateLimiterLayer } from "./rate-limit.ts"
+import { rateLimiterLayer } from "@audit/infrastructure/rate-limit/in-memory"
 import { Realtime } from "./realtime.ts"
 import { sessionsLayer } from "@audit/application/identity/sessions"
 import { SetupToken } from "@audit/application/identity/setup-token"
@@ -64,6 +66,7 @@ export const startServer = async (
 
   const auth: AuthHandle = makeAuth({
     config,
+    clientIpHeader: CLIENT_IP_HEADER,
     canSignIn: (userId) =>
       runtime.runPromise(
         Effect.gen(function* () {

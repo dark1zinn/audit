@@ -4,7 +4,7 @@ import * as identityQueries from "@audit/application/identity/queries"
 import { RequestMeta } from "@audit/application/request"
 import { CurrentActor } from "@audit/domain/actor"
 import { Effect } from "effect"
-import { RateLimiter } from "../../../rate-limit.ts"
+import { RateLimiter } from "@audit/application/shared/rate-limiter"
 import type { GroupHandlers } from "../contract/handlers.ts"
 import type { ServerServices } from "../services.ts"
 

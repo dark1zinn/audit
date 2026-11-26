@@ -1,4 +1,4 @@
-import { createBackup, readManifest } from "../src/backup.ts"
+import { createBackup, readManifest } from "@audit/infrastructure/backup/backup"
 import { chainTrail } from "@audit/application/trail-chain"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
@@ -32,14 +32,19 @@ test("the manifest records the trail head the dump contains", async () => {
   const [head] = await database.superuser<{ chainPos: number; hash: string }[]>`
     select chain_pos::int as "chainPos", hash from trail_events
     where chain_pos is not null order by chain_pos desc limit 1`
-  const result = await createBackup({ config: database.config, out, recipients: [] })
+  const result = await createBackup({
+    config: database.config,
+    out,
+    recipients: [],
+    version: "test",
+  })
 
   expect(result.manifest.trail).toEqual({ chainPos: head?.chainPos ?? -1, hash: head?.hash ?? "" })
   expect((await readManifest(result.dir)).trail).toEqual(result.manifest.trail ?? null)
 })
 
 test("a schema without the trail key records no trail head, so restore skips the check", async () => {
-  const result = await createBackup({ config: preKey.config, out, recipients: [] })
+  const result = await createBackup({ config: preKey.config, out, recipients: [], version: "test" })
 
   expect(result.manifest.trail).toBeUndefined()
   expect("trail" in (await readManifest(result.dir))).toBe(false)
