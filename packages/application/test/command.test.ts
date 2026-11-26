@@ -100,3 +100,40 @@ describe("nested commands", () => {
     expect(published).toEqual([event("inner"), event("outer")])
   })
 })
+
+describe("prepare", () => {
+  test("runs after authorize and before the transaction, and hands its result to run", async () => {
+    const { provide } = harness()
+    const steps: Array<string> = []
+    const parse = Command.make("test.prepare", {
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.String,
+      authorize: () => Effect.sync(() => void steps.push("authorize")),
+      prepare: (input) =>
+        Effect.sync(() => {
+          steps.push("prepare")
+          return input.text.toUpperCase()
+        }),
+      run: (_, parsed) =>
+        Effect.sync(() => {
+          steps.push("run")
+          return parsed
+        }),
+    })
+    const output = await Effect.runPromise(
+      provide(
+        parse.execute({ text: "md" }).pipe(
+          Effect.provideService(
+            Transactions,
+            Transactions.of({
+              withTransaction: (inner) =>
+                Effect.sync(() => void steps.push("begin")).pipe(Effect.andThen(inner)),
+            }),
+          ),
+        ),
+      ),
+    )
+    expect(output).toBe("MD")
+    expect(steps).toEqual(["authorize", "prepare", "begin", "run"])
+  })
+})

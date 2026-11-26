@@ -12,13 +12,18 @@ import { EventBus } from "./shared/event-bus.ts"
 import { Transactions } from "./shared/transactions.ts"
 import { CommandScope, TrailStore, writeTrail } from "./trail.ts"
 
-export interface CommandSpec<I, IE, O, OE, E, R, EA, RA> {
+export interface CommandSpec<I, IE, O, OE, E, R, EA, RA, P = void, EP = never, RP = never> {
   readonly input: Schema.Codec<I, IE>
   readonly output: Schema.Codec<O, OE>
   /** Permission check, before the transaction. */
   readonly authorize: (input: I) => Effect.Effect<void, EA, RA>
+  /**
+   * Work that needs no database, such as parsing a large input: runs after `authorize` and before
+   * the transaction opens, so it holds no connection or lock. Its result is `run`'s second argument.
+   */
+  readonly prepare?: (input: I) => Effect.Effect<P, EP, RP>
   /** The change itself; runs inside the transaction. */
-  readonly run: (input: I) => Effect.Effect<O, E, R>
+  readonly run: (input: I, prepared: P) => Effect.Effect<O, E, R>
 }
 
 export interface ExecuteOptions {
@@ -79,17 +84,31 @@ export class IdempotencyStore extends Context.Service<IdempotencyStore, Idempote
 
 const IDEMPOTENCY_HOURS = 24
 
-export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
+export const make = <
+  const Name extends string,
+  I,
+  IE,
+  O,
+  OE,
+  E,
+  R,
+  EA,
+  RA,
+  P = void,
+  EP = never,
+  RP = never,
+>(
   name: Name,
-  spec: CommandSpec<I, IE, O, OE, E, R, EA, RA>,
+  spec: CommandSpec<I, IE, O, OE, E, R, EA, RA, P, EP, RP>,
 ): Command<
   Name,
   I,
   IE,
   O,
-  E | EA | ValidationError,
+  E | EA | EP | ValidationError,
   | Exclude<R, CommandScope>
   | RA
+  | RP
   | CurrentActor
   | Transactions
   | IdempotencyStore
@@ -102,6 +121,7 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
   type Requirements =
     | Exclude<R, CommandScope>
     | RA
+    | RP
     | CurrentActor
     | Transactions
     | IdempotencyStore
@@ -110,7 +130,7 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
   const execute = (
     input: I,
     options?: ExecuteOptions,
-  ): Effect.Effect<O, E | EA | ValidationError, Requirements> =>
+  ): Effect.Effect<O, E | EA | EP | ValidationError, Requirements> =>
     Effect.gen(function* () {
       const actor = yield* CurrentActor
       const transactions = yield* Transactions
@@ -119,10 +139,11 @@ export const make = <const Name extends string, I, IE, O, OE, E, R, EA, RA>(
       const parent = yield* Effect.serviceOption(CommandScope)
 
       yield* spec.authorize(input)
+      const prepared = spec.prepare === undefined ? (undefined as P) : yield* spec.prepare(input)
 
       const scope = CommandScope.of({ name, events: [], trailEntries: 0 })
       const body = Effect.gen(function* () {
-        const output = yield* spec.run(input)
+        const output = yield* spec.run(input, prepared)
         if (scope.trailEntries === 0) yield* writeTrail({ action: name })
         return output
       }).pipe(Effect.provideService(CommandScope, scope))

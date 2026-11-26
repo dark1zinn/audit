@@ -3,8 +3,14 @@
  * collab state alike. A refusal is a `ValidationError` naming the field.
  */
 import { ValidationError } from "@audit/domain/errors"
-import { isJsonNode } from "@audit/editor/json"
-import { type RichDocKind, RichDocError, sanitizeRichDoc } from "@audit/editor/sanitize"
+import { isJsonNode, type JsonNode } from "@audit/editor/json"
+import { markdownToJson } from "@audit/editor/markdown"
+import {
+  RICH_DOC_LIMITS,
+  type RichDocKind,
+  RichDocError,
+  sanitizeRichDoc,
+} from "@audit/editor/sanitize"
 import { Effect } from "effect"
 
 export const cleanRichDoc = (input: unknown, field: string, kind: RichDocKind) =>
@@ -16,6 +22,20 @@ export const cleanRichDoc = (input: unknown, field: string, kind: RichDocKind) =
         field,
       }),
   })
+
+/**
+ * A clean doc from Markdown. Markdown longer than a stored doc's JSON may be is refused before it
+ * is parsed: its text alone would make the doc too large.
+ */
+export const markdownDoc = (
+  markdown: string,
+  field: string,
+): Effect.Effect<JsonNode, ValidationError> =>
+  Effect.suspend(() =>
+    markdown.length > RICH_DOC_LIMITS.doc.chars
+      ? Effect.fail(new ValidationError({ message: "document is too large", field }))
+      : cleanRichDoc(markdownToJson(markdown), field, "doc"),
+  )
 
 /** Images and link marks: the only things cleaning drops (everything else is kept or refused). */
 const droppableCount = (node: unknown): number => {

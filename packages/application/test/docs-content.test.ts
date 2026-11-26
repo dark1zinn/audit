@@ -124,6 +124,17 @@ describe("doc content", () => {
     expect(exported.body).toContain("Heading")
     expect(exported.body).toContain("**world**")
   })
+
+  test("markdown longer than a stored doc may be is refused before it is parsed", async () => {
+    const exit = await exitAs(
+      database,
+      owner.actor,
+    )(importDoc.execute({ parentId: spaceId, markdown: "[".repeat(1024 * 1024 + 1) }))
+    expect(Exit.isFailure(exit)).toBe(true)
+    const cause = JSON.stringify(Exit.isFailure(exit) ? exit.cause : null)
+    expect(cause).toContain("ValidationError")
+    expect(cause).toContain("document is too large")
+  })
 })
 
 describe("doc freshness", () => {

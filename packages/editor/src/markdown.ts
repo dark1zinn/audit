@@ -2,12 +2,17 @@
  * Markdown import and export for the editor's document model. Covers headings, paragraphs,
  * bullet, ordered and task lists (flat items), code blocks, quotes, callouts, dividers, images,
  * tables, and bold, italic and code marks. Other syntax is kept as plain text.
+ *
+ * Parsing takes time linear in the input: inline marks are found by a scanner rather than a
+ * backtracking pattern, and quotes nest at most `MAX_QUOTE_DEPTH` levels (deeper `>` stays text).
  */
 import { type JsonNode, attr, childrenOf, stringAttr } from "./json.ts"
 
 const HEADING = /^(#{1,6})\s+(.*)$/
-const FENCE = /^```\s*([\w+-]*)\s*$/
-const RULE = /^(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/
+/** Tested against the line without trailing whitespace, so no two whitespace runs can overlap. */
+const FENCE = /^```\s*([\w+-]*)$/
+/** Matched against the line with its whitespace removed; the line must start with the mark. */
+const RULE_MARKS = /^(?:\*{3,}|-{3,}|_{3,})$/
 const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/
 const TASK = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/
 const BULLET = /^\s*[-*+]\s+(.*)$/
@@ -15,28 +20,103 @@ const ORDERED = /^\s*(\d+)[.)]\s+(.*)$/
 const QUOTE = /^>\s?(.*)$/
 const CALLOUT = /^\[!(info|warning|success|danger)\]\s*$/
 const TABLE_ROW = /^\s*\|.*\|\s*$/
-const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/
-const INLINE =
-  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)|(_[^_\s][^_\n]*_)|\[([^\]\n]+)\]\([^)\n]*\)/g
+const TABLE_RULE_CELL = /^:?-{3,}:?$/
+/** Quotes nested deeper than this are kept as paragraph text. */
+export const MAX_QUOTE_DEPTH = 16
+
+/** A divider: three or more of one of `*`, `-`, `_`, with any whitespace between them. */
+const isRule = (line: string): boolean =>
+  !/^\s/.test(line) && RULE_MARKS.test(line.replaceAll(/\s+/g, ""))
+
+/** A table's header rule: `---` cells, optionally aligned with `:`, between optional outer pipes. */
+const isTableRule = (line: string): boolean => {
+  let body = line.trim()
+  if (body.startsWith("|")) body = body.slice(1)
+  if (body.endsWith("|")) body = body.slice(0, -1)
+  return body.split("|").every((cell) => TABLE_RULE_CELL.test(cell.trim()))
+}
 
 const text = (value: string, marks?: JsonNode["marks"]): JsonNode =>
   marks === undefined ? { type: "text", text: value } : { type: "text", text: value, marks }
 
-/** Inline Markdown into text nodes with bold, italic and code marks. */
+/**
+ * The next index of `char` at or after `from`, or `Infinity`. Remembers its last answer per
+ * character, so the scanner's forward-moving lookups cost linear time in total.
+ */
+const nextFinder = (source: string) => {
+  const cache = new Map<string, { from: number; at: number }>()
+  return (char: string, from: number): number => {
+    const hit = cache.get(char)
+    if (hit !== undefined && hit.from <= from && hit.at >= from) return hit.at
+    const found = source.indexOf(char, from)
+    const at = found === -1 ? Infinity : found
+    cache.set(char, { from, at })
+    return at
+  }
+}
+
+/**
+ * Inline Markdown into text nodes with bold, italic and code marks. At each position the first
+ * matching form wins, in this order: `` `code` ``, `**bold**`, `*italic*`, `_italic_`,
+ * `[label](href)` (kept as its label). None of them spans a line break.
+ */
 export const parseInline = (source: string): JsonNode[] => {
   const nodes: JsonNode[] = []
+  const next = nextFinder(source)
+  /** Whether `source[from..to)` holds no line break. */
+  const oneLine = (from: number, to: number) => next("\n", from) >= to
+
+  /** End of the inline form starting at `i`, with the node it makes; `null` when none starts. */
+  const formAt = (i: number): { end: number; node: JsonNode } | null => {
+    const char = source[i]
+    if (char === "`") {
+      const close = next("`", i + 1)
+      if (close > i + 1 && close !== Infinity && oneLine(i + 1, close)) {
+        return { end: close + 1, node: text(source.slice(i + 1, close), [{ type: "code" }]) }
+      }
+      return null
+    }
+    if (char === "*") {
+      if (source[i + 1] === "*") {
+        const close = next("*", i + 2)
+        if (close > i + 2 && source[close + 1] === "*" && oneLine(i + 2, close)) {
+          return { end: close + 2, node: text(source.slice(i + 2, close), [{ type: "bold" }]) }
+        }
+      }
+      return emphasis(i, "*")
+    }
+    if (char === "_") return emphasis(i, "_")
+    if (char === "[") {
+      const close = next("]", i + 1)
+      if (close <= i + 1 || close === Infinity || source[close + 1] !== "(") return null
+      if (!oneLine(i + 1, close)) return null
+      const end = next(")", close + 2)
+      if (end === Infinity || !oneLine(close + 2, end)) return null
+      return { end: end + 1, node: text(source.slice(i + 1, close)) }
+    }
+    return null
+  }
+
+  const emphasis = (i: number, delimiter: "*" | "_") => {
+    const first = source[i + 1]
+    if (first === undefined || first === delimiter || /\s/.test(first)) return null
+    const close = next(delimiter, i + 2)
+    if (close === Infinity || !oneLine(i + 1, close)) return null
+    return { end: close + 1, node: text(source.slice(i + 1, close), [{ type: "italic" }]) }
+  }
+
   let last = 0
-  for (const match of source.matchAll(INLINE)) {
-    const index = match.index ?? 0
-    if (index > last) nodes.push(text(source.slice(last, index)))
-    last = index + match[0].length
-    const [whole, code, bold, italic, under, link] = match
-    if (code !== undefined) nodes.push(text(code.slice(1, -1), [{ type: "code" }]))
-    else if (bold !== undefined) nodes.push(text(bold.slice(2, -2), [{ type: "bold" }]))
-    else if (italic !== undefined) nodes.push(text(italic.slice(1, -1), [{ type: "italic" }]))
-    else if (under !== undefined) nodes.push(text(under.slice(1, -1), [{ type: "italic" }]))
-    else if (link !== undefined) nodes.push(text(link))
-    else nodes.push(text(whole))
+  let i = 0
+  while (i < source.length) {
+    const form = formAt(i)
+    if (form === null) {
+      i += 1
+      continue
+    }
+    if (i > last) nodes.push(text(source.slice(last, i)))
+    nodes.push(form.node)
+    last = form.end
+    i = form.end
   }
   if (last < source.length) nodes.push(text(source.slice(last)))
   return nodes
@@ -55,6 +135,8 @@ const listItem = (source: string): JsonNode => ({
 interface Cursor {
   readonly lines: string[]
   index: number
+  /** Quote levels around these lines. */
+  readonly depth: number
 }
 
 const isBlank = (line: string) => line.trim().length === 0
@@ -66,7 +148,7 @@ const parseBlock = (cursor: Cursor): JsonNode | null => {
     cursor.index += 1
     return null
   }
-  const fence = FENCE.exec(line)
+  const fence = FENCE.exec(line.trimEnd())
   if (fence !== null) return parseCode(cursor, fence[1] ?? "")
   const heading = HEADING.exec(line)
   if (heading !== null) {
@@ -74,7 +156,7 @@ const parseBlock = (cursor: Cursor): JsonNode | null => {
     const level = heading[1]!.length
     return { type: "heading", attrs: { level }, content: parseInline(heading[2]!) }
   }
-  if (RULE.test(line)) {
+  if (isRule(line)) {
     cursor.index += 1
     return { type: "horizontalRule" }
   }
@@ -83,8 +165,8 @@ const parseBlock = (cursor: Cursor): JsonNode | null => {
     cursor.index += 1
     return { type: "image", attrs: { src: image[2], alt: image[1] } }
   }
-  if (QUOTE.test(line)) return parseQuote(cursor)
-  if (TABLE_ROW.test(line) && TABLE_RULE.test(cursor.lines[cursor.index + 1] ?? "")) {
+  if (cursor.depth < MAX_QUOTE_DEPTH && QUOTE.test(line)) return parseQuote(cursor)
+  if (TABLE_ROW.test(line) && isTableRule(cursor.lines[cursor.index + 1] ?? "")) {
     return parseTable(cursor)
   }
   if (TASK.test(line)) return parseList(cursor, "task")
@@ -115,12 +197,13 @@ const parseQuote = (cursor: Cursor): JsonNode => {
     inner.push(QUOTE.exec(cursor.lines[cursor.index]!)![1]!)
     cursor.index += 1
   }
+  const depth = cursor.depth + 1
   const callout = CALLOUT.exec(inner[0] ?? "")
   if (callout !== null) {
-    const body = parseBlocks(inner.slice(1))
+    const body = parseBlocks(inner.slice(1), depth)
     return { type: "callout", attrs: { type: callout[1] }, content: body }
   }
-  return { type: "blockquote", content: parseBlocks(inner) }
+  return { type: "blockquote", content: parseBlocks(inner, depth) }
 }
 
 const parseList = (cursor: Cursor, kind: "task" | "bullet" | "ordered"): JsonNode => {
@@ -178,23 +261,24 @@ const parseParagraph = (cursor: Cursor): JsonNode => {
   const parts: string[] = []
   while (cursor.index < cursor.lines.length) {
     const line = cursor.lines[cursor.index]!
-    if (isBlank(line) || startsBlock(line)) break
+    if (isBlank(line) || startsBlock(line, cursor.depth)) break
     parts.push(line.trim())
     cursor.index += 1
   }
   return paragraph(parts.join(" "))
 }
 
-const startsBlock = (line: string): boolean =>
-  FENCE.test(line) ||
+/** Whether the line ends a paragraph: it opens a block `parseBlock` would parse. */
+const startsBlock = (line: string, depth: number): boolean =>
+  FENCE.test(line.trimEnd()) ||
   HEADING.test(line) ||
-  RULE.test(line) ||
-  QUOTE.test(line) ||
+  isRule(line) ||
+  (depth < MAX_QUOTE_DEPTH && QUOTE.test(line)) ||
   BULLET.test(line) ||
   ORDERED.test(line)
 
-const parseBlocks = (lines: string[]): JsonNode[] => {
-  const cursor: Cursor = { lines, index: 0 }
+const parseBlocks = (lines: string[], depth: number): JsonNode[] => {
+  const cursor: Cursor = { lines, index: 0, depth }
   const blocks: JsonNode[] = []
   while (cursor.index < lines.length) {
     const block = parseBlock(cursor)
@@ -205,7 +289,7 @@ const parseBlocks = (lines: string[]): JsonNode[] => {
 
 /** Tiptap JSON from Markdown. An empty input gives a document with one empty paragraph. */
 export const markdownToJson = (markdown: string): JsonNode => {
-  const blocks = parseBlocks(markdown.replaceAll("\r\n", "\n").split("\n"))
+  const blocks = parseBlocks(markdown.replaceAll("\r\n", "\n").split("\n"), 0)
   return { type: "doc", content: blocks.length > 0 ? blocks : [{ type: "paragraph" }] }
 }
 

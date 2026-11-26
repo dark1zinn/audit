@@ -10,7 +10,7 @@ import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/do
 import { NotFound } from "@audit/domain/errors"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
-import { jsonToMarkdown, markdownToJson } from "@audit/editor/markdown"
+import { jsonToMarkdown } from "@audit/editor/markdown"
 import { extractMentions } from "@audit/editor/mentions"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, stateToJson } from "@audit/editor/ydoc"
@@ -230,11 +230,13 @@ const placementUnder = (parentId: EntityId) =>
     return { projectId: parent?.projectId ?? null, parentDocId: null }
   })
 
-/** Creates a doc under `parentId` from Markdown. Returns the new doc id. */
-export const importMarkdown = (input: ImportMarkdownInput, createdBy: UserId) =>
+/**
+ * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
+ * the transaction). Returns the new doc id.
+ */
+export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, createdBy: UserId) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
-    const json = yield* cleanRichDoc(markdownToJson(input.markdown), "markdown", "doc")
     const firstHeading = json.content?.find((node) => node.type === "heading")
     const headingText = jsonToText({ type: "doc", content: firstHeading ? [firstHeading] : [] })
     const title = input.title ?? (headingText.length > 0 ? headingText : "Untitled")
