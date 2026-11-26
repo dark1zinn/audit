@@ -303,7 +303,8 @@ export const chatTurn = (input: {
       const userId = actor.userId
       const loaded = yield* loadAiContext(userId, "assistant")
       const store = yield* AiConversationStore
-      const conversation = yield* store.findConversation(input.conversationId)
+      // Someone else's conversation reads as missing: a turn would store into it and replay it.
+      const conversation = yield* store.findOwnConversation(userId, input.conversationId)
       if (conversation === undefined) {
         return yield* new NotFound({ entity: "ai_conversation", id: input.conversationId })
       }

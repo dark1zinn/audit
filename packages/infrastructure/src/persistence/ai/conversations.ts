@@ -37,18 +37,6 @@ export const AiConversationStoreLive = Layer.effect(
             Effect.map(([row]) => (row === undefined ? undefined : toRecord(row))),
             Effect.orDie,
           ),
-      findConversation: (conversationId) =>
-        db
-          .select({ id: aiConversations.id })
-          .from(aiConversations)
-          .where(eq(aiConversations.id, conversationId))
-          .limit(1)
-          .pipe(
-            Effect.map(([row]) =>
-              row === undefined ? undefined : { id: row.id as AiConversationId },
-            ),
-            Effect.orDie,
-          ),
       listConversations: (userId, limit) =>
         db
           .select(conversationColumns)

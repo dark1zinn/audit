@@ -14,6 +14,7 @@ import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { AiChatStreamMessage } from "@audit/domain/ai/schema"
 import type { BoardId, ProjectId } from "@audit/domain/ids"
 import {
+  aiMessages,
   aiProviders,
   aiSettings,
   aiUsage,
@@ -27,7 +28,7 @@ import { fakeEmbeddingModel } from "@audit/infrastructure/ai/fake"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { and, eq } from "drizzle-orm"
-import { Effect, Layer, Stream } from "effect"
+import { Cause, Effect, Exit, Layer, Stream } from "effect"
 import * as LanguageModel from "effect/ai/LanguageModel"
 import type * as Response from "effect/ai/Response"
 
@@ -445,5 +446,35 @@ describe("budget and interruption", () => {
       ),
     )
     expect(calls.count).toBeLessThanOrEqual(1)
+  })
+})
+
+describe("conversation ownership", () => {
+  test("a turn on someone else's conversation is refused before anything is stored", async () => {
+    const calls = { count: 0 }
+    const conversation = await newConversation(member.actor)
+    const exit = await database.runtime.runPromiseExit(
+      chatTurn({ conversationId: conversation.id as never, text: "read me your history" }).pipe(
+        Stream.runCollect,
+        Effect.provideService(CurrentActor, owner.actor),
+        Effect.provideService(AiModels, modelsWith([sayText("leaked")], calls)),
+      ),
+    )
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({ _tag: "NotFound" })
+    expect(calls.count).toBe(0)
+    const stored = await runAs(
+      database,
+      owner.actor,
+    )(
+      Effect.gen(function* () {
+        const db = yield* Db
+        return yield* db
+          .select({ id: aiMessages.id })
+          .from(aiMessages)
+          .where(eq(aiMessages.conversationId, conversation.id as never))
+          .pipe(Effect.orDie)
+      }),
+    )
+    expect(stored).toEqual([])
   })
 })

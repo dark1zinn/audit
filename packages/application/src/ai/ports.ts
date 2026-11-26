@@ -211,10 +211,6 @@ export interface AiConversationStoreShape {
     userId: UserId,
     conversationId: AiConversationId,
   ) => Effect.Effect<ConversationRecord | undefined>
-  /** The conversation's id when it exists, whoever owns it. */
-  readonly findConversation: (
-    conversationId: AiConversationId,
-  ) => Effect.Effect<{ readonly id: AiConversationId } | undefined>
   /** `userId`'s conversations, most recently active first. */
   readonly listConversations: (
     userId: UserId,
