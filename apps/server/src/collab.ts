@@ -28,7 +28,7 @@ import { eq } from "drizzle-orm"
 import { Cause, Effect, Exit, Fiber, type ManagedRuntime, Schema, Stream } from "effect"
 import type { SqlClient } from "effect/sql"
 import * as Y from "yjs"
-import { Sessions } from "./sessions.ts"
+import { Sessions } from "@audit/application/identity/sessions"
 import { type SocketTracker, recheckSession, resolveSession } from "./socket-tracker.ts"
 
 const DOC_NAME = /^doc:([0-9a-f-]{36})$/

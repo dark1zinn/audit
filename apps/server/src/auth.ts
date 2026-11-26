@@ -12,12 +12,14 @@ import { defineRelations } from "drizzle-orm"
 import { SQL } from "bun"
 import { drizzle } from "drizzle-orm/bun-sql"
 import type { AppConfigShape } from "@audit/infrastructure/config"
-import { sha256Hex } from "@audit/infrastructure/crypto"
+import { sha256Hex } from "@audit/application/shared/tokens"
 import { RESET_IDENTIFIER_PREFIX, resetIdentifier } from "@audit/application/identity/reset-token"
-import { Redacted } from "effect"
+import { AuthSessionLookup } from "@audit/application/identity/ports"
+import type { UserId } from "@audit/domain/ids"
+import { Effect, Layer, Redacted } from "effect"
 import { CLIENT_IP_HEADER } from "./presentation/http/middleware/client-ip.ts"
-import { makeSignInLockout } from "./signin-lockout.ts"
-import { makeResetRequestLimit } from "./reset-request-limit.ts"
+import { makeSignInLockout } from "@audit/application/identity/signin-lockout"
+import { makeResetRequestLimit } from "@audit/application/identity/reset-request-limit"
 import type { TrailWriter } from "./trail-writer.ts"
 
 const recordOf = (value: unknown): Record<string, unknown> =>
@@ -267,3 +269,20 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
     close: () => client.close(),
   }
 }
+
+/** Better Auth as the session lookup the application resolves requests with. */
+export const authSessionLookupLayer = (auth: AuthHandle) =>
+  Layer.succeed(AuthSessionLookup, {
+    lookup: (headers, { disableRefresh }) =>
+      Effect.map(
+        Effect.promise(() => auth.getSession(headers, { disableRefresh })),
+        (found) =>
+          found === null
+            ? null
+            : {
+                sessionId: found.session.id,
+                userId: found.user.id as UserId,
+                updatedAt: found.session.updatedAt,
+              },
+      ),
+  })

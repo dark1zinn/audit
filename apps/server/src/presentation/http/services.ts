@@ -11,8 +11,8 @@ import type { Jobs } from "@audit/infrastructure/jobs"
 import type { HttpClient } from "effect/http/HttpClient"
 import type { SqlClient } from "effect/sql"
 import type { RateLimiter } from "../../rate-limit.ts"
-import type { Sessions } from "../../sessions.ts"
-import type { SetupToken } from "../../setup-token.ts"
+import type { Sessions } from "@audit/application/identity/sessions"
+import type { SetupToken } from "@audit/application/identity/setup-token"
 
 /** What the HTTP handlers may require; the server runtime provides all of it. */
 export type ServerServices =

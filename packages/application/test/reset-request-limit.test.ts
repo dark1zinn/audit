@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { makeResetRequestLimit } from "../src/reset-request-limit.ts"
+import { makeResetRequestLimit } from "@audit/application/identity/reset-request-limit"
 
 const clock = () => {
   let now = 1_000_000

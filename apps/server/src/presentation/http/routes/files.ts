@@ -20,7 +20,7 @@ import {
 import { EntityId, FileId } from "@audit/domain/ids"
 import { Effect, type ManagedRuntime, Schema, Stream } from "effect"
 import type { Context, Hono } from "hono"
-import { Sessions } from "../../../sessions.ts"
+import { Sessions } from "@audit/application/identity/sessions"
 import { requestMeta } from "../contract/authenticate.ts"
 import type { AppEnv } from "../env.ts"
 import { readLimited } from "../body.ts"

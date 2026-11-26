@@ -13,7 +13,7 @@ import type { AppConfigShape } from "@audit/infrastructure/config"
 import { migrateDatabase, migrationStatus } from "@audit/infrastructure/database"
 import type { ServerWebSocket } from "bun"
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
-import { type AuthHandle, makeAuth } from "./auth.ts"
+import { type AuthHandle, authSessionLookupLayer, makeAuth } from "./auth.ts"
 import { type CollabSocketData, createCollab } from "./collab.ts"
 import { makeInfrastructureLayer } from "./composition/layers.ts"
 import { jobWorkersLayer } from "./jobs.ts"
@@ -24,8 +24,8 @@ import { type RpcSocketData, rpcSocketHandlers } from "./presentation/realtime/w
 import type { SocketData } from "./presentation/socket-data.ts"
 import { rateLimiterLayer } from "./rate-limit.ts"
 import { Realtime } from "./realtime.ts"
-import { sessionsLayer } from "./sessions.ts"
-import { SetupToken } from "./setup-token.ts"
+import { sessionsLayer } from "@audit/application/identity/sessions"
+import { SetupToken } from "@audit/application/identity/setup-token"
 import { createSocketTracker, recheckSession, resolveSession } from "./socket-tracker.ts"
 import { makeTrailWriter } from "./trail-writer.ts"
 
@@ -82,7 +82,7 @@ export const startServer = async (
     sendResetPassword: (input) => runtime.runPromise(sendResetPasswordEmail(input)),
   })
 
-  const sessions = sessionsLayer(auth)
+  const sessions = sessionsLayer.pipe(Layer.provide(authSessionLookupLayer(auth)))
 
   // Shares the memo map so Db, Authz and EventBus are the same instances as in `runtime`.
   const collabRuntime = ManagedRuntime.make(sessions.pipe(Layer.provideMerge(infrastructure)), {

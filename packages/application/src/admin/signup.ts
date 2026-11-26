@@ -14,7 +14,7 @@ import {
 } from "@audit/domain/identity/schema"
 import { Uuid } from "@audit/domain/ids"
 import { AppConfig } from "@audit/infrastructure/config"
-import { generateToken, sha256Hex } from "@audit/infrastructure/crypto"
+import { generateToken, sha256Hex } from "../shared/tokens.ts"
 import { Db } from "@audit/infrastructure/database"
 import { Jobs } from "@audit/infrastructure/jobs"
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm"

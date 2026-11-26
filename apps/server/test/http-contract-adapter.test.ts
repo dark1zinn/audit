@@ -11,7 +11,7 @@ import { routeTable } from "../src/presentation/http/contract/route-table.ts"
 import type { AppEnv } from "../src/presentation/http/env.ts"
 import { clientIp } from "../src/presentation/http/middleware/client-ip.ts"
 import { requestId } from "../src/presentation/http/middleware/request-id.ts"
-import { Sessions } from "../src/sessions.ts"
+import { Sessions } from "@audit/application/identity/sessions"
 
 const userId = "0190a000-0000-7000-8000-000000000001" as UserId
 const docId = "0190a000-0000-7000-8000-0000000000d0"

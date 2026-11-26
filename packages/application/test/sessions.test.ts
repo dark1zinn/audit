@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { AuthSessionLookup } from "@audit/application/identity/ports"
+import { Sessions, sessionsLayer } from "@audit/application/identity/sessions"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, setupWorkspace } from "@audit/testkit/fixtures"
-import { Cause, Effect, Exit } from "effect"
-import type { AuthHandle } from "../src/auth.ts"
-import { Sessions, sessionsLayer } from "../src/sessions.ts"
+import { Cause, Effect, Exit, Layer } from "effect"
 
 const DAY_MS = 86_400_000
 
@@ -21,33 +21,32 @@ afterAll(() => database.drop())
 
 /**
  * Stands in for Better Auth: a read refreshes `updatedAt` unless `disableRefresh` is set, which is
- * how the real `getSession` behaves for background rechecks.
+ * how the real lookup behaves for background rechecks.
  */
-const fakeAuth = (updatedAt: Date) => {
-  const session = { id: crypto.randomUUID(), updatedAt }
-  const handle = {
-    getSession: async (_headers: Headers, options?: { disableRefresh?: boolean }) => {
-      if (options?.disableRefresh !== true) session.updatedAt = new Date()
-      return { user: { id: owner.userId }, session }
-    },
-  }
-  return handle as unknown as AuthHandle
+const fakeLookup = (updatedAt: Date) => {
+  const session = { sessionId: crypto.randomUUID(), userId: owner.userId, updatedAt }
+  return Layer.succeed(AuthSessionLookup, {
+    lookup: (_headers, { disableRefresh }) =>
+      Effect.sync(() => {
+        if (!disableRefresh) session.updatedAt = new Date()
+        return { ...session }
+      }),
+  })
 }
 
-const resolveWith = (auth: AuthHandle, mode: "refresh" | "no-refresh") =>
+const resolveWith = (lookup: Layer.Layer<AuthSessionLookup>, mode: "refresh" | "no-refresh") =>
   database.runtime.runPromiseExit(
     Effect.gen(function* () {
       const sessions = yield* Sessions
       return mode === "refresh"
         ? yield* sessions.resolve(new Headers())
         : yield* sessions.resolveWithoutRefresh(new Headers())
-    }).pipe(Effect.provide(sessionsLayer(auth))),
+    }).pipe(Effect.provide(sessionsLayer.pipe(Layer.provide(lookup)))),
   )
 
 describe("session lookups", () => {
   test("a background recheck does not extend an idle session", async () => {
-    const auth = fakeAuth(new Date(Date.now() - 2 * DAY_MS))
-    const exit = await resolveWith(auth, "no-refresh")
+    const exit = await resolveWith(fakeLookup(new Date(Date.now() - 2 * DAY_MS)), "no-refresh")
     expect(Exit.isFailure(exit)).toBe(true)
     if (Exit.isFailure(exit)) {
       expect(Cause.squash(exit.cause)).toMatchObject({
@@ -58,14 +57,12 @@ describe("session lookups", () => {
   })
 
   test("a background recheck keeps a recently used session", async () => {
-    const auth = fakeAuth(new Date(Date.now() - 60_000))
-    const exit = await resolveWith(auth, "no-refresh")
+    const exit = await resolveWith(fakeLookup(new Date(Date.now() - 60_000)), "no-refresh")
     expect(Exit.isSuccess(exit)).toBe(true)
   })
 
   test("an ordinary lookup still refreshes the session it reads", async () => {
-    const auth = fakeAuth(new Date(Date.now() - 2 * DAY_MS))
-    const exit = await resolveWith(auth, "refresh")
+    const exit = await resolveWith(fakeLookup(new Date(Date.now() - 2 * DAY_MS)), "refresh")
     expect(Exit.isSuccess(exit)).toBe(true)
   })
 })

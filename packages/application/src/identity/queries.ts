@@ -26,7 +26,7 @@ import {
   type Workspace,
   type WorkspaceSettings,
 } from "@audit/domain/identity/schema"
-import { sha256Hex } from "@audit/infrastructure/crypto"
+import { sha256Hex } from "../shared/tokens.ts"
 import { Db } from "@audit/infrastructure/database"
 import { asc, count, desc, eq } from "drizzle-orm"
 import { Effect } from "effect"

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { makeSignInLockout } from "../src/signin-lockout.ts"
+import { makeSignInLockout } from "@audit/application/identity/signin-lockout"
 
 const clock = () => {
   let now = 1_000_000

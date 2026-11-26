@@ -2,9 +2,9 @@
  * First-run protection: until the workspace exists, claiming it needs a one-time token, either
  * SETUP_TOKEN from the environment or one generated and logged at start. It is destroyed after use.
  */
-import { setupStatus } from "@audit/application/identity/queries"
+import { setupStatus } from "./queries.ts"
 import { AppConfig } from "@audit/infrastructure/config"
-import { generateToken } from "@audit/infrastructure/crypto"
+import { generateToken } from "../shared/tokens.ts"
 import { Context, Effect, Layer, Option, Redacted } from "effect"
 import { timingSafeEqual } from "node:crypto"
 
@@ -14,7 +14,7 @@ export interface SetupTokenShape {
 }
 
 export class SetupToken extends Context.Service<SetupToken, SetupTokenShape>()(
-  "@audit/server/SetupToken",
+  "@audit/application/SetupToken",
 ) {
   static readonly layer = Layer.effect(
     SetupToken,

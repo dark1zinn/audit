@@ -3,7 +3,7 @@ import type { Actor } from "@audit/domain/actor"
 import { Unauthorized } from "@audit/domain/errors"
 import { Effect } from "effect"
 import type { Context } from "hono"
-import { Sessions } from "../../../sessions.ts"
+import { Sessions } from "@audit/application/identity/sessions"
 import type { AppEnv } from "../env.ts"
 
 /**

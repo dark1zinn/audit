@@ -1,16 +1,9 @@
 /**
- * Secrets derived from AUDIT_SECRET_KEY, token generation and AES-256-GCM sealing for values kept
+ * Secrets derived from AUDIT_SECRET_KEY and AES-256-GCM sealing for values kept
  * encrypted at rest (AI provider keys).
  */
 import { Context, Effect, Layer, Redacted } from "effect"
 import { AppConfig } from "./config.ts"
-
-/** 32 random bytes, base64url; shown once, stored only as its SHA-256. */
-export const generateToken = (bytes = 32): string =>
-  Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url")
-
-export const sha256Hex = (value: string | Uint8Array): string =>
-  new Bun.CryptoHasher("sha256").update(value).digest("hex")
 
 export interface Sealed {
   readonly ciphertext: string
