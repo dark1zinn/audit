@@ -40,7 +40,19 @@ export interface RunningServer {
   readonly stop: () => Promise<void>
 }
 
-export const startServer = async (config: AppConfigShape): Promise<RunningServer> => {
+export interface ServerOptions {
+  /**
+   * How long `stop` waits for open requests before closing every connection. Bun's graceful stop
+   * never resolves while a client holds a request open (one stalled mid-body, or one answered
+   * before its body was read), so it must not be awaited unbounded.
+   */
+  readonly gracefulStopMs?: number
+}
+
+export const startServer = async (
+  config: AppConfigShape,
+  { gracefulStopMs = 10_000 }: ServerOptions = {},
+): Promise<RunningServer> => {
   await Effect.runPromise(migrateDatabase(config.databaseMigratorUrl))
 
   const infrastructure = makeInfrastructureLayer(config)
@@ -166,7 +178,7 @@ export const startServer = async (config: AppConfigShape): Promise<RunningServer
       // underneath go away. A failing step must not skip the rest, so the first error is rethrown
       // only after every step ran.
       const steps: ReadonlyArray<() => Promise<unknown>> = [
-        () => server.stop(false),
+        () => Promise.race([server.stop(false), Bun.sleep(gracefulStopMs)]),
         () => collab.shutdown(),
         () => tracker.stop(),
         () => server.stop(true),
