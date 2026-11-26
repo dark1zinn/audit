@@ -500,6 +500,29 @@ export const ProjectStoreLive = Layer.effect(
           .set({ position })
           .where(eq(boardColumns.id, columnId))
           .pipe(Effect.asVoid, Effect.orDie),
+      rewriteColumnPositions: (boardId, columns) =>
+        Effect.gen(function* () {
+          if (columns.length === 0) return
+          // Ordering keys use digits and letters only, so `~<id>` is unique and never a real key.
+          yield* db
+            .update(boardColumns)
+            .set({ position: sql`'~' || ${boardColumns.id}::text` })
+            .where(
+              and(
+                eq(boardColumns.boardId, boardId),
+                inArray(
+                  boardColumns.id,
+                  columns.map((column) => column.id),
+                ),
+              ),
+            )
+          for (const column of columns) {
+            yield* db
+              .update(boardColumns)
+              .set({ position: column.position })
+              .where(and(eq(boardColumns.id, column.id), eq(boardColumns.boardId, boardId)))
+          }
+        }).pipe(Effect.orDie),
       deleteColumn: (columnId) =>
         db
           .delete(boardColumns)

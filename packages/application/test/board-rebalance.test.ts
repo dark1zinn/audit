@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createProject } from "@audit/application/projects/commands"
+import { createProject, moveColumn } from "@audit/application/projects/commands"
 import { ProjectStore } from "@audit/application/projects/ports"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { rebalanceBoard } from "@audit/application/projects/rebalance"
 import { createTask } from "@audit/application/tasks/commands"
 import { CurrentActor } from "@audit/domain/actor"
-import type { BoardId, ProjectId } from "@audit/domain/ids"
+import type { BoardId, ColumnId, ProjectId } from "@audit/domain/ids"
 import { keyBetween } from "@audit/domain/ordering"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
@@ -69,6 +69,29 @@ describe("board rebalance", () => {
       select entity_type from trail_events
       where action = 'board.rebalanced' and entity_id = ${boardId}`
     expect(trail.map((row: { entity_type: string }) => row.entity_type)).toEqual(["board"])
+  })
+
+  test("rebalances a board whose columns were reordered", async () => {
+    const { boardId, ids } = await boardWithTasks()
+    const columnOrder = async () => {
+      const rows = await database.superuser`
+        select id from board_columns where board_id = ${boardId} order by position collate "C"`
+      return rows.map((row: { id: string }) => row.id)
+    }
+    // The last column moves to the front, so its fresh key is still held by the old first column.
+    const before = await columnOrder()
+    const last = before.at(-1)!
+    await runAs(
+      database,
+      owner.actor,
+    )(moveColumn.execute({ columnId: last as ColumnId, afterColumnId: null }))
+    const moved = [last, ...before.slice(0, -1)]
+    expect(await columnOrder()).toEqual(moved)
+
+    await runAs(database, system)(rebalance(boardId))
+
+    expect(await columnOrder()).toEqual(moved)
+    expect(await taskOrder(boardId)).toEqual(ids)
   })
 
   test("a rebalance that fails midway leaves every position unchanged", async () => {

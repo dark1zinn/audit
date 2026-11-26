@@ -34,9 +34,10 @@ const rewritePositions = (boardId: BoardId) =>
 
     const columns = yield* store.listColumnPositions(boardId)
     const columnKeys = initialKeys(columns.length)
-    for (const [index, column] of columns.entries()) {
-      yield* store.updateColumnPosition(column.id, columnKeys[index]!)
-    }
+    yield* store.rewriteColumnPositions(
+      boardId,
+      columns.map((column, index) => ({ id: column.id, position: columnKeys[index]! })),
+    )
 
     const items = yield* store.listBoardTasks(boardId)
     const byColumn = new Map<ColumnId, TaskId[]>()

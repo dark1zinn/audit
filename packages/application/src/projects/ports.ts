@@ -266,6 +266,15 @@ export interface ProjectStoreShape {
   readonly insertColumn: (column: NewColumn) => Effect.Effect<ColumnId>
   readonly updateColumn: (columnId: ColumnId, changes: ColumnChanges) => Effect.Effect<void>
   readonly updateColumnPosition: (columnId: ColumnId, position: string) => Effect.Effect<void>
+  /**
+   * Gives every column of the board its new position. A column's new key may still be held by
+   * another column, so all of them first move to keys no real position uses; the board's unique
+   * position index never sees two equal keys midway.
+   */
+  readonly rewriteColumnPositions: (
+    boardId: BoardId,
+    columns: ReadonlyArray<ColumnPosition>,
+  ) => Effect.Effect<void>
   readonly deleteColumn: (columnId: ColumnId) => Effect.Effect<void>
   /** Live tasks in the column in position order. */
   readonly listColumnTasks: (columnId: ColumnId) => Effect.Effect<ReadonlyArray<ColumnTask>>
