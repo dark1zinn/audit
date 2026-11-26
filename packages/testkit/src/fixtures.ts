@@ -2,7 +2,7 @@
  * Fixtures built through the real commands where they exist, so tests exercise the same paths as
  * the server.
  */
-import * as identity from "@audit/core/identity/commands"
+import * as identity from "@audit/application/identity/commands"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { UserId } from "@audit/domain/ids"
 import type { WorkspaceRole } from "@audit/domain/roles"

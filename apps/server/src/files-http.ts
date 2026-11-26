@@ -2,13 +2,13 @@
  * File routes. Uploads are multipart, which HttpApi does not carry, so they are plain router
  * routes. Every route resolves the session, then calls a command or query, as `http-api.ts` does.
  */
-import type { Authz } from "@audit/core/authz"
-import type { EventBus } from "@audit/core/event-bus"
-import { uploadFile } from "@audit/core/files/commands"
-import * as adminCommands from "@audit/core/admin/commands"
-import { isInlineMime } from "@audit/core/files/media"
-import { fileLimits, openFile, type OpenedFile } from "@audit/core/files/queries"
-import { RequestMeta } from "@audit/core/request"
+import type { Authz } from "@audit/application/authz"
+import type { EventBus } from "@audit/application/event-bus"
+import { uploadFile } from "@audit/application/files/commands"
+import * as adminCommands from "@audit/application/admin/commands"
+import { isInlineMime } from "@audit/application/files/media"
+import { fileLimits, openFile, type OpenedFile } from "@audit/application/files/queries"
+import { RequestMeta } from "@audit/application/request"
 import { CurrentActor } from "@audit/domain/actor"
 import {
   Conflict,

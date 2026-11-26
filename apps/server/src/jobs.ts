@@ -1,39 +1,48 @@
-import type { Authz } from "@audit/core/authz"
-import type { EventBus } from "@audit/core/event-bus"
-import type { AiModels } from "@audit/core/ai/models"
+import type { Authz } from "@audit/application/authz"
+import type { EventBus } from "@audit/application/event-bus"
+import type { AiModels } from "@audit/application/ai/models"
 import type { Secrets } from "@audit/platform/crypto"
-import { reembedAll, reembedJob } from "@audit/core/ai/reembed"
-import { startEmbeddingIndexer } from "@audit/core/ai/indexing"
-import { embeddingSyncJob, syncEntity } from "@audit/core/ai/sync"
-import { aiRetentionJob, purgeAiConversations } from "@audit/core/ai/retention"
-import { aiProposalExpireJob, expireProposals } from "@audit/core/ai/proposals"
-import { AI_DIGEST_CRON, aiDigestJob, runAiDigests } from "@audit/core/ai/digest"
-import { docUpkeep, docUpkeepJob, startDocUpkeepIndexer } from "@audit/core/ai/doc-upkeep"
-import { docFreshness, docFreshnessJob } from "@audit/core/docs/freshness"
-import { compactDocs, DOC_COMPACTION_CRON, docsCompactJob } from "@audit/core/docs/compaction"
-import { LiveDocuments } from "@audit/core/docs/live-documents"
-import { purgeMessages, purgeMessagesJob } from "@audit/core/chat/retention"
+import { reembedAll, reembedJob } from "@audit/application/ai/reembed"
+import { startEmbeddingIndexer } from "@audit/application/ai/indexing"
+import { embeddingSyncJob, syncEntity } from "@audit/application/ai/sync"
+import { aiRetentionJob, purgeAiConversations } from "@audit/application/ai/retention"
+import { aiProposalExpireJob, expireProposals } from "@audit/application/ai/proposals"
+import { AI_DIGEST_CRON, aiDigestJob, runAiDigests } from "@audit/application/ai/digest"
+import { docUpkeep, docUpkeepJob, startDocUpkeepIndexer } from "@audit/application/ai/doc-upkeep"
+import { docFreshness, docFreshnessJob } from "@audit/application/docs/freshness"
+import {
+  compactDocs,
+  DOC_COMPACTION_CRON,
+  docsCompactJob,
+} from "@audit/application/docs/compaction"
+import { LiveDocuments } from "@audit/application/docs/live-documents"
+import { purgeMessages, purgeMessagesJob } from "@audit/application/chat/retention"
 import {
   purgeSoftDeleted,
   purgeTrail,
   softDeleteRetentionJob,
   trailRetentionJob,
-} from "@audit/core/admin/retention"
-import { orphanCleanupJob, cleanupOrphanedFiles } from "@audit/core/files/cleanup"
+} from "@audit/application/admin/retention"
+import { orphanCleanupJob, cleanupOrphanedFiles } from "@audit/application/files/cleanup"
 import {
   boardRebalance,
   boardsRebalanceJob,
   rebalanceAllBoards,
   rebalanceBoard,
-} from "@audit/core/projects/rebalance"
-import { reindexJob, reindexSearch } from "@audit/core/search/reindex"
-import { dueSoonJob, overdueJob, remindDueSoon, remindOverdue } from "@audit/core/tasks/reminders"
-import { calendarReminder, calendarReminderJob } from "@audit/core/calendar/reminders"
-import { deliverNotification } from "@audit/core/notifications/deliver"
-import { deliverJob } from "@audit/core/notifications/notify"
-import { inviteMailJob, sendInviteEmail } from "@audit/core/notifications/account-mail"
-import type { Mailer } from "@audit/core/notifications/mail"
-import type { PushTransport } from "@audit/core/notifications/push"
+} from "@audit/application/projects/rebalance"
+import { reindexJob, reindexSearch } from "@audit/application/search/reindex"
+import {
+  dueSoonJob,
+  overdueJob,
+  remindDueSoon,
+  remindOverdue,
+} from "@audit/application/tasks/reminders"
+import { calendarReminder, calendarReminderJob } from "@audit/application/calendar/reminders"
+import { deliverNotification } from "@audit/application/notifications/deliver"
+import { deliverJob } from "@audit/application/notifications/notify"
+import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications/account-mail"
+import type { Mailer } from "@audit/application/notifications/mail"
+import type { PushTransport } from "@audit/application/notifications/push"
 import { CurrentActor } from "@audit/domain/actor"
 import type { BlobStore } from "@audit/platform/blob-store"
 import type { Db } from "@audit/platform/database"

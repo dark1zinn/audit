@@ -23,7 +23,7 @@
         "audit": "./src/cli.ts",
       },
       "dependencies": {
-        "@audit/core": "workspace:*",
+        "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
         "@audit/platform": "workspace:*",
@@ -118,8 +118,8 @@
         "effect": "4.1.4",
       },
     },
-    "packages/core": {
-      "name": "@audit/core",
+    "packages/application": {
+      "name": "@audit/application",
       "version": "1.0.0",
       "dependencies": {
         "@audit/ai": "workspace:*",
@@ -200,7 +200,7 @@
       "name": "@audit/testkit",
       "version": "1.0.0",
       "dependencies": {
-        "@audit/core": "workspace:*",
+        "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
         "@audit/platform": "workspace:*",
@@ -242,7 +242,7 @@
 
     "@audit/ai": ["@audit/ai@workspace:packages/ai"],
 
-    "@audit/core": ["@audit/core@workspace:packages/core"],
+    "@audit/application": ["@audit/application@workspace:packages/application"],
 
     "@audit/db": ["@audit/db@workspace:packages/db"],
 

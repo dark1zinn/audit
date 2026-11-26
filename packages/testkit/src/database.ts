@@ -1,15 +1,15 @@
 /**
  * A fresh, migrated database per test file, so suites run in parallel without sharing state.
  */
-import { AiModels } from "@audit/core/ai/models"
-import { Authz } from "@audit/core/authz"
+import { AiModels } from "@audit/application/ai/models"
+import { Authz } from "@audit/application/authz"
 import { AiUnavailable } from "@audit/domain/ai/errors"
-import { EventBus } from "@audit/core/event-bus"
-import { type MailMessage, Mailer } from "@audit/core/notifications/mail"
-import { PasswordBreaches } from "@audit/core/admin/passwords"
-import { type PostFn, PushTransport } from "@audit/core/notifications/push"
+import { EventBus } from "@audit/application/event-bus"
+import { type MailMessage, Mailer } from "@audit/application/notifications/mail"
+import { PasswordBreaches } from "@audit/application/admin/passwords"
+import { type PostFn, PushTransport } from "@audit/application/notifications/push"
 import type { Resolve } from "@audit/platform/address"
-import { vapidConfig } from "@audit/core/notifications/vapid"
+import { vapidConfig } from "@audit/application/notifications/vapid"
 import type { AppConfigShape } from "@audit/platform/config"
 import { AppConfig } from "@audit/platform/config"
 import { BlobStore } from "@audit/platform/blob-store"

@@ -1,5 +1,5 @@
 import { createBackup, readManifest } from "../src/backup.ts"
-import { chainTrail } from "@audit/core/trail-chain"
+import { chainTrail } from "@audit/application/trail-chain"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
 import { rm, mkdtemp } from "node:fs/promises"

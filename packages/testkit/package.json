@@ -8,7 +8,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@audit/core": "workspace:*",
+    "@audit/application": "workspace:*",
     "@audit/db": "workspace:*",
     "@audit/domain": "workspace:*",
     "@audit/platform": "workspace:*",

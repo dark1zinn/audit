@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createDoc, createDocVersion } from "@audit/core/docs/commands"
+import { createDoc, createDocVersion } from "@audit/application/docs/commands"
 import { CHANGES_NOT_SAVED } from "@audit/domain/collab"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { DocId, EntityId } from "@audit/domain/ids"

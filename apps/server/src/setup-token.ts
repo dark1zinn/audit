@@ -2,7 +2,7 @@
  * First-run protection: until the workspace exists, claiming it needs a one-time token, either
  * SETUP_TOKEN from the environment or one generated and logged at start. It is destroyed after use.
  */
-import { setupStatus } from "@audit/core/identity/queries"
+import { setupStatus } from "@audit/application/identity/queries"
 import { AppConfig } from "@audit/platform/config"
 import { generateToken } from "@audit/platform/crypto"
 import { Context, Effect, Layer, Option, Redacted } from "effect"

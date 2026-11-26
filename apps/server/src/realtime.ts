@@ -3,8 +3,8 @@
  * stays in a five-minute replay buffer; subscribers get the events in their scopes that they may
  * see, checked per event, and replay missed events after a reconnect.
  */
-import { Authz } from "@audit/core/authz"
-import { EventBus } from "@audit/core/event-bus"
+import { Authz } from "@audit/application/authz"
+import { EventBus } from "@audit/application/event-bus"
 import { projects } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import {

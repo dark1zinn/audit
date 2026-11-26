@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { EventBus } from "@audit/core/event-bus"
+import { EventBus } from "@audit/application/event-bus"
 import type { DomainEvent } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Effect, ManagedRuntime } from "effect"

@@ -6,9 +6,9 @@
  * commenters connect read-only; editors and managers read-write. Stores run `saveDocContent` as the
  * last editing user. Restores are pushed into live documents from the EventBus.
  */
-import { Authz } from "@audit/core/authz"
-import { EventBus } from "@audit/core/event-bus"
-import { loadDocState, saveDocContent } from "@audit/core/docs/content"
+import { Authz } from "@audit/application/authz"
+import { EventBus } from "@audit/application/event-bus"
+import { loadDocState, saveDocContent } from "@audit/application/docs/content"
 import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@audit/domain/actor"
 import { CHANGES_NOT_SAVED } from "@audit/domain/collab"
 import { DocChanged } from "@audit/domain/events"

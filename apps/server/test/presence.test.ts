@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createDoc } from "@audit/core/docs/commands"
+import { createDoc } from "@audit/application/docs/commands"
 import { CurrentActor } from "@audit/domain/actor"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { EntityId } from "@audit/domain/ids"

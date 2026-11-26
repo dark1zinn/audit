@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import * as identity from "@audit/core/identity/commands"
-import { RESET_IDENTIFIER_PREFIX } from "@audit/core/identity/reset-token"
+import * as identity from "@audit/application/identity/commands"
+import { RESET_IDENTIFIER_PREFIX } from "@audit/application/identity/reset-token"
 import { sha256Hex } from "@audit/platform/crypto"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"

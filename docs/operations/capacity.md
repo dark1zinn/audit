@@ -47,7 +47,7 @@ Sequential, unloaded, one user:
 
 Statement profile of one board view: about 11 statements per request. The task-row query accounts
 for about 74 ms of Postgres time per request, about 93% of SQL time. Its cause is the per-row
-recursive walk in the visibility check (`packages/core/src/access.ts`, `visibleTo`), which runs once
+recursive walk in the visibility check (`packages/application/src/access.ts`, `visibleTo`), which runs once
 per task row.
 
 Board burst at concurrency 8 (200 requests): 29 requests per second, p50 268 ms, p95 333 ms.

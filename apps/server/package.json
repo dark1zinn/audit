@@ -12,7 +12,7 @@
     "start": "bun src/cli.ts serve"
   },
   "dependencies": {
-    "@audit/core": "workspace:*",
+    "@audit/application": "workspace:*",
     "@audit/db": "workspace:*",
     "@audit/domain": "workspace:*",
     "@audit/platform": "workspace:*",

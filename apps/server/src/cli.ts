@@ -3,10 +3,10 @@
  * `audit <command>`: the server binary's entry point.
  */
 import { CurrentActor } from "@audit/domain/actor"
-import { chainTrail } from "@audit/core/trail-chain"
-import { verifyTrail } from "@audit/core/trail-queries"
+import { chainTrail } from "@audit/application/trail-chain"
+import { verifyTrail } from "@audit/application/trail-queries"
 import type { TrailHead, TrailVerification } from "@audit/domain/trail/schema"
-import { rotateSecrets } from "@audit/core/admin/secret-rotation"
+import { rotateSecrets } from "@audit/application/admin/secret-rotation"
 import { type AppConfigShape, readAppConfig } from "@audit/platform/config"
 import { migrateDatabase } from "@audit/platform/database"
 import { Effect, Layer, ManagedRuntime, Redacted } from "effect"

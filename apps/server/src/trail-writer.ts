@@ -3,9 +3,9 @@
  */
 import { CurrentActor } from "@audit/domain/actor"
 import type { UserId } from "@audit/domain/ids"
-import { Authz } from "@audit/core/authz"
-import { RequestMeta } from "@audit/core/request"
-import { writeTrail } from "@audit/core/trail"
+import { Authz } from "@audit/application/authz"
+import { RequestMeta } from "@audit/application/request"
+import { writeTrail } from "@audit/application/trail"
 import type { Db } from "@audit/platform/database"
 import type { Secrets } from "@audit/platform/crypto"
 import type { SqlClient } from "effect/sql"

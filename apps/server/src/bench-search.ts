@@ -4,7 +4,7 @@
  * member against the configured database, prints p50/p95 latency, and exits non-zero when the
  * overall p95 is 200 ms or more. Run `audit seed --demo` first so the data volume is realistic.
  */
-import * as queries from "@audit/core/search/queries"
+import * as queries from "@audit/application/search/queries"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { UserId } from "@audit/domain/ids"
 import { readAppConfig } from "@audit/platform/config"

@@ -3,14 +3,14 @@
  * `audit reembed`. Whoever can run the binary already controls the database, so these run as the
  * system actor and skip sign-in. Every change is still a named command with its own trail entry.
  */
-import { reembedAll } from "@audit/core/ai/reembed"
-import { Authz } from "@audit/core/authz"
-import * as Command from "@audit/core/command"
-import { createAccount, normalizeEmail } from "@audit/core/identity/accounts"
-import * as identity from "@audit/core/identity/commands"
-import { resetIdentifier } from "@audit/core/identity/reset-token"
-import { reindexSearch } from "@audit/core/search/reindex"
-import { record } from "@audit/core/trail"
+import { reembedAll } from "@audit/application/ai/reembed"
+import { Authz } from "@audit/application/authz"
+import * as Command from "@audit/application/command"
+import { createAccount, normalizeEmail } from "@audit/application/identity/accounts"
+import * as identity from "@audit/application/identity/commands"
+import { resetIdentifier } from "@audit/application/identity/reset-token"
+import { reindexSearch } from "@audit/application/search/reindex"
+import { record } from "@audit/application/trail"
 import type { UserId } from "@audit/domain/ids"
 import { PasswordResetLink } from "@audit/domain/identity/schema"
 import { user, verification, workspace, workspaceMembers } from "@audit/db/schema"

@@ -4,7 +4,7 @@
  * open tab does not remove the viewer when the first one closes. Focus updates are throttled to one
  * per second per user; `update` reports whether the update was accepted.
  */
-import { Authz } from "@audit/core/authz"
+import { Authz } from "@audit/application/authz"
 import { projects, userProfiles } from "@audit/db/schema"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import { Unauthorized } from "@audit/domain/errors"

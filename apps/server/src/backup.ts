@@ -4,8 +4,8 @@
  * are age-encrypted and the checksums cover the encrypted bytes. S3 file stores are not archived:
  * the bucket is backed up by its provider.
  */
-import * as Command from "@audit/core/command"
-import { record } from "@audit/core/trail"
+import * as Command from "@audit/application/command"
+import { record } from "@audit/application/trail"
 import type { AppConfigShape } from "@audit/platform/config"
 import type { TrailHead } from "@audit/domain/trail/schema"
 import { migrationsFolder } from "@audit/platform/database"

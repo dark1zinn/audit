@@ -2,7 +2,7 @@
  * Catalog anchor. Lingui only keeps message ids whose `msg` call appears under a scanned source
  * path; the server looks messages up by id at runtime and cannot use the macro itself. This module
  * is never imported at runtime and is excluded from tsconfig, so it exists only for `lingui extract`.
- * Keep it in sync with the ids used by notification and email text in packages/core.
+ * Keep it in sync with the ids used by notification and email text in packages/application.
  */
 import { msg } from "@lingui/core/macro"
 
