@@ -4,7 +4,8 @@
  * one is set.
  */
 import { testConnection } from "@audit/infrastructure/ai/connection"
-import { guardedHttp, supportsEmbeddings, validateBaseUrl } from "@audit/infrastructure/ai/provider"
+import { supportsEmbeddings } from "@audit/domain/ai/provider"
+import { guardedHttp, validateBaseUrl } from "@audit/infrastructure/ai/provider"
 import { aiProviders } from "@audit/db/schema"
 import { ValidationError, NotFound } from "@audit/domain/errors"
 import {

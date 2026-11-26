@@ -22,7 +22,7 @@ import { AiModels } from "./models.ts"
 import type { ToolRequirements } from "./requirements.ts"
 import { findTool, toolkit } from "./tools.ts"
 import { checkBudget, recordUsage } from "./usage.ts"
-import type { ProviderConfig } from "@audit/infrastructure/ai/provider"
+import type { ProviderConfig } from "@audit/domain/ai/provider"
 
 const MAX_STEPS = 6
 

@@ -2,7 +2,7 @@
  * Infrastructure layers shared by every entry point: the server, the CLI and the search benchmark.
  */
 import { PasswordBreaches } from "@audit/application/admin/passwords"
-import { liveAiModels } from "@audit/application/ai/models"
+import { liveAiModels } from "@audit/infrastructure/ai/models"
 import { Authz } from "@audit/application/authz"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import { blobStoreLayer } from "@audit/infrastructure/blob-store"

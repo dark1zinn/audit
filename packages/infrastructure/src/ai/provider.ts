@@ -4,7 +4,7 @@
  * at that boundary. Google speaks the OpenAI-compatible protocol at its Gemini endpoint.
  */
 import { AiUnavailable } from "@audit/domain/ai/errors"
-import type { AiProviderKind } from "@audit/domain/ai/schema"
+import { GOOGLE_BASE_URL, type ProviderConfig } from "@audit/domain/ai/provider"
 import { ValidationError } from "@audit/domain/errors"
 import * as AnthropicClient from "@effect/ai-anthropic/AnthropicClient"
 import * as AnthropicLanguageModel from "@effect/ai-anthropic/AnthropicLanguageModel"
@@ -16,7 +16,7 @@ import * as OpenAiEmbeddingModel from "@effect/ai-openai/OpenAiEmbeddingModel"
 import * as OpenAiLanguageModel from "@effect/ai-openai/OpenAiLanguageModel"
 import * as OpenRouterClient from "@effect/ai-openrouter/OpenRouterClient"
 import * as OpenRouterLanguageModel from "@effect/ai-openrouter/OpenRouterLanguageModel"
-import { Effect, Layer, type Redacted } from "effect"
+import { Effect, Layer } from "effect"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import * as LanguageModel from "effect/ai/LanguageModel"
 import { HttpClient, make as makeHttpClient } from "effect/http/HttpClient"
@@ -31,26 +31,10 @@ import {
   resolveHost,
 } from "../address.ts"
 
-/** What a provider layer needs; the decrypted key only lives here, never in the domain view. */
-export interface ProviderConfig {
-  readonly kind: AiProviderKind
-  readonly apiKey: Redacted.Redacted<string> | null
-  readonly baseUrl: string | null
-  readonly chatModel: string
-  readonly embeddingModel: string | null
-  readonly embeddingDimensions: number | null
-}
-
-export const GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-
 const OPENROUTER_REFERRER = "https://github.com/audit"
 
 const NOT_HTTPS = "The base URL must use https"
 const NOT_PRIVATE = "The base URL must not point at a private or local address"
-
-/** Kinds whose embedding endpoint the layers below can call. */
-export const supportsEmbeddings = (kind: AiProviderKind): boolean =>
-  kind === "openai" || kind === "google" || kind === "openai_compatible"
 
 const apiKeyOption = (config: ProviderConfig) =>
   config.apiKey === null ? {} : { apiKey: config.apiKey }

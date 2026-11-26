@@ -2,7 +2,7 @@
  * Provider rows. API keys are sealed under the `ai-key` purpose and never leave this module in
  * the clear: views carry the last four characters only.
  */
-import { type ProviderConfig, supportsEmbeddings } from "@audit/infrastructure/ai/provider"
+import { type ProviderConfig, supportsEmbeddings } from "@audit/domain/ai/provider"
 import { aiProviders } from "@audit/db/schema"
 import { NotFound } from "@audit/domain/errors"
 import type { AiProvider } from "@audit/domain/ai/schema"

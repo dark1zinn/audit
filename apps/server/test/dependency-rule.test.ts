@@ -158,7 +158,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
     "drizzle-orm",
   ],
   "packages/application/src/admin/signup.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/ai/actions.ts": ["@audit/infrastructure"],
   "packages/application/src/ai/assistant.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/commands.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/conversations.ts": [
@@ -174,7 +173,6 @@ const LEGACY: Record<string, ReadonlyArray<string>> = {
   ],
   "packages/application/src/ai/embeddings.ts": ["@audit/infrastructure"],
   "packages/application/src/ai/indexing.ts": ["@audit/infrastructure", "drizzle-orm"],
-  "packages/application/src/ai/models.ts": ["@audit/infrastructure"],
   "packages/application/src/ai/proposals.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/providers.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],
   "packages/application/src/ai/queries.ts": ["@audit/db", "@audit/infrastructure", "drizzle-orm"],

@@ -6,7 +6,8 @@ import type { ConnectionTestResult } from "@audit/domain/ai/schema"
 import { Duration, Effect } from "effect"
 import * as LanguageModel from "effect/ai/LanguageModel"
 import type { HttpClient } from "effect/http/HttpClient"
-import { languageModelLayer, type ProviderConfig } from "./provider.ts"
+import type { ProviderConfig } from "@audit/domain/ai/provider"
+import { languageModelLayer } from "./provider.ts"
 
 const PROMPT = "Reply with the single word OK."
 
