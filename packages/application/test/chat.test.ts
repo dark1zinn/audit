@@ -158,6 +158,24 @@ describe("channels and unread state", () => {
     ).toMatchObject([{ kind: "membership_changed", actorId: sam.userId }])
   })
 
+  test("the channel header shows the viewer only their own notify level", async () => {
+    const channel = await newChannel("quiet-room", "public")
+    await runAs(database, mia.actor)(chat.joinChannel.execute({ channelId: channel.id }))
+    await runAs(
+      database,
+      mia.actor,
+    )(chat.setNotify.execute({ channelId: channel.id, level: "none", mutedUntil: null }))
+    const header = await runAs(
+      database,
+      owner.actor,
+    )(chatQueries.channelHeader(channel.id, owner.userId))
+    const miaRow = header.members.find((member) => member.userId === mia.userId)
+    expect(miaRow).toBeDefined()
+    expect(header.members.some((member) => "notifyLevel" in member)).toBe(false)
+    const own = await runAs(database, mia.actor)(chatQueries.channelHeader(channel.id, mia.userId))
+    expect(own.channel.notifyLevel).toBe("none")
+  })
+
   test("group DM allows 8 people including self and rejects more", async () => {
     const eight = pool.slice(0, 7).map((person) => person.userId)
     const group = await runAs(database, owner.actor)(chat.openDm.execute({ userIds: eight }))

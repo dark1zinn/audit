@@ -20588,13 +20588,9 @@
                           "role": {
                             "type": "string",
                             "enum": ["member", "manager"]
-                          },
-                          "notifyLevel": {
-                            "type": "string",
-                            "enum": ["all", "mentions", "none"]
                           }
                         },
-                        "required": ["userId", "name", "role", "notifyLevel"],
+                        "required": ["userId", "name", "role"],
                         "additionalProperties": false
                       }
                     },
@@ -22096,13 +22092,9 @@
                           "role": {
                             "type": "string",
                             "enum": ["member", "manager"]
-                          },
-                          "notifyLevel": {
-                            "type": "string",
-                            "enum": ["all", "mentions", "none"]
                           }
                         },
-                        "required": ["userId", "name", "role", "notifyLevel"],
+                        "required": ["userId", "name", "role"],
                         "additionalProperties": false
                       }
                     },
@@ -22409,13 +22401,9 @@
                           "role": {
                             "type": "string",
                             "enum": ["member", "manager"]
-                          },
-                          "notifyLevel": {
-                            "type": "string",
-                            "enum": ["all", "mentions", "none"]
                           }
                         },
-                        "required": ["userId", "name", "role", "notifyLevel"],
+                        "required": ["userId", "name", "role"],
                         "additionalProperties": false
                       }
                     },
@@ -28611,13 +28599,9 @@
                           "role": {
                             "type": "string",
                             "enum": ["member", "manager"]
-                          },
-                          "notifyLevel": {
-                            "type": "string",
-                            "enum": ["all", "mentions", "none"]
                           }
                         },
-                        "required": ["userId", "name", "role", "notifyLevel"],
+                        "required": ["userId", "name", "role"],
                         "additionalProperties": false
                       }
                     },

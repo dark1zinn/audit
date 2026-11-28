@@ -135,12 +135,7 @@ const headerOf = (channelId: ChannelId, viewerId: UserId, adminRead: boolean) =>
     const pinCount = yield* reads.countPins(channelId)
     const header: ChannelHeader = {
       channel: yield* channelSummary(channelId, viewerId),
-      members: members.map((m) => ({
-        userId: m.userId,
-        name: m.name,
-        role: m.role,
-        notifyLevel: m.notifyLevel,
-      })),
+      members: members.map((m) => ({ userId: m.userId, name: m.name, role: m.role })),
       myRole: mine?.role ?? null,
       pinCount,
       adminRead,
