@@ -51,25 +51,25 @@ export const AdminApi = HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.patch("updateSecurity", "/api/admin/security", {
       payload: SecurityInput,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
     HttpApiEndpoint.patch("updateBranding", "/api/admin/branding", {
       payload: BrandingInput,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
     HttpApiEndpoint.patch("updateRetention", "/api/admin/retention", {
       payload: RetentionInput,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
     HttpApiEndpoint.post("runOrphanCleanup", "/api/admin/storage/orphan-cleanup", {
       success: OrphanCleanupResult,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
@@ -81,19 +81,19 @@ export const AdminApi = HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.post("rebalanceBoards", "/api/admin/maintenance/rebalance-boards", {
       success: MaintenanceQueued,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
     HttpApiEndpoint.post("compactDocs", "/api/admin/maintenance/compact-docs", {
       success: MaintenanceQueued,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
     HttpApiEndpoint.post("reembed", "/api/admin/maintenance/reembed", {
       success: MaintenanceQueued,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
@@ -105,7 +105,7 @@ export const AdminApi = HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.post("emailTest", "/api/admin/email/test", {
       payload: EmailTestInput,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
@@ -131,7 +131,7 @@ export const AdminApi = HttpApiGroup.make("admin")
     HttpApiEndpoint.post("rejectSignup", "/api/admin/signups/:id/reject", {
       ...signupParams,
       success: Schema.Void,
-      error: [Forbidden, NotFound, ValidationError],
+      error: [Forbidden, NotFound, ValidationError, Conflict],
     }),
   )
   .middleware(Authentication)
@@ -141,6 +141,6 @@ export const SignupApi = HttpApiGroup.make("signup").add(
   HttpApiEndpoint.post("signup", "/api/signup", {
     payload: SignupInput,
     success: SignedUp,
-    error: [Forbidden, ValidationError, RateLimited],
+    error: [Forbidden, ValidationError, RateLimited, Conflict],
   }),
 )

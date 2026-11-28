@@ -48,7 +48,7 @@ export const AiAdminApi = HttpApiGroup.make("aiAdmin")
     HttpApiEndpoint.patch("updateSettings", "/api/admin/ai/settings", {
       payload: AiSettingsInput,
       success: AiSettings,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
@@ -61,7 +61,7 @@ export const AiAdminApi = HttpApiGroup.make("aiAdmin")
     HttpApiEndpoint.post("createProvider", "/api/admin/ai/providers", {
       payload: AiProviderInput,
       success: AiProvider,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(
@@ -69,7 +69,7 @@ export const AiAdminApi = HttpApiGroup.make("aiAdmin")
       ...providerParams,
       payload: AiProviderPatch,
       success: AiProvider,
-      error: [Forbidden, NotFound, ValidationError],
+      error: [Forbidden, NotFound, ValidationError, Conflict],
     }),
   )
   .add(
@@ -83,7 +83,7 @@ export const AiAdminApi = HttpApiGroup.make("aiAdmin")
     HttpApiEndpoint.post("testProvider", "/api/admin/ai/providers/:providerId/test", {
       ...providerParams,
       success: ConnectionTestResult,
-      error: [Forbidden, NotFound, RateLimited],
+      error: [Forbidden, NotFound, RateLimited, Conflict],
     }),
   )
   .add(
@@ -127,7 +127,7 @@ export const AiApi = HttpApiGroup.make("ai")
     HttpApiEndpoint.delete("deleteConversation", "/api/ai/conversations/:conversationId", {
       ...conversationParams,
       success: Schema.Void,
-      error: [Forbidden, NotFound, ValidationError],
+      error: [Forbidden, NotFound, ValidationError, Conflict],
     }),
   )
   .add(
@@ -168,7 +168,7 @@ export const AiApi = HttpApiGroup.make("ai")
     HttpApiEndpoint.patch("updatePreferences", "/api/ai/preferences", {
       payload: AiPreferences,
       success: AiPreferences,
-      error: [Forbidden, ValidationError],
+      error: [Forbidden, ValidationError, Conflict],
     }),
   )
   .add(

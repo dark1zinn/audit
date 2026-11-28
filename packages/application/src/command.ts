@@ -3,7 +3,7 @@
  * its audit entry and reference changes, then publish events after commit. Nothing else writes.
  */
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
-import { ValidationError } from "@audit/domain/errors"
+import { type Conflict, ValidationError } from "@audit/domain/errors"
 import type { UserId } from "@audit/domain/ids"
 import { createHash } from "node:crypto"
 import { Context, Effect, Option, Schema } from "effect"
@@ -115,7 +115,7 @@ export const make = <
   I,
   IE,
   O,
-  E | EA | EP | ValidationError,
+  E | EA | EP | ValidationError | Conflict,
   | Exclude<R, CommandScope>
   | RA
   | RP
@@ -142,7 +142,7 @@ export const make = <
   const execute = (
     input: I,
     options?: ExecuteOptions,
-  ): Effect.Effect<O, E | EA | EP | ValidationError, Requirements> =>
+  ): Effect.Effect<O, E | EA | EP | ValidationError | Conflict, Requirements> =>
     Effect.gen(function* () {
       const actor = yield* CurrentActor
       const transactions = yield* Transactions
@@ -157,6 +157,9 @@ export const make = <
 
       const scope = CommandScope.of({ name, events: [], trailEntries: 0 })
       const body = Effect.gen(function* () {
+        // A transaction that collided is run again: start each attempt with no events or entries.
+        scope.events.length = 0
+        scope.trailEntries = 0
         const output = yield* spec.run(input, prepared)
         if (scope.trailEntries === 0) yield* writeTrail({ action: name })
         return output

@@ -22,7 +22,7 @@ export const PeopleApi = HttpApiGroup.make("people")
   .add(
     HttpApiEndpoint.get("exportMine", "/api/me/export", {
       success: PersonalExport,
-      error: [Forbidden],
+      error: [Forbidden, Conflict],
     }),
   )
   .middleware(Authentication)
