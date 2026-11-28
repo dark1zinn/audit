@@ -75,11 +75,22 @@ export const countBefore = (timing: SeriesTiming, before: Date): number => {
 
 /** The first occurrence start strictly after `after`, or null when the series has ended. */
 export const nextOccurrence = (timing: SeriesTiming, after: Date): Date | null => {
-  const horizon = new Date(after.getTime() + 366 * 24 * 60 * 60 * 1000 * 10)
-  const starts = occurrenceStarts({ ...timing, endsAt: timing.startsAt }, after, horizon).filter(
-    (start) => start.getTime() > after.getTime(),
-  )
-  return starts[0] ?? null
+  const excluded = new Set(timing.exdates.map((d) => d.getTime()))
+  if (timing.rrule === null)
+    return timing.startsAt.getTime() > after.getTime() && !excluded.has(timing.startsAt.getTime())
+      ? timing.startsAt
+      : null
+  // `next` steps from `after` itself, so its cost does not grow with the rule's frequency.
+  const rule = parseRule(timing.rrule, timing)
+  let cursor = zoned(after, timing.timezone)
+  for (let skipped = 0; skipped <= excluded.size; skipped++) {
+    const next = rule.next(cursor, false)
+    if (next === null) return null
+    const start = new Date(next.epochMilliseconds)
+    if (!excluded.has(start.getTime())) return start
+    cursor = next
+  }
+  return null
 }
 
 /** Validates an RRULE string (frequency required, parseable) with a dummy timing. */
@@ -98,3 +109,10 @@ export const isValidRule = (rrule: string): boolean => {
     return false
   }
 }
+
+/**
+ * Whether a rule ends or repeats at most hourly. A secondly or minutely rule with neither COUNT
+ * nor UNTIL has tens of thousands of occurrences in any month a calendar shows.
+ */
+export const isBoundedRule = (rrule: string): boolean =>
+  !/(^|;)FREQ=(SECONDLY|MINUTELY)(;|$)/.test(rrule) || /(^|;)(COUNT|UNTIL)=/.test(rrule)

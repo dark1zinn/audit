@@ -24,7 +24,8 @@ export const calendarReminderJob = defineJob("calendar.reminder", ReminderData)
 
 /**
  * The earliest effective start (override-aware, exdate-aware) of a series strictly after `after`,
- * or null when none is scheduled.
+ * or null when none is scheduled. A rule the library cannot step through (past its iteration cap)
+ * schedules no reminder from its rule, rather than failing the command that edited it.
  */
 export const nextEffectiveStart = (seriesId: EventId, after: Date) =>
   Effect.gen(function* () {
@@ -41,19 +42,26 @@ export const nextEffectiveStart = (seriesId: EventId, after: Date) =>
     }
     let candidate: Date | null = null
     let cursor = after
-    for (let i = 0; i < MAX_SKIPPED_OCCURRENCES; i++) {
-      const occurrence = nextOccurrence(timing, cursor)
-      if (occurrence === null) break
-      const override = overrides.find((o) => o.originalStart?.getTime() === occurrence.getTime())
-      if (!override) {
-        candidate = occurrence
-        break
+    try {
+      for (let i = 0; i < MAX_SKIPPED_OCCURRENCES; i++) {
+        const occurrence = nextOccurrence(timing, cursor)
+        if (occurrence === null) break
+        const override = overrides.find((o) => o.originalStart?.getTime() === occurrence.getTime())
+        if (!override) {
+          candidate = occurrence
+          break
+        }
+        if (override.startsAt.getTime() > after.getTime()) {
+          candidate = override.startsAt
+          break
+        }
+        cursor = occurrence
       }
-      if (override.startsAt.getTime() > after.getTime()) {
-        candidate = override.startsAt
-        break
-      }
-      cursor = occurrence
+    } catch (error) {
+      yield* Effect.logWarning(
+        "Skipped reminders of a recurring event that could not be expanded",
+      ).pipe(Effect.annotateLogs({ eventId: seriesId, rrule: series.rrule, error: String(error) }))
+      candidate = null
     }
     for (const override of overrides) {
       if (override.startsAt.getTime() <= after.getTime()) continue

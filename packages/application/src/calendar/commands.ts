@@ -34,7 +34,7 @@ import { notify } from "../notifications/notify.ts"
 import { diff, emit, record } from "../trail.ts"
 import { ReferenceStore, syncReferences } from "../references.ts"
 import { eventSearchText } from "../search/text.ts"
-import { isValidRule, countBefore, withCount, withUntil } from "./recurrence.ts"
+import { isBoundedRule, isValidRule, countBefore, withCount, withUntil } from "./recurrence.ts"
 import { scheduleReminders } from "./reminders.ts"
 import { type ParsedEvent, parseIcs } from "./ics.ts"
 import { CalendarStore, type EventRow } from "./ports.ts"
@@ -79,6 +79,13 @@ const checkTiming = (input: {
     if (input.rrule !== null && !isValidRule(input.rrule))
       return yield* Effect.fail(
         new ValidationError({ message: "invalid recurrence rule", field: "rrule" }),
+      )
+    if (input.rrule !== null && !isBoundedRule(input.rrule))
+      return yield* Effect.fail(
+        new ValidationError({
+          message: "a rule repeating more often than hourly needs COUNT or UNTIL",
+          field: "rrule",
+        }),
       )
     try {
       new Intl.DateTimeFormat("en-US", { timeZone: input.timezone })

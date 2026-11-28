@@ -28,7 +28,11 @@ export const calendarsVisibleTo = (userId: UserId) =>
     return yield* reads.listVisibleCalendars(userId)
   })
 
-/** Expanded occurrences of every visible event overlapping [from, to), sorted by start. */
+/**
+ * Expanded occurrences of every visible event overlapping [from, to), sorted by start. A series
+ * whose rule cannot be expanded (the rule library gives up past its iteration cap) shows only its
+ * edited occurrences, and is logged, so it cannot fail everyone's calendar.
+ */
 export const occurrencesIn = (userId: UserId, from: Date, to: Date) =>
   Effect.gen(function* () {
     const reads = yield* CalendarReads
@@ -109,7 +113,15 @@ export const occurrencesIn = (userId: UserId, from: Date, to: Date) =>
           .filter((o) => o.ev.originalStart !== null)
           .map((o) => [o.ev.originalStart?.getTime() ?? 0, o] as const),
       )
-      const starts = occurrenceStarts(timing, from, to)
+      let starts: ReadonlyArray<Date>
+      try {
+        starts = occurrenceStarts(timing, from, to)
+      } catch (error) {
+        yield* Effect.logWarning("Skipped a recurring event that could not be expanded").pipe(
+          Effect.annotateLogs({ eventId: ev.id, rrule: ev.rrule, error: String(error) }),
+        )
+        starts = []
+      }
       const startMs = new Set(starts.map((s) => s.getTime()))
       for (const start of starts) {
         const override = byOriginal.get(start.getTime())
@@ -171,6 +183,9 @@ export const listCalendars = () =>
     return yield* calendarsVisibleTo(userId)
   }).pipe(Effect.withSpan("calendar.list"))
 
+/** The widest window `listEvents` expands: a year, plus a day for time zones. */
+const MAX_WINDOW_MS = 367 * 24 * 60 * 60 * 1000
+
 /** The caller's occurrences in the query window. */
 export const listEvents = (query: S.EventsQuery) =>
   Effect.gen(function* () {
@@ -180,6 +195,10 @@ export const listEvents = (query: S.EventsQuery) =>
     if (to.getTime() <= from.getTime())
       return yield* Effect.fail(
         new ValidationError({ message: "to must be after from", field: "to" }),
+      )
+    if (to.getTime() - from.getTime() > MAX_WINDOW_MS)
+      return yield* Effect.fail(
+        new ValidationError({ message: "the window may span at most a year", field: "to" }),
       )
     return yield* occurrencesIn(userId, from, to)
   }).pipe(Effect.withSpan("event.list"))
