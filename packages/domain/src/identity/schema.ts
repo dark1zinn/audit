@@ -193,6 +193,7 @@ export type InviteStatus = typeof InviteStatus.Type
 
 export const Invite = Schema.Struct({
   id: InviteId,
+  /** Null only on open invites created before every invite carried an email; they no longer work. */
   email: Schema.NullOr(Schema.String),
   role: Schema.Literals(["member", "guest"]),
   teamIds: Schema.Array(TeamId),
@@ -208,8 +209,9 @@ export const Invite = Schema.Struct({
 })
 export type Invite = typeof Invite.Type
 
+/** Every invite is for one email address, which becomes the new account's email. */
 export const CreateInviteInput = Schema.Struct({
-  email: Schema.optionalKey(Email),
+  email: Email,
   role: Schema.Literals(["member", "guest"]),
   teamIds: Schema.optionalKey(Schema.Array(TeamId)),
   projectGrants: Schema.optionalKey(Schema.Array(ProjectGrant)),
@@ -217,7 +219,6 @@ export const CreateInviteInput = Schema.Struct({
   expiresInHours: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 90 * 24 })),
   ),
-  maxUses: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))),
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 })
 export type CreateInviteInput = typeof CreateInviteInput.Type
@@ -228,16 +229,16 @@ export type CreatedInvite = typeof CreatedInvite.Type
 
 export const InvitePreview = Schema.Struct({
   workspaceName: Schema.String,
-  email: Schema.NullOr(Schema.String),
+  email: Schema.String,
   role: Schema.Literals(["member", "guest"]),
   expiresAt: Schema.Date,
 })
 export type InvitePreview = typeof InvitePreview.Type
 
+/** No email: the account gets the invite's, so the link cannot claim another address. */
 export const AcceptInviteInput = Schema.Struct({
   token: Schema.String,
   name: PersonName,
-  email: Email,
   password: Password,
   locale: Schema.optionalKey(Locale),
   timezone: Schema.optionalKey(Schema.String),

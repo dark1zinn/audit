@@ -59,14 +59,12 @@ function InvitesPage() {
     mutationFn: (form: HTMLFormElement) => {
       const email = formValue(form, "email").trim()
       const note = formValue(form, "note").trim()
-      const maxUses = Number(formValue(form, "maxUses") || "1")
       return callApi((api) =>
         api.invites.create({
           payload: {
+            email,
             role,
             expiresInHours,
-            maxUses,
-            ...(email === "" ? {} : { email }),
             ...(note === "" ? {} : { note }),
           },
         }),
@@ -122,12 +120,12 @@ function InvitesPage() {
               <Trans>New invite</Trans>
             </CardTitle>
             <CardDescription>
-              <Trans>Leave the email empty to create a link anyone with it can use.</Trans>
+              <Trans>The link works once, for this email address.</Trans>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <form className="grid gap-4 sm:grid-cols-2" onSubmit={onCreate}>
-              <TextField name="email" type="email" width="md" label={t`Email (optional)`} />
+              <TextField name="email" type="email" width="md" label={t`Email`} required />
               <div className="space-y-2">
                 <Label htmlFor="role">
                   <Trans>Role</Trans>
@@ -171,15 +169,6 @@ function InvitesPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <TextField
-                name="maxUses"
-                type="number"
-                width="xs"
-                label={t`Maximum uses`}
-                defaultValue={1}
-                min={1}
-                max={1000}
-              />
               <div className="sm:col-span-2">
                 <TextField name="note" width="lg" label={t`Note (optional)`} maxLength={500} />
               </div>

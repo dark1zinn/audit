@@ -23,6 +23,8 @@ import { IdentityReads, type InviteRecord } from "./ports.ts"
 export const inviteStatus = (row: InviteRecord, now: Date): InviteStatus => {
   if (row.revokedAt !== null) return "revoked"
   if (row.useCount >= row.maxUses) return "used"
+  // Open invites (no email) from before every invite carried one no longer work.
+  if (row.email === null) return "revoked"
   if (row.expiresAt <= now) return "expired"
   return "active"
 }
@@ -169,6 +171,7 @@ export const previewInvite = (token: string) =>
     const ws = yield* reads.findWorkspace()
     if (
       row === undefined ||
+      row.email === null ||
       ws === undefined ||
       inviteStatus(row, new Date()) !== "active" ||
       !(yield* inviterStillAllowed(row))

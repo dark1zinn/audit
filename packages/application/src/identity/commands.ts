@@ -1,5 +1,5 @@
 import { type Actor, actorUserId, CurrentActor } from "@audit/domain/actor"
-import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
+import { Conflict, Forbidden, NotFound } from "@audit/domain/errors"
 import { type InviteId, TeamId, type UserId, UserId as UserIdSchema } from "@audit/domain/ids"
 import {
   AcceptInviteInput,
@@ -161,14 +161,15 @@ export const createInvite = Command.make("invite.create", {
       }
       const token = generateToken()
       const expiresAt = new Date(Date.now() + (input.expiresInHours ?? 7 * DAY_HOURS) * 3_600_000)
+      const email = normalizeEmail(input.email)
       const row = yield* store.insertInvite({
         tokenHash: sha256Hex(token),
-        email: input.email === undefined ? null : normalizeEmail(input.email),
+        email,
         role: input.role,
         teamIds,
         projectGrants,
         expiresAt,
-        maxUses: input.maxUses ?? 1,
+        maxUses: 1,
         createdBy,
         note: input.note ?? null,
       })
@@ -193,9 +194,9 @@ export const createInvite = Command.make("invite.create", {
         version: null,
       })
       const url = new URL(`/join/${token}`, config.url).toString()
-      if (invite.email !== null && (yield* Mailer).enabled) {
+      if ((yield* Mailer).enabled) {
         const jobs = yield* Jobs
-        yield* jobs.enqueue(inviteMailJob, { email: invite.email, url })
+        yield* jobs.enqueue(inviteMailJob, { email, url })
       }
       return { invite, url }
     }),
@@ -241,20 +242,15 @@ export const acceptInvite = Command.make("invite.accept", {
       const row = yield* store.lockInviteByTokenHash(sha256Hex(input.token))
       if (
         row === undefined ||
+        row.email === null ||
         inviteStatus(row, new Date()) !== "active" ||
         !(yield* inviterStillAllowed(row))
       ) {
         return yield* new NotFound({ entity: "invite", id: "token" })
       }
-      if (row.email !== null && row.email !== normalizeEmail(input.email)) {
-        return yield* new ValidationError({
-          message: "This invite is for a different email address",
-          field: "email",
-        })
-      }
       const userId = yield* createAccount({
         name: input.name,
-        email: input.email,
+        email: row.email,
         password: input.password,
         role: row.role,
         invitedBy: row.createdBy,

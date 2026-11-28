@@ -67,7 +67,7 @@ afterAll(() => database.drop())
 describe("every command writes an audit entry", () => {
   test("in the same transaction as its change", async () => {
     const commands: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
-      ["invite.create", () => inviteToken(admin, { role: "member" })],
+      ["invite.create", () => inviteToken(admin, { email: "trail@example.test", role: "member" })],
       [
         "team.created",
         () =>
@@ -201,41 +201,78 @@ describe("idempotency keys", () => {
 })
 
 describe("invites", () => {
-  const accept = (token: string, email: string) =>
+  const accept = (token: string) =>
     exitAs(
       database,
       system,
-    )(identity.acceptInvite.execute({ token, name: "Joiner", email, password: PASSWORD }))
+    )(identity.acceptInvite.execute({ token, name: "Joiner", password: PASSWORD }))
+  const accountsWithEmail = async (email: string) =>
+    (await database.superuser`select count(*)::int as n from "user" where email = ${email}`)[0]
+      .n as number
 
   test("a single-use invite works once", async () => {
-    const token = await inviteToken(admin, { role: "member" })
-    expect(failureTag(await accept(token, "once@example.test"))).toBe("success")
-    expect(failureTag(await accept(token, "twice@example.test"))).toBe("NotFound")
+    const token = await inviteToken(admin, { email: "once@example.test", role: "member" })
+    expect(failureTag(await accept(token))).toBe("success")
+    expect(failureTag(await accept(token))).toBe("NotFound")
   })
 
-  test("an invite bound to an email rejects other addresses", async () => {
-    const token = await inviteToken(admin, { role: "guest", email: "bound@example.test" })
-    expect(failureTag(await accept(token, "other@example.test"))).toBe("ValidationError")
-    expect(failureTag(await accept(token, "Bound@Example.test"))).toBe("success")
+  test("the account takes the invite's email, whatever address the joiner sends", async () => {
+    const token = await inviteToken(admin, { role: "guest", email: "Bound@Example.test" })
+    // An extra email field (an existing account's included) is ignored: the invitee can neither
+    // claim another address nor learn whether one already has an account.
+    const joined = await exitAs(
+      database,
+      system,
+    )(
+      identity.acceptInvite.execute({
+        token,
+        name: "Joiner",
+        email: owner.email,
+        password: PASSWORD,
+      } as never),
+    )
+    expect(failureTag(joined)).toBe("success")
+    expect(await accountsWithEmail("bound@example.test")).toBe(1)
+    expect(await accountsWithEmail(owner.email)).toBe(1)
+  })
+
+  test("an invite without an email cannot be created", async () => {
+    const refused = await exitAs(
+      database,
+      admin.actor,
+    )(identity.createInvite.execute({ role: "member" } as never))
+    expect(failureTag(refused)).not.toBe("success")
+  })
+
+  test("a pending open invite from before emails were required is refused like a revoked one", async () => {
+    const token = "legacy-open-invite-token"
+    await database.superuser`insert into invites (token_hash, email, role, expires_at, max_uses, created_by)
+      values (encode(sha256(${token}::bytea), 'hex'), null, 'member', now() + interval '1 day', 5,
+        ${admin.userId})`
+    expect(failureTag(await exitAs(database, system)(previewInvite(token)))).toBe("NotFound")
+    expect(failureTag(await accept(token))).toBe("NotFound")
+    const [row] = await database.superuser`select use_count from invites
+      where token_hash = encode(sha256(${token}::bytea), 'hex')`
+    expect(row.use_count).toBe(0)
   })
 
   test("revoked and expired invites cannot be used", async () => {
-    const revoked = await inviteToken(admin, { role: "member" })
+    const revoked = await inviteToken(admin, { email: "revoked@example.test", role: "member" })
     const [row] = await database.superuser`select id from invites order by created_at desc limit 1`
     await runAs(database, admin.actor)(identity.revokeInvite.execute(row.id))
-    expect(failureTag(await accept(revoked, "revoked@example.test"))).toBe("NotFound")
+    expect(failureTag(await accept(revoked))).toBe("NotFound")
 
-    const expired = await inviteToken(admin, { role: "member" })
+    const expired = await inviteToken(admin, { email: "expired@example.test", role: "member" })
     await database.superuser`update invites set expires_at = now() - interval '1 minute'
       where id = (select id from invites order by created_at desc limit 1)`
-    expect(failureTag(await accept(expired, "expired@example.test"))).toBe("NotFound")
+    expect(failureTag(await accept(expired))).toBe("NotFound")
   })
 
   test("members cannot invite unless the workspace allows it", async () => {
     const denied = await exitAs(
       database,
       member.actor,
-    )(identity.createInvite.execute({ role: "member" }))
+    )(identity.createInvite.execute({ email: "m1@example.test", role: "member" }))
     expect(failureTag(denied)).toBe("Forbidden")
     await runAs(
       database,
@@ -248,12 +285,19 @@ describe("invites", () => {
     const allowed = await exitAs(
       database,
       member.actor,
-    )(identity.createInvite.execute({ role: "guest" }))
+    )(identity.createInvite.execute({ email: "m2@example.test", role: "guest" }))
     expect(failureTag(allowed)).toBe("success")
     const grantsStillDenied = await exitAs(
       database,
       member.actor,
-    )(identity.createInvite.execute({ role: "member", teamIds: [] as never, projectGrants: [] }))
+    )(
+      identity.createInvite.execute({
+        email: "m3@example.test",
+        role: "member",
+        teamIds: [] as never,
+        projectGrants: [],
+      }),
+    )
     expect(failureTag(grantsStillDenied)).toBe("success")
   })
 
@@ -267,14 +311,14 @@ describe("invites", () => {
       const allowed = await exitAs(
         database,
         member.actor,
-      )(identity.createInvite.execute({ role: "guest" }))
+      )(identity.createInvite.execute({ email: "m4@example.test", role: "guest" }))
       expect(failureTag(allowed)).toBe("success")
       // A value of the wrong type reads as the default: members may not invite.
       await store({ ...before.settings, membersCanInvite: "yes" })
       const denied = await exitAs(
         database,
         member.actor,
-      )(identity.createInvite.execute({ role: "guest" }))
+      )(identity.createInvite.execute({ email: "m5@example.test", role: "guest" }))
       expect(failureTag(denied)).toBe("Forbidden")
     } finally {
       await store(before.settings)
@@ -286,8 +330,12 @@ describe("invites", () => {
       database,
       admin.actor,
     )(identity.createTeam.execute({ name: "Joined", slug: "joined" }))
-    const token = await inviteToken(admin, { role: "member", teamIds: [teamId] })
-    expect(failureTag(await accept(token, "teamed@example.test"))).toBe("success")
+    const token = await inviteToken(admin, {
+      email: "teamed@example.test",
+      role: "member",
+      teamIds: [teamId],
+    })
+    expect(failureTag(await accept(token))).toBe("success")
     const [row] = await database.superuser`select count(*)::int as n from team_members tm
       join "user" u on u.id = tm.user_id where u.email = 'teamed@example.test' and tm.team_id = ${teamId}`
     expect(row.n).toBe(1)
@@ -306,32 +354,30 @@ describe("invites", () => {
           breachedPasswordCheck: on,
         }),
       )
-    const acceptWith = (token: string, email: string) =>
+    const acceptWith = (token: string) =>
       exitAs(
         database,
         system,
-      )(identity.acceptInvite.execute({ token, name: "Joiner", email, password: breached }))
+      )(identity.acceptInvite.execute({ token, name: "Joiner", password: breached }))
     await setCheck(true)
     try {
-      const token = await inviteToken(admin, { role: "member" })
-      const refused = await acceptWith(token, "breached@example.test")
+      const token = await inviteToken(admin, { email: "breached@example.test", role: "member" })
+      const refused = await acceptWith(token)
       expect(
         Exit.isFailure(refused) && Option.getOrUndefined(Cause.findErrorOption(refused.cause)),
       ).toMatchObject({ _tag: "ValidationError", field: "password" })
-      const [row] =
-        await database.superuser`select count(*)::int as n from "user" where email = 'breached@example.test'`
-      expect(row.n).toBe(0)
+      expect(await accountsWithEmail("breached@example.test")).toBe(0)
       // The refusal did not use up the single-use invite.
-      expect(failureTag(await accept(token, "breached@example.test"))).toBe("success")
+      expect(failureTag(await accept(token))).toBe("success")
     } finally {
       await setCheck(false)
     }
-    const token = await inviteToken(admin, { role: "member" })
-    expect(failureTag(await acceptWith(token, "unchecked@example.test"))).toBe("success")
+    const token = await inviteToken(admin, { email: "unchecked@example.test", role: "member" })
+    expect(failureTag(await acceptWith(token))).toBe("success")
   })
 
   test("accepting refuses an unknown time zone", async () => {
-    const token = await inviteToken(admin, { role: "member" })
+    const token = await inviteToken(admin, { email: "martian@example.test", role: "member" })
     const refused = await exitAs(
       database,
       system,
@@ -339,7 +385,6 @@ describe("invites", () => {
       identity.acceptInvite.execute({
         token,
         name: "Martian",
-        email: "martian@example.test",
         password: PASSWORD,
         timezone: "Mars/Olympus",
       }),
@@ -347,17 +392,15 @@ describe("invites", () => {
     expect(
       Exit.isFailure(refused) && Option.getOrUndefined(Cause.findErrorOption(refused.cause)),
     ).toMatchObject({ _tag: "ValidationError", field: "timezone" })
-    const [row] =
-      await database.superuser`select count(*)::int as n from "user" where email = 'martian@example.test'`
-    expect(row.n).toBe(0)
+    expect(await accountsWithEmail("martian@example.test")).toBe(0)
   })
 })
 
-const acceptLate = (token: string, email: string) =>
+const acceptLate = (token: string) =>
   exitAs(
     database,
     system,
-  )(identity.acceptInvite.execute({ token, name: "Late joiner", email, password: PASSWORD }))
+  )(identity.acceptInvite.execute({ token, name: "Late joiner", password: PASSWORD }))
 const inviteRevokedAt = async (token: string) => {
   const [row] = await database.superuser`
     select revoked_at from invites where token_hash = encode(sha256(${token}::bytea), 'hex')`
@@ -367,18 +410,24 @@ const inviteRevokedAt = async (token: string) => {
 describe("invites after their creator changes", () => {
   test("deactivating the creator revokes their pending invites", async () => {
     const inviter = await addPerson(database, owner, "Ivy", "admin")
-    const token = await inviteToken(inviter, { role: "member", maxUses: 10 })
+    const token = await inviteToken(inviter, {
+      email: "after-deactivation@example.test",
+      role: "member",
+    })
     await runAs(database, owner.actor)(identity.deactivateMember.execute(inviter.userId))
     expect(await inviteRevokedAt(token)).not.toBeNull()
-    expect(failureTag(await acceptLate(token, "after-deactivation@example.test"))).toBe("NotFound")
+    expect(failureTag(await acceptLate(token))).toBe("NotFound")
   })
 
   test("deleting the creator revokes their pending invites", async () => {
     const inviter = await addPerson(database, owner, "Del", "admin")
-    const token = await inviteToken(inviter, { role: "member", maxUses: 10 })
+    const token = await inviteToken(inviter, {
+      email: "after-deletion@example.test",
+      role: "member",
+    })
     await runAs(database, owner.actor)(deleteMember.execute(inviter.userId))
     expect(await inviteRevokedAt(token)).not.toBeNull()
-    expect(failureTag(await acceptLate(token, "after-deletion@example.test"))).toBe("NotFound")
+    expect(failureTag(await acceptLate(token))).toBe("NotFound")
   })
 
   test("an invite with grants stops working once its creator can no longer grant", async () => {
@@ -387,19 +436,23 @@ describe("invites after their creator changes", () => {
       database,
       admin.actor,
     )(identity.createTeam.execute({ name: "Demoted grants", slug: "demoted-grants" }))
-    const token = await inviteToken(inviter, { role: "member", teamIds: [teamId], maxUses: 10 })
+    const token = await inviteToken(inviter, {
+      email: "after-demotion@example.test",
+      role: "member",
+      teamIds: [teamId],
+    })
     await runAs(
       database,
       owner.actor,
     )(identity.changeRole.execute({ userId: inviter.userId, role: "member" }))
     expect(failureTag(await exitAs(database, system)(previewInvite(token)))).toBe("NotFound")
-    expect(failureTag(await acceptLate(token, "after-demotion@example.test"))).toBe("NotFound")
+    expect(failureTag(await acceptLate(token))).toBe("NotFound")
   })
 
   test("an invite by a creator still allowed to invite keeps working", async () => {
     const inviter = await addPerson(database, owner, "Kept", "admin")
-    const token = await inviteToken(inviter, { role: "member" })
-    expect(failureTag(await acceptLate(token, "still-valid@example.test"))).toBe("success")
+    const token = await inviteToken(inviter, { email: "still-valid@example.test", role: "member" })
+    expect(failureTag(await acceptLate(token))).toBe("success")
   })
 })
 

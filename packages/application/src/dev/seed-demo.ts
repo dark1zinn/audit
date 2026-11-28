@@ -236,11 +236,11 @@ const invitePeople = (owner: Owner) =>
     for (const name of PEOPLE) {
       const email = `${name.toLowerCase().replaceAll(" ", ".")}@example.test`
       const invite = yield* identity.createInvite
-        .execute({ role: "member" })
+        .execute({ email, role: "member" })
         .pipe(Effect.provideService(CurrentActor, owner.actor))
       const token = invite.url.split("/join/")[1] ?? ""
       const userId = yield* identity.acceptInvite
-        .execute({ token, name, email, password: DEMO_PASSWORD })
+        .execute({ token, name, password: DEMO_PASSWORD })
         .pipe(Effect.provideService(CurrentActor, SYSTEM))
       people.push({ userId, actor: { _tag: "user", userId, role: "member" } })
     }

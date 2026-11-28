@@ -162,14 +162,7 @@
                       "type": "string"
                     },
                     "email": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": "string"
                     },
                     "role": {
                       "type": "string",
@@ -287,11 +280,6 @@
                     "minLength": 1,
                     "maxLength": 120
                   },
-                  "email": {
-                    "type": "string",
-                    "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-                    "maxLength": 320
-                  },
                   "password": {
                     "type": "string",
                     "minLength": 5,
@@ -305,7 +293,7 @@
                     "type": "string"
                   }
                 },
-                "required": ["token", "name", "email", "password"],
+                "required": ["token", "name", "password"],
                 "additionalProperties": false
               }
             }
@@ -2101,17 +2089,12 @@
                     "minimum": 1,
                     "maximum": 2160
                   },
-                  "maxUses": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 1000
-                  },
                   "note": {
                     "type": "string",
                     "maxLength": 500
                   }
                 },
-                "required": ["role"],
+                "required": ["email", "role"],
                 "additionalProperties": false
               }
             }

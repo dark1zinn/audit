@@ -1987,6 +1987,7 @@ msgstr "Effective access"
 
 #: ../../apps/web/src/routes/_app.admin.email.tsx
 #: ../../apps/web/src/routes/_app.admin.index.tsx
+#: ../../apps/web/src/routes/_app.admin.invites.tsx
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 #: ../../apps/web/src/routes/_app.admin.tsx
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
@@ -1999,8 +2000,8 @@ msgid "Email"
 msgstr "Email"
 
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
-msgid "Email (optional)"
-msgstr "Email (optional)"
+#~ msgid "Email (optional)"
+#~ msgstr "Email (optional)"
 
 #: ../../apps/web/src/components/actions/member-actions.ts
 msgid "Email copied"
@@ -2663,8 +2664,8 @@ msgid "Leave message retention empty to keep messages indefinitely."
 msgstr "Leave message retention empty to keep messages indefinitely."
 
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
-msgid "Leave the email empty to create a link anyone with it can use."
-msgstr "Leave the email empty to create a link anyone with it can use."
+#~ msgid "Leave the email empty to create a link anyone with it can use."
+#~ msgstr "Leave the email empty to create a link anyone with it can use."
 
 #: ../../apps/web/src/components/actions/channel-actions.ts
 msgid "Left channel"
@@ -2865,8 +2866,8 @@ msgid "Marked as unread"
 msgstr "Marked as unread"
 
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
-msgid "Maximum uses"
-msgstr "Maximum uses"
+#~ msgid "Maximum uses"
+#~ msgstr "Maximum uses"
 
 #: ../../apps/web/src/components/actions/event-actions.ts
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
@@ -5108,6 +5109,10 @@ msgstr "The key is stored sealed and is never shown again."
 #: ../../apps/web/src/components/project-create-dialog.tsx
 msgid "The key prefixes task numbers, for example ABC-12."
 msgstr "The key prefixes task numbers, for example ABC-12."
+
+#: ../../apps/web/src/routes/_app.admin.invites.tsx
+msgid "The link works once, for this email address."
+msgstr "The link works once, for this email address."
 
 #: ../../apps/web/src/components/actions/message-actions.ts
 msgid "The message is removed for everyone."

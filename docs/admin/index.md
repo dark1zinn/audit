@@ -37,12 +37,13 @@ member:
 
 Create invitations with:
 
+- Email (required): the new account gets this address.
 - Role: `member` or `guest`.
 - Expiry in hours (1–2160; default 7 days).
-- Maximum uses (1–1000; default 1).
 - Teams to join, project grants, and an internal note.
 
-The invite link is shown once. **Revoke** disables an invite; the event is recorded.
+The invite link is shown once and works once. **Revoke** disables an invite; the event is recorded.
+Open invites without an email, created by earlier versions, no longer work and are listed as revoked.
 
 ## Teams
 

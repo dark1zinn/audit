@@ -69,12 +69,12 @@ export const addPerson = async (
   const created = await runAs(
     database,
     inviter.actor,
-  )(identity.createInvite.execute({ role: role === "guest" ? "guest" : "member" }))
+  )(identity.createInvite.execute({ email, role: role === "guest" ? "guest" : "member" }))
   const token = created.url.split("/join/")[1]!
   const userId = await runAs(
     database,
     system,
-  )(identity.acceptInvite.execute({ token, name, email, password: PASSWORD }))
+  )(identity.acceptInvite.execute({ token, name, password: PASSWORD }))
   if (role === "admin") {
     await runAs(database, inviter.actor)(identity.changeRole.execute({ userId, role: "admin" }))
   }
