@@ -25,7 +25,7 @@ import {
   workspace,
   workspaceMembers,
 } from "@audit/db/schema"
-import type { UserId } from "@audit/domain/ids"
+import type { FileId, UserId } from "@audit/domain/ids"
 import type { ResourceRole } from "@audit/domain/roles"
 import type { SignupPolicy } from "@audit/domain/identity/schema"
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
@@ -88,6 +88,35 @@ export const AdminStoreLive = Layer.effect(
           .set({ logoFileId: fileId, updatedAt: new Date() })
           .where(eq(workspace.id, 1))
           .pipe(Effect.asVoid, Effect.orDie),
+      lockWorkspaceLogo: () =>
+        db
+          .select({ logoFileId: workspace.logoFileId })
+          .from(workspace)
+          .where(eq(workspace.id, 1))
+          .for("update")
+          .pipe(
+            Effect.map((rows) => (rows[0]?.logoFileId ?? null) as FileId | null),
+            Effect.orDie,
+          ),
+      isLogoFile: (fileId) =>
+        db
+          .select({ id: entities.id })
+          .from(entities)
+          .innerJoin(files, eq(files.id, entities.id))
+          .where(
+            and(
+              eq(entities.id, fileId),
+              eq(entities.type, "file"),
+              isNull(entities.parentId),
+              isNull(entities.projectId),
+              isNull(entities.deletedAt),
+            ),
+          )
+          .limit(1)
+          .pipe(
+            Effect.map((rows) => rows.length > 0),
+            Effect.orDie,
+          ),
       existsUserWithEmail: (email) =>
         db
           .select({ id: user.id })

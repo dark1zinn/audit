@@ -81,6 +81,13 @@ export interface AdminStoreShape {
   readonly insertLogoFile: (file: LogoFile) => Effect.Effect<void>
   /** Points the workspace logo at `fileId` and bumps `updated_at`. */
   readonly updateWorkspaceLogo: (fileId: FileId) => Effect.Effect<void>
+  /**
+   * The current workspace logo, locking the workspace row (`FOR UPDATE`); must run inside
+   * `Transactions.withTransaction`.
+   */
+  readonly lockWorkspaceLogo: () => Effect.Effect<FileId | null>
+  /** Whether `fileId` is a live file `uploadLogo` created: a file entity with no parent or project. */
+  readonly isLogoFile: (fileId: FileId) => Effect.Effect<boolean>
   /** Whether an account with this (normalized) email exists. */
   readonly existsUserWithEmail: (email: string) => Effect.Effect<boolean>
   /** Revokes unused, unrevoked self sign-up invites (no creator) for `email`. */

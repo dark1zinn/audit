@@ -21,7 +21,7 @@ import { Authz } from "../authz.ts"
 import { Mailer } from "../notifications/mail.ts"
 import { cleanupOrphanedFiles } from "../files/cleanup.ts"
 import { currentUser } from "../current-user.ts"
-import { createEntity } from "../entities.ts"
+import { createEntity, softDeleteEntity } from "../entities.ts"
 import { FileContent, reserveStorage } from "../files/commands.ts"
 import { cleanFileName } from "../files/media.ts"
 import { MediaProcessor } from "../files/ports.ts"
@@ -67,12 +67,31 @@ export const updateSecurity = Command.make("admin.updateSecurity", {
     }),
 })
 
+/** Soft-deletes the logo `next` replaces, so the purge removes its row and blob. */
+const retireLogo = (previous: FileId | null, next: FileId) =>
+  previous === null || previous === next ? Effect.void : softDeleteEntity(previous)
+
+/**
+ * The logo may only point at a file `uploadLogo` created; any other id (an attachment, a missing
+ * file) gets the same refusal, so the answer tells nothing about it.
+ */
 export const updateBranding = Command.make("admin.updateBranding", {
   input: BrandingInput,
   output: BrandingInput,
   authorize: () => requireSettings(),
   run: (input) =>
     Effect.gen(function* () {
+      const store = yield* AdminStore
+      if (input.logoFileId !== undefined) {
+        const previous = yield* store.lockWorkspaceLogo()
+        if (input.logoFileId !== previous && !(yield* store.isLogoFile(input.logoFileId))) {
+          return yield* new ValidationError({
+            message: "Upload the logo through the branding page",
+            field: "logoFileId",
+          })
+        }
+        yield* retireLogo(previous, input.logoFileId)
+      }
       yield* saveSettings(
         { accentColor: input.accentColor, defaultTheme: input.defaultTheme },
         {
@@ -280,7 +299,9 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
         projectId: null,
       })
       yield* store.insertLogoFile({ id, storageKey, name, mime, size, sha256, uploadedBy: userId })
+      const previous = yield* store.lockWorkspaceLogo()
       yield* store.updateWorkspaceLogo(id)
+      yield* retireLogo(previous, id)
       yield* record({
         action: "workspace.branding_updated",
         entityId: id,
