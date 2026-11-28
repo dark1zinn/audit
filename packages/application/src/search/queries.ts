@@ -186,9 +186,14 @@ export const search = (query: SearchQuery) =>
       collected = yield* collect("all", cursor.keyset, need)
     } else if (mode === "fts") {
       collected = yield* collect("fts", cursor.keyset, need)
-      if (collected.rows.length === 0 && collected.resume === null && cursor.keyset === null) {
-        mode = "trgm"
-        collected = yield* collect("trgm", null, need)
+      if (collected.rows.length === 0 && cursor.keyset === null) {
+        // No visible word match within the budget: try similar titles. If those find nothing
+        // either, a cut-short word scan keeps its cursor so the search can go further.
+        const similar = yield* collect("trgm", null, need)
+        if (similar.rows.length > 0 || collected.resume === null) {
+          mode = "trgm"
+          collected = similar
+        }
       }
     } else {
       collected = yield* collect("trgm", cursor.keyset, need)

@@ -4517,6 +4517,10 @@ msgstr ""
 msgid "Search filters"
 msgstr ""
 
+#: ../../apps/web/src/routes/_app.search.tsx
+msgid "Search further"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.admin.maintenance.tsx
 msgid "Search index"
 msgstr ""

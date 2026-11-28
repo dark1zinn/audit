@@ -4517,6 +4517,10 @@ msgstr "Buscar documentos para vincular"
 msgid "Search filters"
 msgstr "Filtros de búsqueda"
 
+#: ../../apps/web/src/routes/_app.search.tsx
+msgid "Search further"
+msgstr "Buscar más"
+
 #: ../../apps/web/src/routes/_app.admin.maintenance.tsx
 msgid "Search index"
 msgstr "Índice de búsqueda"

@@ -41,7 +41,7 @@ beforeAll(async () => {
     database,
     owner.actor,
   )(defaultBoardId(open.id as ProjectId))) as BoardId
-  for (const title of ["quokka open one", "quokka open two", "quokka open three"]) {
+  for (const title of ["quokka open one", "quokka open two", "quokka open three", "quokke"]) {
     await runAs(database, owner.actor)(createTask.execute({ boardId: board, title }))
   }
 }, 120_000)
@@ -75,7 +75,8 @@ test("a search reads a bounded number of candidates however many matches are hid
       limit: 2,
       ...(cursor === null ? {} : { cursor }),
     })
-    expect(scanned).toBeLessThanOrEqual(SCAN_BUDGET)
+    // The first page may add a similar-title scan when the word scan found nothing visible.
+    expect(scanned).toBeLessThanOrEqual(pages === 0 ? 2 * SCAN_BUDGET : SCAN_BUDGET)
     hits.push(...page.hits)
     cursor = page.nextCursor
     if (cursor === null) break
@@ -86,5 +87,12 @@ test("a search reads a bounded number of candidates however many matches are hid
     "quokka open one",
     "quokka open three",
     "quokka open two",
+    "quokke",
   ])
+}, 120_000)
+
+test("a first page with no visible word match within the budget falls back to similar titles", async () => {
+  const { page } = await searchCounting({ q: "quokka", limit: 10 })
+  expect(page.hits.length).toBeGreaterThan(0)
+  expect(page.hits.every((hit) => !hit.title.includes("secret"))).toBe(true)
 }, 120_000)
