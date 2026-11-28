@@ -46,6 +46,7 @@ import { scheduleReminders } from "./reminders.ts"
 import { type ParsedEvent, parseIcs } from "./ics.ts"
 import { CalendarStore, type EventRow } from "./ports.ts"
 import { newId } from "../shared/ids.ts"
+import { assertWritable } from "../projects/read.ts"
 
 export type { EventRow }
 
@@ -270,6 +271,10 @@ const calendarSummary = (id: CalendarId) =>
     return row
   })
 
+/** Archived projects are read-only: refuses writes to a project calendar or its events. */
+const writableProject = (projectId: ProjectId | null) =>
+  projectId === null ? Effect.void : assertWritable(projectId)
+
 const calendarOf = (id: CalendarId) =>
   Effect.gen(function* () {
     const store = yield* CalendarStore
@@ -342,6 +347,7 @@ export const createCalendar = Command.make("calendar.create", {
       const userId = yield* currentUser("calendar.create")
       const teamId = input.teamId ?? null
       const projectId = input.projectId ?? null
+      yield* writableProject(projectId)
       const id = yield* newId<CalendarId>()
       yield* createEntity({
         id,
@@ -385,6 +391,7 @@ export const updateCalendar = Command.make("calendar.update", {
       const row = yield* lockEntity(calendarId, "calendar")
       yield* checkVersion(row, patch.version)
       const cal = yield* calendarOf(calendarId)
+      yield* writableProject(cal.projectId)
       yield* store.updateCalendar(calendarId, patch)
       yield* touchEntity(calendarId, patch.name !== undefined ? { title: patch.name } : {})
       yield* record({
@@ -410,6 +417,7 @@ export const deleteCalendar = Command.make("calendar.delete", {
       const userId = yield* currentUser("calendar.delete")
       const calendarId = rawId as CalendarId
       const cal = yield* calendarOf(calendarId)
+      yield* writableProject(cal.projectId)
       // Its events go with it, stamped alike, and its materialised access is dropped.
       yield* store.softDeleteCalendar(calendarId, new Date())
       yield* authz.rebuild({ containerId: calendarId })
@@ -434,6 +442,7 @@ export const createEvent = Command.make("event.create", {
       const userId = yield* currentUser("event.create")
       const calendarId = event.calendarId as CalendarId
       const cal = yield* calendarOf(calendarId)
+      yield* writableProject(cal.projectId)
       yield* checkTiming(event)
       const attendees = distinctAttendees(event.attendees)
       const reminders = [...new Set(event.reminders)]
@@ -778,6 +787,7 @@ export const updateEvent = Command.make("event.update", {
       const row = yield* loadEventRow(eventId)
       const series = row.recurrenceParentId ? yield* loadEventRow(row.recurrenceParentId) : row
       yield* checkOccurrence(series, patch.occurrenceStart)
+      yield* writableProject(yield* projectIdOf(series.id))
       const occurrence = new Date(patch.occurrenceStart ?? row.originalStart ?? row.startsAt)
       const recurring = series.rrule !== null
       // The row the caller edited: an occurrence keeps its own fields; a lone override follows its series.
@@ -873,6 +883,8 @@ export const linkEvent = Command.make("event.link", {
       const actorId = yield* currentUser("event.link")
       const row = yield* loadEventRow(rawId as EventId)
       const seriesId = (row.recurrenceParentId ?? row.id) as EventId
+      const cal = yield* calendarOf(row.calendarId)
+      yield* writableProject(cal.projectId)
       const targetId = yield* readableLinkTarget(kind, rawTarget as EntityId)
       const current = yield* scheduledTargets(seriesId)
       if (current.includes(targetId)) return
@@ -881,7 +893,6 @@ export const linkEvent = Command.make("event.link", {
         "scheduled_for",
         [...current, targetId].map((id) => ({ targetId: id })),
       ).pipe(Effect.orDie)
-      const cal = yield* calendarOf(row.calendarId)
       yield* record({
         action: "event.linked",
         entityId: seriesId as EntityId,
@@ -902,6 +913,8 @@ export const unlinkEvent = Command.make("event.unlink", {
       const actorId = yield* currentUser("event.unlink")
       const row = yield* loadEventRow(rawId as EventId)
       const seriesId = (row.recurrenceParentId ?? row.id) as EventId
+      const cal = yield* calendarOf(row.calendarId)
+      yield* writableProject(cal.projectId)
       const current = yield* scheduledTargets(seriesId)
       const remaining = current.filter((id) => id !== rawTarget)
       if (remaining.length === current.length) return
@@ -910,7 +923,6 @@ export const unlinkEvent = Command.make("event.unlink", {
         "scheduled_for",
         remaining.map((id) => ({ targetId: id })),
       ).pipe(Effect.orDie)
-      const cal = yield* calendarOf(row.calendarId)
       yield* record({
         action: "event.unlinked",
         entityId: seriesId as EntityId,
@@ -938,6 +950,7 @@ export const deleteEvent = Command.make("event.delete", {
       yield* checkOccurrence(series, patch.occurrenceStart)
       const calendarId = series.calendarId as CalendarId
       const projectId = yield* projectIdOf(series.id)
+      yield* writableProject(projectId)
       const occurrence = new Date(patch.occurrenceStart ?? row.originalStart ?? row.startsAt)
       if (series.rrule === null) {
         yield* softDeleteEntity(series.id)
@@ -992,13 +1005,14 @@ export const rsvp = Command.make("event.rsvp", {
       const userId = yield* currentUser("event.rsvp")
       const row = yield* loadEventRow(eventId)
       const seriesId = (row.recurrenceParentId ?? row.id) as EventId
+      const projectId = yield* projectIdOf(seriesId)
+      yield* writableProject(projectId)
       const attendee = yield* store.findUserAttendee(seriesId, userId)
       if (!attendee)
         return yield* Effect.fail(
           new Forbidden({ action: "event.rsvp", message: "only invited attendees can respond" }),
         )
       yield* store.updateAttendeeResponse(seriesId, userId, response)
-      const projectId = yield* projectIdOf(seriesId)
       yield* record({
         action: "event.rsvp_changed",
         entityId: seriesId,
@@ -1047,6 +1061,7 @@ export const importIcs = Command.make("calendar.import", {
       const userId = yield* currentUser("calendar.import")
       const calendarId = rawId as CalendarId
       const cal = yield* calendarOf(calendarId)
+      yield* writableProject(cal.projectId)
       const items = parseIcs(ics)
       yield* checkImport(items)
       const seriesByUid = new Map<string, EventId>()
