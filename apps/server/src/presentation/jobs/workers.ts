@@ -4,7 +4,7 @@ import { embeddingSyncJob, syncEntity } from "@audit/application/ai/sync"
 import { aiRetentionJob, purgeAiConversations } from "@audit/application/ai/retention"
 import { aiProposalExpireJob, expireProposals } from "@audit/application/ai/proposals"
 import { AI_DIGEST_CRON, aiDigestJob, runAiDigests } from "@audit/application/ai/digest"
-import { docUpkeep, docUpkeepJob, startDocUpkeepIndexer } from "@audit/application/ai/doc-upkeep"
+import { docUpkeepJob, reviewDoc, startDocUpkeepIndexer } from "@audit/application/ai/doc-upkeep"
 import { docFreshness, docFreshnessJob } from "@audit/application/docs/freshness"
 import {
   compactDocs,
@@ -39,6 +39,7 @@ import { deliverJob } from "@audit/application/notifications/notify"
 import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications/account-mail"
 import { CurrentActor } from "@audit/domain/actor"
 import type { ApplicationServices } from "@audit/application/services"
+import type { DocId } from "@audit/domain/ids"
 import { Jobs } from "@audit/application/shared/jobs"
 import { Effect, Layer } from "effect"
 
@@ -126,15 +127,13 @@ export const jobWorkersLayer = Layer.effectDiscard(
       purgeAiConversations.execute({}).pipe(asSystem, Effect.provide(context)),
     )
     yield* jobs.work(docUpkeepJob, ({ docId }) =>
-      docUpkeep.execute({ docId }).pipe(asSystem, Effect.provide(context)),
+      reviewDoc(docId as DocId).pipe(asSystem, Effect.provide(context)),
     )
     yield* jobs.work(aiProposalExpireJob, () =>
       expireProposals().pipe(asSystem, Effect.provide(context)),
     )
     yield* jobs.schedule(aiProposalExpireJob, AI_PROPOSAL_EXPIRE_CRON, {})
-    yield* jobs.work(aiDigestJob, () =>
-      runAiDigests.execute({}).pipe(asSystem, Effect.provide(context)),
-    )
+    yield* jobs.work(aiDigestJob, () => runAiDigests.pipe(asSystem, Effect.provide(context)))
     yield* jobs.schedule(aiDigestJob, AI_DIGEST_CRON, {})
     yield* jobs.schedule(dueSoonJob, REMINDER_CRON, {})
     yield* jobs.schedule(overdueJob, REMINDER_CRON, {})

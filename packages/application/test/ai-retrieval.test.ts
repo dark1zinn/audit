@@ -28,8 +28,10 @@ import { jsonToState } from "@audit/editor/ydoc"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
 import { and, eq } from "drizzle-orm"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Stream } from "effect"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
+import * as LanguageModel from "effect/ai/LanguageModel"
+import type * as Response from "effect/ai/Response"
 
 const DIMS = 1536
 const EMBED_A = "embed-a"
@@ -82,6 +84,40 @@ const modelsWith = (
 })
 
 const quiet = (): FakeReply => ({ text: "{}" })
+
+/**
+ * A chat model that records, at each call, how many of the test database's connections sit idle
+ * inside an open transaction: a caller holding one across the model call shows up here.
+ */
+const probingModels = (
+  reply: () => FakeReply,
+  idleInTransaction: Array<number>,
+): AiModelsShape => ({
+  language: () =>
+    Layer.effect(
+      LanguageModel.LanguageModel,
+      LanguageModel.make({
+        generateText: () =>
+          Effect.promise(async (): Promise<Array<Response.PartEncoded>> => {
+            const [row] = await database.superuser`
+              select count(*)::int as n from pg_stat_activity
+              where datname = current_database() and state like 'idle in transaction%'`
+            idleInTransaction.push(Number(row?.n ?? 0))
+            const answer = reply()
+            return [
+              { type: "text", text: answer.text },
+              {
+                type: "finish",
+                reason: "stop",
+                usage: { inputTokens: { total: 0 }, outputTokens: { total: 0 } },
+              } as unknown as Response.PartEncoded,
+            ]
+          }),
+        streamText: () => Stream.die("streamText is not used here"),
+      }),
+    ),
+  embedding: () => countingEmbeddings({ inputs: 0 }),
+})
 
 const runWith = <A, E>(
   actor: Actor,
@@ -387,6 +423,32 @@ describe("doc upkeep", () => {
     )
     expect(suggestions).toHaveLength(0)
   })
+
+  test("calls the model with no transaction open", async () => {
+    const doc = await runAs(
+      database,
+      owner.actor,
+    )(createDoc.execute({ parentId: spaceId, title: "Probe notes" }))
+    const docId = doc.id as DocId
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      saveDocContent.execute({
+        docId,
+        ydocState: jsonToState(paragraph("Sprint 12 is due Friday.")),
+      }),
+    )
+    await database.superuser`update entities set restricted = true where id = ${docId}`
+    await database.superuser`
+      insert into access_entries (resource_id, principal_type, principal_id, role)
+      values (${docId}, 'user', ${owner.userId}, 'editor')`
+    await database.superuser`
+      insert into "references" (source_id, target_id, kind) values (${docId}, ${secretTaskId}, 'link')`
+    const idle: Array<number> = []
+    await runWith(system, probingModels(quiet, idle), reviewDoc(docId))
+    expect(idle).toEqual([0])
+  })
 })
 
 describe("weekly digest", () => {
@@ -408,7 +470,7 @@ describe("weekly digest", () => {
   const digestReply = (): FakeReply => ({ text: JSON.stringify({ summary: "- One task changed" }) })
 
   test("posts nothing for a project that has not opted in", async () => {
-    await runWith(system, modelsWith(digestReply), runAiDigests.execute({}))
+    await runWith(system, modelsWith(digestReply), runAiDigests)
     expect(await digestMessages()).toHaveLength(0)
   })
 
@@ -417,10 +479,17 @@ describe("weekly digest", () => {
       database,
       owner.actor,
     )(setAiDigest.execute({ projectId: digestProjectId, enabled: true }))
-    await runWith(system, modelsWith(digestReply), runAiDigests.execute({}))
+    await runWith(system, modelsWith(digestReply), runAiDigests)
     const posted = await digestMessages()
     expect(posted).toHaveLength(1)
     expect(posted[0]?.authorId).toBe(owner.userId)
+  })
+
+  test("calls the model with no transaction open", async () => {
+    const idle: Array<number> = []
+    await runWith(system, probingModels(digestReply, idle), runAiDigests)
+    expect(idle.length).toBeGreaterThan(0)
+    expect(idle.every((count) => count === 0)).toBe(true)
   })
 
   test("leaves tasks under a restricted board out of the summary", async () => {
@@ -437,7 +506,7 @@ describe("weekly digest", () => {
         prompts.push(prompt)
         return digestReply()
       }),
-      runAiDigests.execute({}),
+      runAiDigests,
     )
     expect(prompts.join("\n")).not.toContain("Secret acquisition plan")
   })

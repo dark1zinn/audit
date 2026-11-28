@@ -201,8 +201,9 @@ const buildPrompt = (
   ].join("\n")
 
 /**
- * Reviews one doc. Runs as the system actor; does nothing when AI is off for the review, the doc
- * has no author to attribute suggestions to, or no linked sources remain.
+ * Reviews one doc. Runs as the system actor from the upkeep job; does nothing when AI is off for
+ * the review, the doc has no author to attribute suggestions to, or no linked sources remain. The
+ * model is called outside any transaction; each suggestion is then written in its own command.
  */
 export const reviewDoc = (docId: DocId) =>
   Effect.gen(function* () {
@@ -232,13 +233,6 @@ export const reviewDoc = (docId: DocId) =>
       yield* createSuggestion.execute({ docId, authorId, ...finding })
     }
   })
-
-export const docUpkeep = Command.make("doc.upkeep.run", {
-  input: Schema.Struct({ docId: Schema.String }),
-  output: Schema.Void,
-  authorize: () => Effect.void,
-  run: ({ docId }) => reviewDoc(docId as DocId),
-})
 
 /** Loads an AI suggestion comment on a doc, failing when it is missing or not a suggestion. */
 const loadSuggestion = (commentId: CommentId) =>

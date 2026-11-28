@@ -50,39 +50,29 @@ export const setAiDigest = Command.make("project.ai_digest.set", {
     }),
 })
 
-/** Posts one project's digest. Runs as the system actor from the weekly job. */
-export const postDigest = Command.make("ai.digest.post", {
-  input: Schema.Struct({ projectId: Schema.String }),
+/**
+ * Writes one generated digest into the project's channel, in one short transaction. Skips when the
+ * digest was turned off, changed author or lost its channel while the model ran.
+ */
+const writeDigest = Command.make("ai.digest.post", {
+  input: Schema.Struct({
+    projectId: Schema.String,
+    channelId: Schema.String,
+    authorId: Schema.String,
+    summary: Schema.String,
+  }),
   output: Schema.Void,
   authorize: () => Effect.void,
-  run: ({ projectId }) =>
+  run: (input) =>
     Effect.gen(function* () {
       const store = yield* AiUpkeepStore
-      const project = yield* store.findDigestProject(projectId as ProjectId)
-      if (project === undefined || !project.aiDigest || project.enabledBy === null) return
-      const enabledBy = project.enabledBy
-      const authz = yield* Authz
-      if ((yield* authz.workspaceRole(enabledBy)) === null) return
+      const project = yield* store.findDigestProject(input.projectId as ProjectId)
+      if (project === undefined || !project.aiDigest || project.enabledBy !== input.authorId) return
       const channelId = yield* store.findDigestChannel(project.id)
-      if (channelId === undefined) return
-      const since = new Date(Date.now() - DIGEST_WINDOW_DAYS * 24 * 60 * 60 * 1000)
-      // Only tasks the author can see, with nothing restricted between them and the project: the
-      // public channel's readers may not see restricted items even when the author can.
-      const changed = yield* store.listDigestTaskTitles(enabledBy, project.id, since, MAX_ITEMS)
-      if (changed.length === 0) return
-      const prompt = [
-        "Summarize this project's activity for the week in at most six short bullet points.",
-        "Use only the items below. Do not invent work.",
-        "",
-        ...changed.map((title) => `- ${title}`),
-      ].join("\n")
-      const digest = yield* generateStructured(enabledBy, "summaries", prompt, Digest).pipe(
-        Effect.catch((error) => Effect.logInfo("ai digest skipped", error).pipe(Effect.as(null))),
-      )
-      if (digest === null) return
+      if (channelId !== input.channelId) return
+      const enabledBy = project.enabledBy
       const messageId = yield* newId<MessageId>()
-      const bodyText = digest.summary.trim()
-      if (bodyText === "") return
+      const bodyText = input.summary
       yield* createEntity({
         id: messageId as EntityId,
         type: "message",
@@ -114,19 +104,47 @@ export const postDigest = Command.make("ai.digest.post", {
     }),
 })
 
-/** Weekly run: posts a digest for every project that opted in. */
-export const runAiDigests = Command.make("ai.digest.run", {
-  input: Schema.Struct({}),
-  output: Schema.Void,
-  authorize: () => Effect.void,
-  run: () =>
-    Effect.gen(function* () {
-      const store = yield* AiUpkeepStore
-      const projectIds = yield* store.listDigestProjectIds
-      for (const projectId of projectIds) {
-        yield* postDigest
-          .execute({ projectId })
-          .pipe(Effect.catchCause((cause) => Effect.logWarning("ai digest failed", cause)))
-      }
-    }),
+/**
+ * Posts one project's digest. Runs as the system actor from the weekly job. The model is called
+ * outside any transaction; only the post is written in one.
+ */
+export const postDigest = (projectId: ProjectId) =>
+  Effect.gen(function* () {
+    const store = yield* AiUpkeepStore
+    const project = yield* store.findDigestProject(projectId)
+    if (project === undefined || !project.aiDigest || project.enabledBy === null) return
+    const enabledBy = project.enabledBy
+    const authz = yield* Authz
+    if ((yield* authz.workspaceRole(enabledBy)) === null) return
+    const channelId = yield* store.findDigestChannel(project.id)
+    if (channelId === undefined) return
+    const since = new Date(Date.now() - DIGEST_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+    // Only tasks the author can see, with nothing restricted between them and the project: the
+    // public channel's readers may not see restricted items even when the author can.
+    const changed = yield* store.listDigestTaskTitles(enabledBy, project.id, since, MAX_ITEMS)
+    if (changed.length === 0) return
+    const prompt = [
+      "Summarize this project's activity for the week in at most six short bullet points.",
+      "Use only the items below. Do not invent work.",
+      "",
+      ...changed.map((title) => `- ${title}`),
+    ].join("\n")
+    const digest = yield* generateStructured(enabledBy, "summaries", prompt, Digest).pipe(
+      Effect.catch((error) => Effect.logInfo("ai digest skipped", error).pipe(Effect.as(null))),
+    )
+    if (digest === null) return
+    const summary = digest.summary.trim()
+    if (summary === "") return
+    yield* writeDigest.execute({ projectId: project.id, channelId, authorId: enabledBy, summary })
+  })
+
+/** Weekly run: posts a digest for every project that opted in, each on its own. */
+export const runAiDigests = Effect.gen(function* () {
+  const store = yield* AiUpkeepStore
+  const projectIds = yield* store.listDigestProjectIds
+  for (const projectId of projectIds) {
+    yield* postDigest(projectId as ProjectId).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("ai digest failed", cause)),
+    )
+  }
 })
