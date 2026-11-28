@@ -883,6 +883,8 @@ export const unlinkTask = Command.make("task.unlink", {
     Effect.gen(function* () {
       const authz = yield* Authz
       yield* authz.requireOn("task.update", input.taskId)
+      // Like linking: a relation to a task the caller cannot see is not theirs to remove.
+      yield* authz.requireOn("task.read", input.targetId)
     }),
   run: (input) =>
     Effect.gen(function* () {

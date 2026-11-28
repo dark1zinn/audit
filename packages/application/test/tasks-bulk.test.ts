@@ -8,6 +8,7 @@ import {
   bulkMoveTasks,
   createTask,
   linkTask,
+  unlinkTask,
 } from "@audit/application/tasks/commands"
 import { resolveEntities } from "@audit/application/references"
 import { taskDetail } from "@audit/application/tasks/queries"
@@ -304,5 +305,29 @@ describe("task input validation", () => {
       owner.actor,
     )(createTask.execute({ boardId: readable.boardId, title: "Top level" }))
     expect(task.parentId).toBeNull()
+  })
+})
+
+describe("unlinking", () => {
+  test("a relation to a task the caller cannot see cannot be removed", async () => {
+    const source = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Unlink source" }))
+    const secret = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: hidden.boardId, title: "Unlink secret" }))
+    const link = {
+      taskId: source.id as TaskId,
+      targetId: secret.id as TaskId,
+      kind: "relates" as const,
+    }
+    await runAs(database, owner.actor)(linkTask.execute(link))
+
+    const exit = await exitAs(database, editor.actor)(unlinkTask.execute(link))
+    expect(failureTag(exit)).toBe("NotFound")
+    const seenByOwner = await runAs(database, owner.actor)(taskDetail(source.id as TaskId))
+    expect(seenByOwner.relations.map((item) => item.targetId)).toEqual([secret.id])
   })
 })
