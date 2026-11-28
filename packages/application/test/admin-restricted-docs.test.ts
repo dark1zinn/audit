@@ -54,7 +54,7 @@ describe("admins on a restricted space doc", () => {
       const file = await runAs(
         database,
         owner.actor,
-      )(uploadFile.execute({ parentId, name: "minutes.pdf", bytes: PDF_BYTES }))
+      )(uploadFile.execute({ parentId, name: "minutes.pdf", content: new Blob([PDF_BYTES]) }))
       const opened = await runAs(database, admin.actor)(openFile(file.id as FileId, "original"))
       expect(opened.name).toBe("minutes.pdf")
     }
