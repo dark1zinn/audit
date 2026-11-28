@@ -61,7 +61,7 @@ export const entities = pgTable(
     search: tsvector("search"),
     /**
      * The entity, then its ancestors up to the first restricted or container node: the chain
-     * `visibleTo` and `roleOnEntity` check grants along. Maintained by triggers on
+     * `visibleTo` and `rolesOnEntities` check grants along. Maintained by triggers on
      * `parent_id`, `restricted` and `type`, so it is never written by application code.
      */
     accessPath: uuid("access_path")
@@ -75,6 +75,10 @@ export const entities = pgTable(
     index("entities_title_trgm").using("gin", t.title.op("gin_trgm_ops")),
     index("entities_project_idx").on(t.projectId, t.type),
     index("entities_parent_idx").on(t.parentId),
+    // A channel's newest message (the chat sidebar's last-message time) without reading the rest.
+    index("entities_message_parent_created_idx")
+      .on(t.parentId, t.createdAt.desc())
+      .where(sql`${t.type} = 'message'`),
     index("entities_access_path_gin").using("gin", t.accessPath),
   ],
 )
@@ -408,6 +412,8 @@ export const trailEvents = pgTable(
     index("trail_events_entity_idx").on(t.entityId, t.at.desc()),
     index("trail_events_at_idx").on(t.at.desc()),
     index("trail_events_actor_idx").on(t.actorId, t.at.desc()),
+    // The latest event of one action (search reindex status, the trail filtered by action).
+    index("trail_events_action_idx").on(t.action, t.seq.desc()),
     index("trail_events_pending_idx")
       .on(t.seq)
       .where(sql`${t.chainPos} is null`),
