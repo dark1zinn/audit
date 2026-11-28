@@ -26,7 +26,7 @@ import { type ProposalDraft, proposeChange } from "./proposals.ts"
 import { createConversation } from "./conversations.ts"
 import { createTaskRequest, moveTaskRequest } from "./tool-commands.ts"
 import type { AiSettings } from "@audit/domain/ai/schema"
-import { checkBudget, recordUsage } from "./usage.ts"
+import { meteredCall, reportedTokens } from "./usage.ts"
 
 type ActionFeature = "editor" | "chat" | "board" | "calendar"
 
@@ -66,25 +66,27 @@ const system = (locale: string, task: string) =>
 /** One model call. Returns null when the model produced no text. */
 const complete = (call: ModelCall, systemPrompt: string, user: string) =>
   Effect.gen(function* () {
-    yield* checkBudget(call.userId, call.settings)
     const models = yield* AiModels
-    const response = yield* LanguageModel.generateText({
-      prompt: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: user },
-      ],
-    }).pipe(
-      Effect.mapError((error) => new AiUnavailable({ message: error.message })),
-      Effect.provide(models.language(call.config)),
+    const response = yield* meteredCall(
+      {
+        userId: call.userId,
+        providerId: call.providerId,
+        feature: call.feature,
+        model: call.config.chatModel,
+        settings: call.settings,
+      },
+      systemPrompt + user,
+      LanguageModel.generateText({
+        prompt: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: user },
+        ],
+      }).pipe(
+        Effect.mapError((error) => new AiUnavailable({ message: error.message })),
+        Effect.provide(models.language(call.config)),
+      ),
+      (result) => reportedTokens(result.usage),
     )
-    yield* recordUsage({
-      userId: call.userId,
-      providerId: call.providerId,
-      feature: call.feature,
-      model: call.config.chatModel,
-      inputTokens: response.usage.inputTokens.total ?? 0,
-      outputTokens: response.usage.outputTokens.total ?? 0,
-    })
     const text = response.text.trim()
     return text.length > 0 ? text : null
   })

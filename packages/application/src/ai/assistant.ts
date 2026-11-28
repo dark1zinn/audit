@@ -19,7 +19,7 @@ import { AiModels } from "./models.ts"
 import { AiConversationStore } from "./ports.ts"
 import type { ToolRequirements } from "./requirements.ts"
 import { findTool, toolkit } from "./tools.ts"
-import { checkBudget, recordUsage } from "./usage.ts"
+import { estimateTokens, reportedTokens, reserveUsage, settleUsage, type Tokens } from "./usage.ts"
 import type { ProviderConfig } from "@audit/domain/ai/provider"
 
 const MAX_STEPS = 6
@@ -161,13 +161,34 @@ const steps = (
   }
   return Stream.unwrap(
     Effect.gen(function* () {
-      yield* checkBudget(ctx.userId, ctx.settings)
+      const estimate = estimateTokens(JSON.stringify(messages))
+      const usageId = yield* reserveUsage(
+        {
+          userId: ctx.userId,
+          providerId: ctx.providerId,
+          feature: "assistant",
+          model: ctx.chatModel,
+          settings: ctx.settings,
+        },
+        estimate,
+      )
       const models = yield* AiModels
       const layer = models.language(ctx.config)
       const calls: Array<{ readonly id: string; readonly name: string; readonly params: unknown }> =
         []
       let text = ""
-      let usage = { input: 0, output: 0 }
+      let reported: Tokens | undefined
+      // Settled however the step ends: a cancelled or failed stream has no usage report, so it
+      // counts the prompt estimate and what was streamed so far.
+      const settle = Effect.suspend(() =>
+        settleUsage(
+          usageId,
+          reported ?? {
+            inputTokens: estimate,
+            outputTokens: estimateTokens(text + JSON.stringify(calls)),
+          },
+        ),
+      )
       const deltas = LanguageModel.streamText({
         prompt: messages,
         toolkit,
@@ -184,28 +205,17 @@ const steps = (
             calls.push({ id: part.id, name: part.name, params: part.params })
             return Stream.empty
           }
-          if (part.type === "finish") {
-            usage = {
-              input: part.usage.inputTokens.total ?? 0,
-              output: part.usage.outputTokens.total ?? 0,
-            }
-          }
+          if (part.type === "finish") reported = reportedTokens(part.usage)
           return Stream.empty
         }),
+        Stream.ensuring(settle),
       )
       const afterStep = Effect.gen(function* () {
-        yield* recordUsage({
-          userId: ctx.userId,
-          providerId: ctx.providerId,
-          feature: "assistant",
-          model: ctx.chatModel,
-          inputTokens: usage.input,
-          outputTokens: usage.output,
-        })
+        const usage = reported ?? { inputTokens: 0, outputTokens: 0 }
         const usageEvent: StreamEvent = {
           _tag: "ai.chat.usage",
-          inputTokens: usage.input,
-          outputTokens: usage.output,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
         }
         const assistantParts: Array<AiPartRow> = [
           ...(text.length > 0 ? [{ type: "text" as const, text }] : []),

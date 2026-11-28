@@ -9,7 +9,7 @@ import * as LanguageModel from "effect/ai/LanguageModel"
 import { Effect, Schema } from "effect"
 import { loadAiContext } from "./guard.ts"
 import { AiModels } from "./models.ts"
-import { checkBudget, recordUsage } from "./usage.ts"
+import { meteredCall, reportedTokens } from "./usage.ts"
 
 export const generateStructured = <A, I extends Record<string, unknown>>(
   userId: UserId,
@@ -19,23 +19,25 @@ export const generateStructured = <A, I extends Record<string, unknown>>(
 ) =>
   Effect.gen(function* () {
     const loaded = yield* loadAiContext(userId, feature)
-    yield* checkBudget(userId, loaded.settings)
     const models = yield* AiModels
-    const response = yield* LanguageModel.generateObject({
+    const response = yield* meteredCall(
+      {
+        userId,
+        providerId: loaded.providerId,
+        feature,
+        model: loaded.config.chatModel,
+        settings: loaded.settings,
+      },
       prompt,
-      schema,
-      objectName: feature,
-    }).pipe(
-      Effect.mapError((error) => new AiUnavailable({ message: error.message })),
-      Effect.provide(models.language(loaded.config)),
+      LanguageModel.generateObject({
+        prompt,
+        schema,
+        objectName: feature,
+      }).pipe(
+        Effect.mapError((error) => new AiUnavailable({ message: error.message })),
+        Effect.provide(models.language(loaded.config)),
+      ),
+      (result) => reportedTokens(result.usage),
     )
-    yield* recordUsage({
-      userId,
-      providerId: loaded.providerId,
-      feature,
-      model: loaded.config.chatModel,
-      inputTokens: response.usage.inputTokens.total ?? 0,
-      outputTokens: response.usage.outputTokens.total ?? 0,
-    })
     return response.value
   })

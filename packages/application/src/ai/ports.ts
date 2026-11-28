@@ -159,9 +159,20 @@ export interface UsageGroup extends UsageTotals {
 }
 
 export interface AiUsageStoreShape {
-  /** Input plus output tokens `userId` used since `start`. */
+  /**
+   * Must run inside `Transactions.withTransaction`. Serializes budget checks and reservations for
+   * `userId` until the transaction ends, so concurrent calls see each other's reservations.
+   */
+  readonly lockUsage: (userId: UserId) => Effect.Effect<void>
+  /** Input plus output tokens `userId` used since `start`, reservations included. */
   readonly tokensUsedSince: (userId: UserId, start: Date) => Effect.Effect<number>
-  readonly insertUsage: (entry: UsageEntry) => Effect.Effect<void>
+  /** Inserts one call's usage row; returns its id. */
+  readonly insertUsage: (entry: UsageEntry) => Effect.Effect<string>
+  /** Replaces a reserved row's token counts with what the call used. */
+  readonly settleUsage: (
+    usageId: string,
+    tokens: { readonly inputTokens: number; readonly outputTokens: number },
+  ) => Effect.Effect<void>
   readonly usageTotals: (range: UsageRange) => Effect.Effect<UsageTotals>
   readonly usageByFeature: (range: UsageRange) => Effect.Effect<ReadonlyArray<UsageGroup>>
   /** Grouped by person, labelled with their name. */

@@ -476,6 +476,60 @@ describe("auto-approve", () => {
   })
 })
 
+const setBudget = (budget: number | null) =>
+  runAs(
+    database,
+    owner.actor,
+  )(
+    Effect.gen(function* () {
+      const db = yield* Db
+      yield* db
+        .update(aiSettings)
+        .set({ monthlyTokenBudget: budget })
+        .where(eq(aiSettings.id, 1))
+        .pipe(Effect.orDie)
+    }),
+  )
+
+const tokensOf = (userId: string) =>
+  runAs(
+    database,
+    owner.actor,
+  )(
+    Effect.gen(function* () {
+      const db = yield* Db
+      const rows = yield* db
+        .select({ input: aiUsage.inputTokens, output: aiUsage.outputTokens })
+        .from(aiUsage)
+        .where(eq(aiUsage.userId, userId))
+        .pipe(Effect.orDie)
+      return rows.reduce((total, row) => total + row.input + row.output, 0)
+    }),
+  )
+
+/** Waits `delayMs`, then streams a full reply; with `hang`, a partial reply that never ends. */
+const slowModels = (calls: { count: number }, delayMs: number, hang: boolean): AiModelsShape => ({
+  language: () =>
+    Layer.effect(
+      LanguageModel.LanguageModel,
+      LanguageModel.make({
+        generateText: () => Effect.die("not used"),
+        streamText: () =>
+          Stream.suspend(() => {
+            calls.count++
+            const parts = Stream.fromIterable(
+              hang ? sayText("partial answer").slice(0, 2) : sayText("done", 50, 50),
+            )
+            return Stream.fromEffect(Effect.sleep(delayMs)).pipe(
+              Stream.flatMap(() => parts),
+              Stream.concat(hang ? Stream.never : Stream.empty),
+            )
+          }),
+      }),
+    ),
+  embedding: () => fakeEmbeddingModel({ dimensions: DIMS }),
+})
+
 describe("budget and interruption", () => {
   test("the budget stops the loop with a clear error and no further model call", async () => {
     await runAs(
@@ -543,6 +597,38 @@ describe("budget and interruption", () => {
       ),
     )
     expect(calls.count).toBeLessThanOrEqual(1)
+  })
+
+  test("a cancelled stream still counts its tokens against the budget", async () => {
+    const person = await addPerson(database, owner, "Cora", "member")
+    const conversation = await newConversation(person.actor)
+    const events = await runAsActor(
+      person.actor,
+      slowModels({ count: 0 }, 0, true),
+      chatTurn({ conversationId: conversation.id as never, text: "hello" }).pipe(
+        Stream.filter((event) => event._tag === "ai.chat.delta"),
+        Stream.take(1),
+        Stream.runCollect,
+      ),
+    )
+    expect(Array.from(events)).toHaveLength(1)
+    expect(await tokensOf(person.userId)).toBeGreaterThan(0)
+  })
+
+  test("concurrent turns cannot together start past the budget", async () => {
+    const person = await addPerson(database, owner, "Dina", "member")
+    const conversations = await Promise.all([1, 2, 3, 4].map(() => newConversation(person.actor)))
+    await setBudget(1)
+    try {
+      const calls = { count: 0 }
+      const models = slowModels(calls, 200, false)
+      await Promise.all(
+        conversations.map((conversation) => collect(person.actor, models, conversation.id, "go")),
+      )
+      expect(calls.count).toBe(1)
+    } finally {
+      await setBudget(null)
+    }
   })
 })
 

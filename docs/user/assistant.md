@@ -53,4 +53,6 @@ at 09:00 UTC, covering the last seven days, and is marked as generated.
 ## Usage budget
 
 Admins can set a monthly token budget. When it is used up, AI calls are refused until the next
-month.
+month. Each call reserves its estimated prompt size before it starts, so calls running at the same
+time cannot together go past the budget. A reply you stop, or that fails part-way, still counts the
+prompt and what was streamed so far.
