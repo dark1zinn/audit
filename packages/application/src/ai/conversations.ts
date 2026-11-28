@@ -68,10 +68,16 @@ export const createConversation = Command.make("ai.conversation.create", {
     Effect.gen(function* () {
       const userId = yield* currentUserId
       yield* loadAiContext(userId, "assistant")
+      const contextEntityId = input.contextEntityId ?? null
+      // The page the conversation starts from: something the person cannot see answers
+      // `NotFound`, exactly like something missing.
+      if (contextEntityId !== null) {
+        const authz = yield* Authz
+        yield* authz.requireOn("entity.read", contextEntityId)
+      }
       const store = yield* AiConversationStore
       const id = Schema.decodeUnknownSync(AiConversationId)(crypto.randomUUID())
       const now = new Date()
-      const contextEntityId = input.contextEntityId ?? null
       yield* store.insertConversation({
         id,
         userId,

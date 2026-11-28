@@ -702,4 +702,47 @@ describe("conversation ownership", () => {
     )
     expect(stored).toEqual([])
   })
+
+  test("a page the person cannot see is refused as context exactly like a missing one", async () => {
+    const hidden = await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "HCX", name: "Hidden context", visibility: "restricted" }))
+    const hiddenBoardId = (await runAs(
+      database,
+      owner.actor,
+    )(defaultBoardId(hidden.id as ProjectId)))!
+    const hiddenTask = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: hiddenBoardId, title: "Hidden context task" }))
+    const missingId = Bun.randomUUIDv7()
+    const refusal = async (contextEntityId: string) => {
+      const exit = await database.runtime.runPromiseExit(
+        createConversation
+          .execute({ title: "Context", contextEntityId: contextEntityId as never })
+          .pipe(Effect.provideService(CurrentActor, member.actor)),
+      )
+      return Exit.isFailure(exit) ? Cause.squash(exit.cause) : null
+    }
+    expect(await refusal(hiddenTask.id)).toMatchObject({
+      _tag: "NotFound",
+      entity: "entity",
+      id: hiddenTask.id,
+    })
+    expect(await refusal(missingId)).toMatchObject({
+      _tag: "NotFound",
+      entity: "entity",
+      id: missingId,
+    })
+    const visibleTask = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Visible context task" }))
+    const created = await runAs(
+      database,
+      member.actor,
+    )(createConversation.execute({ title: "Context", contextEntityId: visibleTask.id as never }))
+    expect(created.contextEntityId).toBe(visibleTask.id)
+  })
 })
