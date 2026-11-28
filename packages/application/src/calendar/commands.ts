@@ -1084,3 +1084,17 @@ export const regenerateIcalFeed = Command.make("ical.regenerate", {
       return { url: `/ical/${token}.ics` }
     }),
 })
+
+/** Turns the caller's feed off: its link answers 404 until a new one is generated. */
+export const disableIcalFeed = Command.make("ical.disable", {
+  input: Schema.Struct({}),
+  output: Schema.Void,
+  authorize: () => Effect.void,
+  run: () =>
+    Effect.gen(function* () {
+      const store = yield* CalendarStore
+      const userId = yield* currentUser("ical.disable")
+      const updated = yield* store.updateIcalTokenHash(userId, null)
+      if (!updated) return yield* Effect.fail(new NotFound({ entity: "user", id: userId }))
+    }),
+})

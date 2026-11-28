@@ -572,8 +572,12 @@ msgid "Anyone with the link"
 msgstr "Qualquer pessoa com o link"
 
 #: ../../apps/web/src/components/calendar/calendar-list.tsx
-msgid "Anyone with this link can read your calendars. Regenerate it to revoke access."
-msgstr "Qualquer pessoa com este link pode ler seus calendários. Gere novamente para revogar o acesso."
+msgid "Anyone with this link can read your calendars. Regenerate it or turn it off to revoke access."
+msgstr "Qualquer pessoa com este link pode ler seus calendários. Gere um novo ou desative-o para revogar o acesso."
+
+#: ../../apps/web/src/components/calendar/calendar-list.tsx
+#~ msgid "Anyone with this link can read your calendars. Regenerate it to revoke access."
+#~ msgstr "Qualquer pessoa com este link pode ler seus calendários. Gere novamente para revogar o acesso."
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "API key"
@@ -2207,6 +2211,10 @@ msgstr "Link do feed copiado"
 #: ../../apps/web/src/components/actions/calendar-actions.ts
 msgid "Feed link regenerated"
 msgstr "Novo link do feed gerado"
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "Feed link turned off"
+msgstr "Link do feed desativado"
 
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "File"
@@ -5039,6 +5047,10 @@ msgid "The channel becomes read-only for everyone."
 msgstr "O canal fica somente leitura para todos."
 
 #: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "The current feed link stops working until you generate a new one."
+msgstr "O link atual do feed deixa de funcionar até você gerar um novo."
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
 msgid "The current feed link stops working."
 msgstr "O link atual do feed deixa de funcionar."
 
@@ -5355,6 +5367,19 @@ msgstr "Triagem do backlog"
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Turn AI on for the workspace, choose the providers it uses and watch token use."
 msgstr "Ative a IA no espaço de trabalho, escolha os provedores que ela usa e acompanhe o uso de tokens."
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+#: ../../apps/web/src/components/calendar/calendar-list.tsx
+msgid "Turn off"
+msgstr "Desativar"
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "Turn off feed link"
+msgstr "Desativar link do feed"
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "Turn off feed link?"
+msgstr "Desativar link do feed?"
 
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
 msgid "Turn off push on this device"

@@ -197,8 +197,9 @@ export interface CalendarStoreShape {
     id: EntityId,
   ) => Effect.Effect<{ readonly threadRootId: string | null } | undefined>
 
-  /** Sets the user's iCal feed token hash; `false` when the user has no profile. */
-  readonly updateIcalTokenHash: (userId: UserId, hash: string) => Effect.Effect<boolean>
+  /** Sets the user's iCal feed token hash, `null` turning the feed off; `false` when the user has
+   * no profile. */
+  readonly updateIcalTokenHash: (userId: UserId, hash: string | null) => Effect.Effect<boolean>
 }
 
 /** Writes and command-side reads of calendars, events, attendees and reminders. */

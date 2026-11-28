@@ -103,6 +103,7 @@ const SUBJECTLESS_ACTIONS = new Set([
   "ai.preferences.update",
   "channel.notify",
   "channel.read_state",
+  "ical.disable",
   "ical.regenerate",
   "message.save",
   "message.unsave",

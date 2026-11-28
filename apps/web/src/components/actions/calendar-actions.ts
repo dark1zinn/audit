@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { FileUp, RefreshCw, Settings, Trash2 } from "lucide-react"
+import { FileUp, Link2Off, RefreshCw, Settings, Trash2 } from "lucide-react"
 import type { CalendarSummary } from "@audit/domain/calendar/schema"
 import { callApi } from "../../lib/api.ts"
 import { keys } from "../../lib/queries.ts"
@@ -39,6 +39,14 @@ export const useCalendarMutations = () => {
         },
         { onSuccess: () => toast.success(t`Feed link regenerated`) },
       ),
+    /** Turns the feed off; its link answers 404 until a new one is generated. */
+    disableFeed: (onDisabled?: () => void) =>
+      run.mutate(() => callApi((api) => api.calendar.disableIcalFeed()), {
+        onSuccess: () => {
+          toast.success(t`Feed link turned off`)
+          onDisabled?.()
+        },
+      }),
     remove: (calendar: CalendarSummary, onDeleted?: () => void) =>
       run.mutate(
         () =>
@@ -72,6 +80,17 @@ export const useCalendarActions = (target: CalendarTarget | null): ReadonlyArray
           confirmLabel: t`Regenerate`,
         },
         run: () => calendars.regenerateFeed(),
+      },
+      {
+        id: "disable-feed",
+        label: t`Turn off feed link`,
+        icon: Link2Off,
+        confirm: {
+          title: t`Turn off feed link?`,
+          description: t`The current feed link stops working until you generate a new one.`,
+          confirmLabel: t`Turn off`,
+        },
+        run: () => calendars.disableFeed(),
       },
     ],
     [

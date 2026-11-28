@@ -35,4 +35,5 @@ export const calendarHandlers: GroupHandlers<"calendar", ServerServices> = {
   importIcs: ({ params, payload }) =>
     calendarCommands.importIcs.execute({ calendarId: params.calendarId, ics: payload.ics }),
   regenerateIcalFeed: () => calendarCommands.regenerateIcalFeed.execute({}),
+  disableIcalFeed: () => calendarCommands.disableIcalFeed.execute({}),
 }

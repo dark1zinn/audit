@@ -122,4 +122,10 @@ export const CalendarApi = HttpApiGroup.make("calendar")
       error: CommandErrors,
     }),
   )
+  .add(
+    HttpApiEndpoint.post("disableIcalFeed", "/api/me/ical-feed/disable", {
+      success: Schema.Void,
+      error: CommandErrors,
+    }),
+  )
   .middleware(Authentication)
