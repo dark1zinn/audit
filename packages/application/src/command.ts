@@ -27,6 +27,11 @@ export interface CommandSpec<I, IE, O, OE, E, R, EA, RA, P = void, EP = never, R
    * argument.
    */
   readonly prepare?: (input: I) => Effect.Effect<P, EP, RP>
+  /**
+   * Undoes what `prepare` did outside the database (such as storing blobs) when the command then
+   * fails or is interrupted before it commits.
+   */
+  readonly discard?: (prepared: P) => Effect.Effect<void, never, RP>
   /** The change itself; runs inside the transaction. */
   readonly run: (input: I, prepared: P) => Effect.Effect<O, E, R>
   /**
@@ -155,6 +160,11 @@ export const make = <
       if (spec.prepare !== undefined) yield* spec.authorize(input)
       const prepared = spec.prepare === undefined ? (undefined as P) : yield* spec.prepare(input)
 
+      // What `prepare` left outside the database (stored blobs, say) is undone if nothing commits.
+      const discard = spec.discard
+      const undoOnFailure = <A, E2, R2>(work: Effect.Effect<A, E2, R2>) =>
+        discard === undefined ? work : work.pipe(Effect.onError(() => discard(prepared)))
+
       const scope = CommandScope.of({ name, events: [], trailEntries: 0 })
       const body = Effect.gen(function* () {
         // A transaction that collided is run again: start each attempt with no events or entries.
@@ -168,8 +178,8 @@ export const make = <
       // Run by another command: its transaction is a savepoint of the enclosing one, so its events
       // wait for the enclosing command to commit, and the enclosing call owns idempotency.
       if (Option.isSome(parent)) {
-        const output = yield* transactions.withTransaction(
-          spec.authorize(input).pipe(Effect.andThen(body)),
+        const output = yield* undoOnFailure(
+          transactions.withTransaction(spec.authorize(input).pipe(Effect.andThen(body))),
         )
         parent.value.events.push(...scope.events)
         return output
@@ -182,11 +192,9 @@ export const make = <
         published: (result: A) => boolean,
       ) =>
         Effect.uninterruptibleMask((restore) =>
-          transactions
-            .withTransaction(restore(work))
-            .pipe(
-              Effect.tap((result) => (published(result) ? bus.publish(scope.events) : Effect.void)),
-            ),
+          undoOnFailure(transactions.withTransaction(restore(work))).pipe(
+            Effect.tap((result) => (published(result) ? bus.publish(scope.events) : Effect.void)),
+          ),
         )
 
       const userId = actorUserId(actor)

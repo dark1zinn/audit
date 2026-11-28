@@ -22,7 +22,7 @@ import { Mailer } from "../notifications/mail.ts"
 import { cleanupOrphanedFiles } from "../files/cleanup.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, softDeleteEntity } from "../entities.ts"
-import { FileContent, reserveStorage } from "../files/commands.ts"
+import { deleteBlobs, FileContent, reserveStorage } from "../files/commands.ts"
 import { cleanFileName } from "../files/media.ts"
 import { MediaProcessor } from "../files/ports.ts"
 import { fileLimits } from "../files/queries.ts"
@@ -250,11 +250,10 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
   input: Schema.Struct({ name: Schema.String, content: FileContent }),
   output: FileRef,
   authorize: () => requireSettings(),
-  run: (input) =>
+  // Checked, hashed and stored before the transaction opens, as uploadFile does.
+  prepare: (input) =>
     Effect.gen(function* () {
-      const store = yield* AdminStore
       const blobs = yield* BlobStore
-      const userId = yield* currentUser("admin.uploadLogo")
       const size = input.content.size
       if (size === 0) {
         return yield* new ValidationError({ message: "The logo is empty", field: "file" })
@@ -281,15 +280,21 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
           field: "file",
         })
       }
-
-      const name = cleanFileName(input.name)
       const sha256 = yield* media.sha256Hex(input.content)
       const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
-
-      // Blob first, as uploadFile does: a failed insert leaves an unreferenced blob, not a dangling row.
+      // Blob first: a failed command removes it (`discard`), never a row without bytes.
       yield* blobs.put(storageKey, input.content).pipe(Effect.orDie)
-      yield* reserveStorage(size, [storageKey])
+      return { id, size, mime, sha256, storageKey }
+    }),
+  discard: (stored) => deleteBlobs([stored.storageKey]),
+  run: (input, stored) =>
+    Effect.gen(function* () {
+      const store = yield* AdminStore
+      const userId = yield* currentUser("admin.uploadLogo")
+      const { id, size, mime, sha256, storageKey } = stored
+      const name = cleanFileName(input.name)
+      yield* reserveStorage(size)
       yield* createEntity({
         id,
         type: "file",

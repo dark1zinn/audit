@@ -42,19 +42,25 @@ const quotaFull = () =>
 /**
  * Holds `size` more bytes of the storage quota until the transaction commits: takes the
  * workspace's quota lock, then re-reads usage, so parallel uploads that each fit alone cannot
- * together pass the quota. On refusal it removes the blobs the upload already stored.
+ * together pass the quota.
  */
-export const reserveStorage = (size: number, storedKeys: ReadonlyArray<string>) =>
+export const reserveStorage = (size: number) =>
   Effect.gen(function* () {
     const store = yield* FileStore
     yield* store.lockStorageQuota()
     const { usedBytes, quotaBytes } = yield* fileLimits
-    if (usedBytes + size <= quotaBytes) return
+    if (usedBytes + size > quotaBytes) return yield* quotaFull()
+  })
+
+/** Removes blobs an upload stored before its command failed; best effort, as nothing points at them. */
+export const deleteBlobs = (keys: ReadonlyArray<string | null>) =>
+  Effect.gen(function* () {
     const blobs = yield* BlobStore
-    yield* Effect.forEach(storedKeys, (key) => Effect.ignore(blobs.delete(key)), {
-      discard: true,
-    })
-    return yield* quotaFull()
+    yield* Effect.forEach(
+      keys.filter((key) => key !== null),
+      (key) => Effect.ignore(blobs.delete(key)),
+      { discard: true },
+    )
   })
 
 /**
@@ -88,12 +94,11 @@ export const uploadFile = Command.make("file.upload", {
   input: UploadFileInput,
   output: FileRef,
   authorize: (input) => authorizeUpload(input.parentId),
-  run: (input) =>
+  // Hashing and storing happen before the transaction opens, so a large upload holds no
+  // connection or lock while its bytes are read and written.
+  prepare: (input) =>
     Effect.gen(function* () {
-      const store = yield* FileStore
       const blobs = yield* BlobStore
-      const userId = yield* currentUser("file.upload")
-      const parent = yield* parentRow(input.parentId)
       const limits = yield* fileLimits
       const size = input.content.size
       if (size === 0) {
@@ -109,7 +114,6 @@ export const uploadFile = Command.make("file.upload", {
       // A fast refusal before any bytes are stored; `reserveStorage` decides under the lock.
       if (limits.usedBytes + size > limits.quotaBytes) return yield* quotaFull()
 
-      const name = cleanFileName(input.name)
       const media = yield* MediaProcessor
       const mime = yield* media.sniffMime(input.content)
       const sha256 = yield* media.sha256Hex(input.content)
@@ -117,13 +121,22 @@ export const uploadFile = Command.make("file.upload", {
       const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
       const thumbnailKey = thumbnail === null ? null : `thumbnails/${id}.webp`
-
-      // Blobs go first: a failed insert leaves an unreferenced blob, never a row without bytes.
+      // Blobs go first: a failed command removes them (`discard`), never a row without bytes.
       yield* blobs.put(storageKey, input.content).pipe(Effect.orDie)
       if (thumbnail !== null && thumbnailKey !== null) {
         yield* blobs.put(thumbnailKey, thumbnail).pipe(Effect.orDie)
       }
-      yield* reserveStorage(size, thumbnailKey === null ? [storageKey] : [storageKey, thumbnailKey])
+      return { id, size, mime, sha256, storageKey, thumbnailKey }
+    }),
+  discard: (stored) => deleteBlobs([stored.storageKey, stored.thumbnailKey]),
+  run: (input, stored) =>
+    Effect.gen(function* () {
+      const store = yield* FileStore
+      const userId = yield* currentUser("file.upload")
+      const parent = yield* parentRow(input.parentId)
+      const { id, size, mime, sha256, storageKey, thumbnailKey } = stored
+      const name = cleanFileName(input.name)
+      yield* reserveStorage(size)
 
       yield* createEntity({
         id,
