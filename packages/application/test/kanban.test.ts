@@ -365,3 +365,54 @@ describe("project lead", () => {
     expect(failureTag(exit)).toBe("ValidationError")
   })
 })
+
+describe("concurrent moves into one column", () => {
+  test("get distinct positions", async () => {
+    const { boardId } = await newProject("RACE")
+    const [source, target] = (await runAs(database, owner.actor)(loadBoard(boardId))).columns
+    const first = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "First mover", columnId: source!.id as ColumnId }))
+    const second = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Second mover", columnId: source!.id as ColumnId }))
+
+    // Holds both tasks so the two moves start together once released.
+    const released = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    const blocker = database.superuser.begin(async (tx) => {
+      await tx`select 1 from entities where id in (${first.id}, ${second.id}) for update`
+      held.resolve()
+      await released.promise
+    })
+    await held.promise
+    const move = (taskId: string) =>
+      exitAs(
+        database,
+        owner.actor,
+      )(
+        moveTask.execute({
+          taskId: taskId as TaskId,
+          columnId: target!.id as ColumnId,
+          afterTaskId: null,
+        }),
+      )
+    const moves = [move(first.id), move(second.id)]
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const [{ waiting }] = await database.superuser`
+        select count(*)::int as waiting from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`
+      if (waiting >= 2) break
+      await Bun.sleep(30)
+    }
+    released.resolve()
+    await blocker
+    for (const exit of await Promise.all(moves)) expect(failureTag(exit)).toBe("success")
+
+    const positions = await database.superuser<Array<{ position: string }>>`
+      select position from tasks where id in (${first.id}, ${second.id})`
+    expect(new Set(positions.map((row) => row.position)).size).toBe(2)
+  })
+})

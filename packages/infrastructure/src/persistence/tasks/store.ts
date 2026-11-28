@@ -148,6 +148,14 @@ export const TaskStoreLive = Layer.effect(
             Effect.orDie,
           ),
 
+      lockColumn: (columnId) =>
+        db
+          .select({ id: boardColumns.id })
+          .from(boardColumns)
+          .where(eq(boardColumns.id, columnId))
+          .for("update")
+          .pipe(Effect.asVoid, Effect.orDie),
+
       findFirstColumnId: (boardId) =>
         db
           .select({ id: boardColumns.id })

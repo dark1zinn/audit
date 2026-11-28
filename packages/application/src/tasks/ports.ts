@@ -287,6 +287,12 @@ export interface TaskStoreShape {
   readonly findColumn: (
     columnId: ColumnId,
   ) => Effect.Effect<{ readonly category: ColumnCategory; readonly boardId: BoardId } | undefined>
+  /**
+   * Serializes placements in the column: callers take it before any task row, the order column
+   * deletes and rebalances use. Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`
+   * on the column row (a missing column takes nothing).
+   */
+  readonly lockColumn: (columnId: ColumnId) => Effect.Effect<void>
   /** The board's first column by position. */
   readonly findFirstColumnId: (boardId: BoardId) => Effect.Effect<ColumnId | undefined>
   /**

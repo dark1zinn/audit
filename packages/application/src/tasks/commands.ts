@@ -198,7 +198,11 @@ const requireReparent = (state: TaskState, parentId: TaskId | null) =>
     }
   })
 
-/** Position for a task placed after `afterTaskId` (null: first; undefined: last) in a column. */
+/**
+ * Position for a task placed after `afterTaskId` (null: first; undefined: last) in a column. The
+ * caller holds the column's lock (`TaskStore.lockColumn`), so no concurrent placement reads the
+ * same neighbours.
+ */
 const placeInColumn = (
   columnId: ColumnId,
   afterTaskId: TaskId | null | undefined,
@@ -483,6 +487,7 @@ export const createTask = Command.make("task.create", {
 
       const columnId = input.columnId ?? (yield* store.findFirstColumnId(input.boardId))
       if (columnId === undefined) return yield* invalid("Board has no columns", "columnId")
+      yield* store.lockColumn(columnId as ColumnId)
       const category = yield* columnOnBoard(columnId, input.boardId)
       if (input.parentId !== undefined && input.parentId !== null) {
         yield* requireParent(input.parentId, input.boardId, null, "task.create")
@@ -676,6 +681,8 @@ export const moveTask = Command.make("task.move", {
     Effect.gen(function* () {
       const store = yield* TaskStore
       const userId = yield* currentUser("task.move")
+      // The target column is locked before the task, so placements into it run one at a time.
+      yield* store.lockColumn(input.columnId)
       const state = yield* loadTaskState(input.taskId)
       const lock = yield* lockEntity(input.taskId, "task")
       yield* checkVersion(lock, input.version, { task: input.taskId })
@@ -726,11 +733,12 @@ export const bulkMoveTasks = Command.make("task.bulk_move", {
   run: (input) =>
     Effect.gen(function* () {
       const userId = yield* currentUser("task.bulk_move")
+      const store = yield* TaskStore
+      yield* store.lockColumn(input.columnId)
       for (const taskId of input.taskIds) {
         const state = yield* loadTaskState(taskId)
         yield* assertWritable(state.projectId)
         const category = yield* columnOnBoard(input.columnId, state.boardId)
-        const store = yield* TaskStore
         const position = yield* placeInColumn(input.columnId, undefined, taskId)
         const completedAt = completedAtFor(category, state.completedAt, new Date())
         yield* store.updateTask(taskId, { columnId: input.columnId, position, completedAt })
