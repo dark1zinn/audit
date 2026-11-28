@@ -79,6 +79,17 @@ const readClientState = (state: Uint8Array) =>
     return decoded.json
   })
 
+/** Makes the doc's mention references exactly the mentions in `json`. */
+const syncMentions = (docId: DocId, json: JsonNode) =>
+  syncReferences(
+    docId,
+    "mention",
+    extractMentions(json).map((mention) => ({
+      targetId: mention.id as EntityId,
+      snippet: mention.snippet,
+    })),
+  )
+
 /**
  * Persists the Yjs state after an edit, with its derived JSON and text, and the mention references.
  * Runs as a command: the actor is the editing user. Every save records `doc.edited` on the doc with
@@ -114,14 +125,7 @@ export const saveDocContent = Command.make("doc.content.save", {
         lastEditedAt: now,
       })
       yield* store.updateSearchText(docId, text, now)
-      yield* syncReferences(
-        docId,
-        "mention",
-        extractMentions(json).map((mention) => ({
-          targetId: mention.id as EntityId,
-          snippet: mention.snippet,
-        })),
-      )
+      yield* syncMentions(docId, json)
       yield* record({
         action: "doc.edited",
         entityId: docId,
@@ -192,6 +196,7 @@ export const replaceDocState = (
       lastEditedAt: new Date(),
     })
     const version = yield* touchEntity(docId, { searchText: text })
+    yield* syncMentions(docId, json)
     yield* snapshotDoc(docId, change.versionKind, null, editedBy)
     yield* record({
       action: change.action,
@@ -288,5 +293,6 @@ export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, creat
       lastEditedBy: createdBy,
       lastEditedAt: new Date(),
     })
+    yield* syncMentions(id, json)
     return id
   })

@@ -134,6 +134,58 @@ describe("doc content", () => {
     expect(restored).toBe(1)
   })
 
+  test("restoring a version makes the doc's mentions match the restored content", async () => {
+    const target = await createOwnedDoc("Mentioned")
+    const hidden = await createOwnedDoc("Mentioned in private")
+    await runAs(
+      database,
+      owner.actor,
+    )(setDocRestricted.execute({ docId: hidden, restricted: true }))
+    const docId = await createOwnedDoc("Mentioning")
+    await save(docId, "no mentions yet")
+    const plain = await runAs(
+      database,
+      owner.actor,
+    )(createDocVersion.execute({ docId, label: "plain" }))
+    const mention = (id: DocId) => ({ type: "mention", attrs: { id, type: "doc", label: "Doc" } })
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      saveDocContent.execute({
+        docId,
+        ydocState: jsonToState({
+          type: "doc",
+          content: [{ type: "paragraph", content: [mention(target), mention(hidden)] }],
+        }),
+      }),
+    )
+    const mentioned = await runAs(
+      database,
+      owner.actor,
+    )(createDocVersion.execute({ docId, label: "mentions" }))
+    const targets = async () =>
+      (
+        await database.superuser<Array<{ target_id: string }>>`
+          select target_id from "references" where source_id = ${docId} and kind = 'mention'
+          order by target_id`
+      ).map((row) => row.target_id)
+    expect(await targets()).toEqual([target, hidden].toSorted())
+
+    // Mia cannot see the restricted doc; restoring still drops its mention.
+    await runAs(
+      database,
+      member.actor,
+    )(restoreDocVersion.execute({ docId, versionId: plain.id as DocVersionId }))
+    expect(await targets()).toEqual([])
+
+    await runAs(
+      database,
+      owner.actor,
+    )(restoreDocVersion.execute({ docId, versionId: mentioned.id as DocVersionId }))
+    expect(await targets()).toEqual([target, hidden].toSorted())
+  })
+
   test("markdown import then export keeps the heading and emphasised text", async () => {
     const doc = await runAs(
       database,

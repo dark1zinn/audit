@@ -67,11 +67,6 @@ export interface ReferenceStoreShape {
     viewer: Actor,
     ids: ReadonlyArray<EntityId>,
   ) => Effect.Effect<ReadonlyArray<EntityId>>
-  /** The ids among `ids` that `viewer` can see, or that are soft-deleted. */
-  readonly filterVisibleOrDeleted: (
-    viewer: Actor,
-    ids: ReadonlyArray<EntityId>,
-  ) => Effect.Effect<ReadonlyArray<EntityId>>
   /**
    * The ids among `ids` that `viewer` could see before they were deleted; the system, every row.
    */
@@ -109,7 +104,9 @@ export class ReferenceStore extends Context.Service<ReferenceStore, ReferenceSto
 
 /**
  * Makes the `kind` references from `sourceId` exactly `targets`. Unknown target IDs are ignored.
- * Returns the newly added target IDs (for mention notifications).
+ * Targets the content no longer names are removed even when the actor cannot see them: the
+ * content is the source of truth, and dropping a row reveals nothing. Returns the newly added
+ * target IDs (for mention notifications).
  */
 export const syncReferences = (
   sourceId: EntityId,
@@ -123,9 +120,7 @@ export const syncReferences = (
     const wanted = new Map(targets.map((t) => [t.targetId as string, t.snippet ?? null]))
     const current = new Map(existing.map((r) => [r.targetId as string, r.snippet]))
 
-    const removable = [...current.keys()].filter((id) => !wanted.has(id)) as EntityId[]
-    const removed =
-      removable.length === 0 ? [] : yield* store.filterVisibleOrDeleted(actor, removable)
+    const removed = [...current.keys()].filter((id) => !wanted.has(id)) as EntityId[]
     if (removed.length > 0) {
       yield* store.deleteTargets(sourceId, kind, removed)
     }

@@ -125,7 +125,7 @@ describe("space docs", () => {
     })
   })
 
-  test("a person's reference sync keeps targets they cannot see", async () => {
+  test("a person's reference sync removes targets they cannot see", async () => {
     const sourceId = await createSpaceDoc(owner, "Linker")
     const visibleId = await createSpaceDoc(owner, "Open target")
     const hiddenId = await createSpaceDoc(owner, "Secret target")
@@ -143,7 +143,7 @@ describe("space docs", () => {
 
     const rows = await database.superuser`
       select target_id from "references" where source_id = ${sourceId} and kind = 'link'`
-    expect(rows.map((row: { target_id: string }) => row.target_id)).toEqual([hiddenId])
+    expect(rows.map((row: { target_id: string }) => row.target_id)).toEqual([])
   })
 
   test("backlinks into a target the person cannot see are empty", async () => {

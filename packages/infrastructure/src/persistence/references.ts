@@ -5,7 +5,7 @@ import { ReferenceStore } from "@audit/application/references"
 import { entities, events, messages, projects, references, tasks } from "@audit/db/schema"
 import { actorUserId } from "@audit/domain/actor"
 import type { EntityId } from "@audit/domain/ids"
-import { and, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibleTo } from "./access.ts"
@@ -41,12 +41,6 @@ export const ReferenceStoreLive = Layer.effect(
 
       filterVisible: (viewer, ids) =>
         entityIdsWhere(ids, visibilityCondition(viewer, sql`${entities.id}`)),
-
-      filterVisibleOrDeleted: (viewer, ids) =>
-        entityIdsWhere(
-          ids,
-          or(visibilityCondition(viewer, sql`${entities.id}`), isNotNull(entities.deletedAt)),
-        ),
 
       filterFormerlyVisible: (viewer, ids) => {
         const userId = actorUserId(viewer)
