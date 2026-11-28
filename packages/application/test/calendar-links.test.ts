@@ -261,6 +261,36 @@ describe("event links", () => {
     expect(failureTag(exit)).toBe("NotFound")
   })
 
+  test("a linked item the actor cannot read answers like an unlinked one and stays linked", async () => {
+    const crypt = await newProject("CRYPT", "restricted")
+    const secret = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: await boardOf(crypt), title: "Crypt item" }))
+    const event = await runAs(database, owner.actor)(createEvent.execute(eventInput(openCalendar)))
+    await runAs(
+      database,
+      owner.actor,
+    )(linkEvent.execute({ eventId: event.eventId, kind: "task", targetId: secret.id }))
+    const missing = "0190a000-0000-7000-8000-00000000c0de"
+
+    const unlinkAs = (targetId: string) =>
+      exitAs(
+        database,
+        mia.actor,
+      )(unlinkEvent.execute({ eventId: event.eventId, kind: "task", targetId }))
+    expect(failureTag(await unlinkAs(secret.id))).toBe(failureTag(await unlinkAs(missing)))
+    const linkAs = (targetId: string) =>
+      exitAs(
+        database,
+        mia.actor,
+      )(linkEvent.execute({ eventId: event.eventId, kind: "task", targetId }))
+    expect(failureTag(await linkAs(secret.id))).toBe(failureTag(await linkAs(missing)))
+
+    const seenByOwner = await occurrenceOf(owner, event.eventId)
+    expect(seenByOwner.links.map((link) => link.id)).toEqual([secret.id])
+  })
+
   test("thread replies cannot be linked, only thread roots", async () => {
     const channel = await runAs(
       database,

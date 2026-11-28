@@ -918,6 +918,10 @@ export const unlinkEvent = Command.make("event.unlink", {
       const current = yield* scheduledTargets(seriesId)
       const remaining = current.filter((id) => id !== rawTarget)
       if (remaining.length === current.length) return
+      // A target the caller cannot read (or could not, before it was deleted) is answered like one
+      // that is not linked, so unlinking neither removes it nor reveals that the link exists.
+      const authz = yield* Authz
+      if (!(yield* authz.couldRead(rawTarget as EntityId))) return
       yield* syncReferences(
         seriesId as EntityId,
         "scheduled_for",
