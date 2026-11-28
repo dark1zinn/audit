@@ -35,6 +35,11 @@ every such view is recorded in the audit trail (`admin.read_private`) and the pa
 Search results and AI tool results are filtered by the same visibility rules, in the database query
 itself.
 
+Project keys (such as `OPS` in `OPS-42`) are workspace identifiers, unique across the workspace, not
+secrets. Creating a project or a channel with a taken key is refused, so a member can learn that a
+restricted project with a given key exists by guessing it. The project's name, content and members
+stay hidden. Don't put confidential information in a project key.
+
 ## Authentication
 
 - Accounts use email and password (Better Auth). Passwords are 10 to 256 characters.
