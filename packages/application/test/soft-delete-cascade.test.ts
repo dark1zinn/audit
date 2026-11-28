@@ -221,21 +221,72 @@ describe("deleting a board or column", () => {
     expect(trail.length).toBe(1)
   })
 
-  test("the last column of a board cannot be deleted", async () => {
-    const board = await runAs(
-      database,
-      owner.actor,
-    )(createBoard.execute({ projectId, name: "One column left" }))
+  /** A new board on the project with every column but its first deleted. */
+  const boardWithOneColumn = async (name: string) => {
+    const board = await runAs(database, owner.actor)(createBoard.execute({ projectId, name }))
     const columns = await database.superuser<Array<{ id: ColumnId }>>`
       select id from board_columns where board_id = ${board.id} order by position collate "C"`
     for (const column of columns.slice(1)) {
       await runAs(database, owner.actor)(deleteColumn.execute({ columnId: column.id }))
     }
-    const last = await exitAs(
+    return { boardId: board.id as BoardId, columnId: columns[0]!.id }
+  }
+
+  test("an empty last column is deleted and its soft-deleted tasks are purged", async () => {
+    const { boardId: lastBoard, columnId } = await boardWithOneColumn("Emptied board")
+    const task = await runAs(
       database,
       owner.actor,
-    )(deleteColumn.execute({ columnId: columns[0]!.id }))
-    expect(failureTag(last)).toBe("ValidationError")
+    )(createTask.execute({ boardId: lastBoard, title: "Deleted before its column" }))
+    const comment = await runAs(
+      database,
+      owner.actor,
+    )(createComment.execute({ taskId: task.id, body: body("Gone too") }))
+    const file = await attach(comment.id, "gone.pdf")
+    await runAs(database, owner.actor)(deleteTask.execute({ taskId: task.id }))
+
+    await runAs(database, owner.actor)(deleteColumn.execute({ columnId }))
+
+    for (const id of [task.id, comment.id]) {
+      const rows = await database.superuser`select id from entities where id = ${id}`
+      expect(rows.length).toBe(0)
+    }
+    const [kept] = await database.superuser`
+      select parent_id, deleted_at from entities where id = ${file.id}`
+    expect(kept.parent_id).toBeNull()
+    expect(kept.deleted_at).not.toBeNull()
+    const purged = await database.superuser`
+      select 1 from trail_events where action = 'entities.purged' and meta::text like ${`%${columnId}%`}`
+    expect(purged.length).toBe(1)
+  })
+
+  test("a last column with live tasks refuses the same way whether the caller sees them", async () => {
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      grantProjectAccess.execute({
+        projectId,
+        principalType: "user",
+        principalId: member.userId,
+        role: "manager",
+      }),
+    )
+    const attempt = async (hidden: boolean) => {
+      const { boardId: lastBoard, columnId } = await boardWithOneColumn(`Busy ${hidden}`)
+      const task = await runAs(
+        database,
+        owner.actor,
+      )(createTask.execute({ boardId: lastBoard, title: "Still here" }))
+      if (hidden) {
+        await database.superuser`update entities set restricted = true where id = ${task.id}`
+      }
+      const exit = await exitAs(database, member.actor)(deleteColumn.execute({ columnId }))
+      return Exit.isFailure(exit) ? JSON.stringify(Cause.squash(exit.cause)) : "success"
+    }
+    const visible = await attempt(false)
+    expect(visible).toContain("ValidationError")
+    expect(await attempt(true)).toBe(visible)
   })
 })
 

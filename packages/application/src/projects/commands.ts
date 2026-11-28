@@ -1048,6 +1048,39 @@ export const moveColumn = Command.make("column.move", {
 })
 
 /**
+ * Prepares the board's last column for deletion: there is no column to move tasks to, so it must
+ * hold no live task. Visible and hidden tasks refuse with the same error, so the answer names no
+ * task; that something is there is the one signal left. Its soft-deleted tasks are purged with
+ * their comments and subtasks; their files are detached and left soft-deleted, so the orphan
+ * cleanup removes them and their blobs as for any other deleted item.
+ */
+const emptyLastColumn = (columnId: ColumnId, targetId: ColumnId | undefined) =>
+  Effect.gen(function* () {
+    const store = yield* ProjectStore
+    const entities = yield* EntityStore
+    if (targetId !== undefined) {
+      return yield* invalid("The target column must be on the same board", "moveTasksTo")
+    }
+    if ((yield* store.lockColumn(columnId)) === undefined) {
+      return yield* new NotFound({ entity: "column", id: columnId })
+    }
+    for (const task of yield* store.listColumnTasks(columnId)) {
+      yield* entities.lock(task.id, "task")
+    }
+    if ((yield* store.listColumnTasks(columnId)).length > 0) {
+      return yield* invalid(
+        "A board's last column can be deleted only when it is empty",
+        "columnId",
+      )
+    }
+    const byType = yield* store.purgeDeletedColumnTasks(columnId)
+    const count = Object.values(byType).reduce((total, n) => total + n, 0)
+    if (count > 0) {
+      yield* record({ action: "entities.purged", details: { count, byType, columnId } })
+    }
+  })
+
+/**
  * Deletes a column. Tasks in it move to `moveTasksTo` (same board, appended in their current order)
  * and their completion state follows the target column's category.
  */
@@ -1073,80 +1106,81 @@ export const deleteColumn = Command.make("column.delete", {
       const others = (yield* store.listColumnPositions(row.boardId)).filter(
         (column) => column.id !== input.columnId,
       )
-      if (others.length === 0) {
-        return yield* invalid("A board needs at least one column", "columnId")
-      }
-      // Tasks go to the target column, or (hidden and soft-deleted ones, when no target is given)
-      // to the board's first other column.
-      const destinationId = targetId ?? others[0]!.id
-      // Both columns are locked (in id order, so two column deletes cannot deadlock) before any
-      // task: task moves lock their target column first, so no task enters either column meanwhile.
-      const locked = new Map<ColumnId, ColumnRecord>()
-      for (const id of [input.columnId, destinationId].toSorted()) {
-        const column = yield* store.lockColumn(id)
-        if (column === undefined) return yield* new NotFound({ entity: "column", id })
-        locked.set(id, column)
-      }
-      const destination = locked.get(destinationId)!
-      if (destination.boardId !== row.boardId) {
-        return yield* invalid("The target column must be on the same board", "moveTasksTo")
-      }
-      // A task can still leave the column until its row is locked; the list taken after locking
-      // every listed task is final.
-      for (const task of yield* store.listColumnTasks(input.columnId)) {
-        yield* entities.lock(task.id, "task")
-      }
-      const moving = yield* store.listColumnTasks(input.columnId)
-      // Only tasks the caller can see need a target; hidden ones move silently, so the refusal
-      // never reveals them.
       let visibleCount = 0
-      for (const task of moving) if (yield* authz.can("task.read", task.id)) visibleCount++
-      if (visibleCount > 0 && targetId === undefined) {
-        return yield* invalid("Move the tasks to another column first", "moveTasksTo")
-      }
-      if (moving.length > 0) {
-        const lastTask = yield* store.findLastTaskPosition(destination.id)
-        const keys = keysBetween(lastTask ?? null, null, moving.length)
-        const projectKey = (yield* projectRow(projectId)).key
-        const now = new Date()
-        // Each task moves like `task.move` would: locked, versioned, trailed and announced, so a
-        // client holding the old version gets a Conflict and live boards follow.
-        for (const [index, task] of moving.entries()) {
-          const lock = yield* lockEntity(task.id, "task")
-          const position = keys[index]!
-          yield* store.updateTaskPlacement(task.id, {
-            columnId: destination.id,
-            position,
-            completedAt: completedAtFor(destination.category, task.completedAt, now),
-          })
-          const version = yield* touchEntity(task.id)
-          yield* record({
-            action: "task.moved",
-            entityId: task.id,
-            entityType: "task",
-            projectId,
-            details: { from: input.columnId, to: destination.id },
-          })
-          yield* emit({
-            _tag: "TaskChanged",
-            kind: "moved",
-            entityId: task.id,
-            projectId,
-            actorId: userId,
-            version,
-            boardId: row.boardId,
-            columnId: destination.id,
-            columnCategory: destination.category,
-            position,
-            title: lock.title,
-            priority: task.priority,
-            key: `${projectKey}-${task.number}`,
-          })
+      if (others.length === 0) {
+        yield* emptyLastColumn(input.columnId, targetId)
+      } else {
+        // Tasks go to the target column, or (hidden and soft-deleted ones, when no target is given)
+        // to the board's first other column.
+        const destinationId = targetId ?? others[0]!.id
+        // Both columns are locked (in id order, so two column deletes cannot deadlock) before any
+        // task: task moves lock their target column first, so no task enters either column meanwhile.
+        const locked = new Map<ColumnId, ColumnRecord>()
+        for (const id of [input.columnId, destinationId].toSorted()) {
+          const column = yield* store.lockColumn(id)
+          if (column === undefined) return yield* new NotFound({ entity: "column", id })
+          locked.set(id, column)
         }
+        const destination = locked.get(destinationId)!
+        if (destination.boardId !== row.boardId) {
+          return yield* invalid("The target column must be on the same board", "moveTasksTo")
+        }
+        // A task can still leave the column until its row is locked; the list taken after locking
+        // every listed task is final.
+        for (const task of yield* store.listColumnTasks(input.columnId)) {
+          yield* entities.lock(task.id, "task")
+        }
+        const moving = yield* store.listColumnTasks(input.columnId)
+        // Only tasks the caller can see need a target; hidden ones move silently, so the refusal
+        // never reveals them.
+        for (const task of moving) if (yield* authz.can("task.read", task.id)) visibleCount++
+        if (visibleCount > 0 && targetId === undefined) {
+          return yield* invalid("Move the tasks to another column first", "moveTasksTo")
+        }
+        if (moving.length > 0) {
+          const lastTask = yield* store.findLastTaskPosition(destination.id)
+          const keys = keysBetween(lastTask ?? null, null, moving.length)
+          const projectKey = (yield* projectRow(projectId)).key
+          const now = new Date()
+          // Each task moves like `task.move` would: locked, versioned, trailed and announced, so a
+          // client holding the old version gets a Conflict and live boards follow.
+          for (const [index, task] of moving.entries()) {
+            const lock = yield* lockEntity(task.id, "task")
+            const position = keys[index]!
+            yield* store.updateTaskPlacement(task.id, {
+              columnId: destination.id,
+              position,
+              completedAt: completedAtFor(destination.category, task.completedAt, now),
+            })
+            const version = yield* touchEntity(task.id)
+            yield* record({
+              action: "task.moved",
+              entityId: task.id,
+              entityType: "task",
+              projectId,
+              details: { from: input.columnId, to: destination.id },
+            })
+            yield* emit({
+              _tag: "TaskChanged",
+              kind: "moved",
+              entityId: task.id,
+              projectId,
+              actorId: userId,
+              version,
+              boardId: row.boardId,
+              columnId: destination.id,
+              columnCategory: destination.category,
+              position,
+              title: lock.title,
+              priority: task.priority,
+              key: `${projectKey}-${task.number}`,
+            })
+          }
+        }
+        // Soft-deleted tasks keep their rows until the purge: they follow the live ones instead of
+        // cascading away with this column.
+        yield* store.moveColumnTaskRows(input.columnId, destination.id)
       }
-      // Soft-deleted tasks keep their rows until the purge: they follow the live ones instead of
-      // cascading away with this column.
-      yield* store.moveColumnTaskRows(input.columnId, destination.id)
       yield* store.deleteColumn(input.columnId)
       yield* record({
         action: "column.deleted",

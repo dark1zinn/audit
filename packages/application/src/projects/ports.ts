@@ -328,6 +328,14 @@ export interface ProjectStoreShape {
    * tasks of a column being deleted, so its delete does not cascade into their rows.
    */
   readonly moveColumnTaskRows: (from: ColumnId, to: ColumnId) => Effect.Effect<void>
+  /**
+   * Hard-deletes the column's soft-deleted tasks with their soft-deleted subtasks and comments.
+   * Files below them are detached (`parent_id` cleared) and stay soft-deleted, for the orphan
+   * cleanup. Returns the purged entity counts by type.
+   */
+  readonly purgeDeletedColumnTasks: (
+    columnId: ColumnId,
+  ) => Effect.Effect<Readonly<Record<string, number>>>
   /** Live tasks in the column in position order. */
   readonly listColumnTasks: (columnId: ColumnId) => Effect.Effect<ReadonlyArray<ColumnTask>>
   /** Position of the column's last task, soft-deleted ones included. */

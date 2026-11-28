@@ -569,6 +569,34 @@ export const ProjectStoreLive = Layer.effect(
           .set({ columnId: to })
           .where(eq(tasks.columnId, from))
           .pipe(Effect.asVoid, Effect.orDie),
+      purgeDeletedColumnTasks: (columnId) =>
+        Effect.gen(function* () {
+          const tree = sql`
+            with recursive links(parent, child) as (
+              select parent_id, id from entities where parent_id is not null
+              union all select target_id, id from comments
+              union all select parent_comment_id, id from comments where parent_comment_id is not null
+            ),
+            tree(id) as (
+              select t.id from tasks t join entities e on e.id = t.id
+              where t.column_id = ${columnId} and e.deleted_at is not null
+              union
+              select links.child from tree
+              join links on links.parent = tree.id
+              join entities c on c.id = links.child and c.deleted_at is not null
+            )`
+          yield* db.execute(sql`${tree}
+            update entities set parent_id = null
+            where type = 'file' and id in (select id from tree)`)
+          const gone = yield* db.execute<{ type: string; count: number }>(sql`${tree},
+            gone as (
+              delete from entities using tree
+              where entities.id = tree.id and entities.type <> 'file'
+              returning entities.type
+            )
+            select type, count(*)::int as count from gone group by type`)
+          return Object.fromEntries(gone.rows.map((row) => [row.type, Number(row.count)] as const))
+        }).pipe(Effect.orDie),
       listColumnTasks: (columnId) =>
         db
           .select({
