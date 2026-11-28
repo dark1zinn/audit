@@ -13,6 +13,7 @@ import {
   createProject,
   deleteBoard,
   deleteColumn,
+  grantProjectAccess,
 } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { resolveEntities } from "@audit/application/references"
@@ -180,6 +181,44 @@ describe("deleting a board or column", () => {
     const rows = await database.superuser`select column_id from tasks where id = ${task.id}`
     expect(rows.length).toBe(1)
     expect(rows[0].column_id).not.toBe(column.id)
+  })
+
+  test("tasks the caller cannot see do not block a column delete and move silently", async () => {
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      grantProjectAccess.execute({
+        projectId,
+        principalType: "user",
+        principalId: member.userId,
+        role: "manager",
+      }),
+    )
+    const column = await runAs(
+      database,
+      owner.actor,
+    )(createColumn.execute({ boardId, name: "Holds a secret", category: "todo" }))
+    const secret = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Secret task", columnId: column.id as ColumnId }))
+    await database.superuser`update entities set restricted = true where id = ${secret.id}`
+
+    const exit = await exitAs(
+      database,
+      member.actor,
+    )(deleteColumn.execute({ columnId: column.id as ColumnId, moveTasksTo: null }))
+    expect(failureTag(exit)).toBe("success")
+
+    const [row] = await database.superuser`
+      select t.column_id, e.deleted_at from tasks t join entities e on e.id = t.id
+      where t.id = ${secret.id}`
+    expect(row.deleted_at).toBeNull()
+    expect(row.column_id).not.toBe(column.id)
+    const trail = await database.superuser`
+      select 1 from trail_events where entity_id = ${secret.id} and action = 'task.moved'`
+    expect(trail.length).toBe(1)
   })
 
   test("the last column of a board cannot be deleted", async () => {
