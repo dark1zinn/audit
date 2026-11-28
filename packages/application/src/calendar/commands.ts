@@ -46,6 +46,7 @@ import { scheduleReminders } from "./reminders.ts"
 import { type ParsedEvent, parseIcs } from "./ics.ts"
 import { CalendarStore, type EventRow } from "./ports.ts"
 import { newId } from "../shared/ids.ts"
+import { ProjectStore } from "../projects/ports.ts"
 import { assertWritable } from "../projects/read.ts"
 
 export type { EventRow }
@@ -151,10 +152,40 @@ const checkOccurrence = (series: EventRow, occurrence: Date | undefined) =>
     )
   })
 
+const attendeeKey = (a: S.AttendeeInput) => `${a.principalType}:${a.principalId}`
+
 /** The attendees with each principal listed once. */
 const distinctAttendees = (attendees: ReadonlyArray<S.AttendeeInput>) => [
-  ...new Map(attendees.map((a) => [`${a.principalType}:${a.principalId}`, a] as const)).values(),
+  ...new Map(attendees.map((a) => [attendeeKey(a), a] as const)).values(),
 ]
+
+/**
+ * Refuses attendees that name no active member, or no live team the event may invite: a workspace
+ * team, or a team of the calendar's own project. Missing and hidden principals get the same answer.
+ * Attendees in `kept` (already invited) are not re-checked, so a since-deactivated invitee does
+ * not block edits.
+ */
+const checkAttendees = (
+  attendees: ReadonlyArray<S.AttendeeInput>,
+  projectId: ProjectId | null,
+  kept: ReadonlyArray<S.AttendeeInput> = [],
+) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    const projects = yield* ProjectStore
+    const known = new Set(kept.map(attendeeKey))
+    for (const attendee of attendees) {
+      if (known.has(attendeeKey(attendee))) continue
+      if (attendee.principalType === "user") {
+        if ((yield* authz.workspaceRole(attendee.principalId as UserId)) === null)
+          return yield* new ValidationError({ message: "Unknown person", field: "attendees" })
+        continue
+      }
+      const team = yield* projects.findLiveTeamScope(attendee.principalId as TeamId)
+      if (team === undefined || (team.kind === "project" && team.projectId !== projectId))
+        return yield* new ValidationError({ message: "Unknown team", field: "attendees" })
+    }
+  })
 
 /** Replaces a series' attendees. Invitees can see the event rows (series and overrides)
  * themselves, not only their calendar. */
@@ -445,6 +476,7 @@ export const createEvent = Command.make("event.create", {
       yield* writableProject(cal.projectId)
       yield* checkTiming(event)
       const attendees = distinctAttendees(event.attendees)
+      yield* checkAttendees(attendees, cal.projectId)
       const reminders = [...new Set(event.reminders)]
       const id = yield* newId<EventId>()
       yield* insertEvent({
@@ -787,7 +819,16 @@ export const updateEvent = Command.make("event.update", {
       const row = yield* loadEventRow(eventId)
       const series = row.recurrenceParentId ? yield* loadEventRow(row.recurrenceParentId) : row
       yield* checkOccurrence(series, patch.occurrenceStart)
-      yield* writableProject(yield* projectIdOf(series.id))
+      const seriesProjectId = yield* projectIdOf(series.id)
+      yield* writableProject(seriesProjectId)
+      if (patch.attendees !== undefined) {
+        const store = yield* CalendarStore
+        yield* checkAttendees(
+          patch.attendees,
+          seriesProjectId,
+          yield* store.listAttendees(series.id),
+        )
+      }
       const occurrence = new Date(patch.occurrenceStart ?? row.originalStart ?? row.startsAt)
       const recurring = series.rrule !== null
       // The row the caller edited: an occurrence keeps its own fields; a lone override follows its series.

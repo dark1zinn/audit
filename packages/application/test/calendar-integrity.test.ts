@@ -6,11 +6,12 @@ import {
   updateEvent,
 } from "@audit/application/calendar/commands"
 import { listEvents } from "@audit/application/calendar/queries"
+import { createTeam, deactivateMember } from "@audit/application/identity/commands"
 import { createProject } from "@audit/application/projects/commands"
 import { EventBus } from "@audit/application/shared/event-bus"
 import { CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
-import type { CalendarId, ProjectId } from "@audit/domain/ids"
+import type { CalendarId, ProjectId, UserId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Effect, Exit, Option } from "effect"
@@ -170,5 +171,31 @@ describe("calendar integrity", () => {
         }),
       ),
     ).toBe("success")
+  })
+
+  test("attendees naming no active member or invitable team are refused alike", async () => {
+    const asOwner = runAs(database, owner.actor)
+    const leaver = await addPerson(database, owner, "Leaver", "member")
+    await asOwner(deactivateMember.execute(leaver.userId as UserId))
+    const team = await asOwner(createTeam.execute({ name: "Design", slug: "design" }))
+    const project = await asOwner(createProject.execute({ key: "OTHER", name: "Other" }))
+    const [projectTeam] = await database.superuser`
+      select id from teams where project_id = ${project.id}`
+    const missing = "0190a000-0000-7000-8000-00000000beef"
+
+    const invite = (principalType: "user" | "team", principalId: string) =>
+      outcomeOf(
+        createEvent.execute(
+          eventInput({ title: "Invite", rrule: null, attendees: [{ principalType, principalId }] }),
+        ),
+      )
+    const unknownPerson = { _tag: "ValidationError", message: "Unknown person" }
+    const unknownTeam = { _tag: "ValidationError", message: "Unknown team" }
+    expect(await invite("user", missing)).toMatchObject(unknownPerson)
+    expect(await invite("user", leaver.userId)).toMatchObject(unknownPerson)
+    expect(await invite("team", missing)).toMatchObject(unknownTeam)
+    expect(await invite("team", projectTeam.id)).toMatchObject(unknownTeam)
+    expect(await invite("team", team)).toBe("success")
+    expect(await invite("user", bob.userId)).toBe("success")
   })
 })
