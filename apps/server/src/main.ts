@@ -16,6 +16,7 @@ import type { ServerWebSocket } from "bun"
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
 import { type AuthHandle, makeAuth } from "@audit/infrastructure/auth/better-auth"
 import { authSessionLookupLayer } from "@audit/infrastructure/auth/session-lookup"
+import { setupLinkFileLayer } from "@audit/infrastructure/setup-link-file"
 import { CLIENT_IP_HEADER } from "./presentation/http/middleware/client-ip.ts"
 import { type CollabSocketData, createCollab } from "./presentation/collab/collab.ts"
 import { makeInfrastructureLayer } from "./composition/layers.ts"
@@ -105,7 +106,7 @@ export const startServer = async (
 
   const serverLayer = Layer.mergeAll(
     sessions,
-    SetupToken.layer,
+    SetupToken.layer.pipe(Layer.provide(setupLinkFileLayer)),
     rateLimiterLayer({
       join: { max: 20, windowMs: 10 * 60_000 },
       signup: { max: 10, windowMs: 60 * 60_000 },

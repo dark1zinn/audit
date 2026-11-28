@@ -59,6 +59,21 @@ export class AuthCipher extends Context.Service<AuthCipher, AuthCipherShape>()(
   "@audit/application/AuthCipher",
 ) {}
 
+/**
+ * Hands a generated first-run setup link to the operator outside the logs, which often leave the
+ * machine: whoever holds the link can claim the workspace.
+ */
+export interface SetupLinkDropShape {
+  /** Stores the link where only the operator can read it; returns where, to name in the log. */
+  readonly store: (url: string) => Effect.Effect<string>
+  /** Removes a stored link, once setup is done or no longer needed. */
+  readonly remove: Effect.Effect<void>
+}
+
+export class SetupLinkDrop extends Context.Service<SetupLinkDrop, SetupLinkDropShape>()(
+  "@audit/application/SetupLinkDrop",
+) {}
+
 // --- Records -----------------------------------------------------------------
 
 /** A stored invite. Only the token's SHA-256 is kept. */
