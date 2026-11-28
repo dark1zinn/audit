@@ -1,8 +1,10 @@
 ---
-"@audit/server": minor
+"@audit/server": major
 ---
 
-The server now runs on Hono with a layered architecture (domain, contracts, application, infrastructure, presentation). The web client keeps working against the same `HttpApi` contract; the API changes are listed below.
+The server now runs on Hono with a layered architecture (domain, contracts, application, infrastructure, presentation).
+
+**Breaking:** API clients must send an `email` on every invite (`maxUses` is gone), pass `parentId` to `POST /api/files` as a query parameter, and follow `nextCursor` on the task list and board view; typed errors no longer answer 500. Operators need a migrator login with CREATEDB for `audit restore`, and `rotate-secret` reads the previous key from `AUDIT_PREVIOUS_SECRET_KEY` or stdin instead of `--from`.
 
 - Typed errors answer their real status (401, 403, 404, 409, 422, 429) instead of 500; a wrong method answers 405, and transactions that lose a deadlock are retried, then answer 409.
 - Writes honour an `Idempotency-Key` header; invite, reset and iCal links are never stored for replay.
