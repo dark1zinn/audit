@@ -13,6 +13,10 @@
 
 The output directory is `--out <dir>`, else `BACKUP_DIR`, else `${DATA_DIR}/backups`.
 
+The backup directory is created `0700` and every file in it `0600`, readable only by the user that
+ran `audit backup`. A backup without `--age-recipient` holds the whole workspace in plain text, and
+`audit backup` prints a warning every time it writes one.
+
 ```sh
 audit backup --out /backups
 audit backup --out /backups --age-recipient age1…

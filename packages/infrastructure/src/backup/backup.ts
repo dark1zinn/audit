@@ -12,7 +12,7 @@ import { migrationsFolder } from "../database.ts"
 import { readMigrationFiles } from "drizzle-orm/migrator"
 import { Decrypter, Encrypter } from "age-encryption"
 import { SQL } from "bun"
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { Data, Effect, Redacted, Schema } from "effect"
 
@@ -233,7 +233,14 @@ export interface BackupResult {
   readonly manifest: BackupManifest
 }
 
-/** Writes a new `audit-backup-<UTC stamp>` directory under `out`. */
+/** Printed for every backup written without `--age-recipient`. */
+export const UNENCRYPTED_BACKUP_WARNING =
+  "The backup is not encrypted: it holds every message, doc and file in plain text. Its files are readable only by this user; pass --age-recipient to encrypt it."
+
+/**
+ * Writes a new `audit-backup-<UTC stamp>` directory under `out`. The directory is created 0700 and
+ * every file in it ends up 0600: an unencrypted backup is the whole workspace in plain text.
+ */
 export const createBackup = async (options: {
   readonly config: AppConfigShape
   readonly out: string
@@ -251,7 +258,8 @@ export const createBackup = async (options: {
   const migrations = await applicationMigrations(databaseUrl)
   const stamp = new Date().toISOString().replace(/[:.]/g, "-")
   const dir = resolve(options.out, `audit-backup-${stamp}`)
-  await mkdir(dir, { recursive: true })
+  await mkdir(resolve(options.out), { recursive: true, mode: 0o700 })
+  await mkdir(dir, { mode: 0o700 })
 
   const keyed = await trailKeyPresent(databaseUrl)
   const trail = await dumpDatabase(databaseUrl, join(dir, DATABASE_FILE))
@@ -281,7 +289,11 @@ export const createBackup = async (options: {
       : { driver: "s3", skipped: true },
     encryption: recipients.length > 0 ? { format: "age", recipients: recipients.length } : null,
   }
-  await writeFile(join(dir, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`)
+  await writeFile(join(dir, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, {
+    mode: 0o600,
+  })
+  // The tools create their files with the default mode; the 0700 directory guards them until here.
+  for (const file of await readdir(dir)) await chmod(join(dir, file), 0o600)
   return { dir, manifest }
 }
 

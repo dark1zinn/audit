@@ -2,7 +2,7 @@ import { createBackup, readManifest } from "@audit/infrastructure/backup/backup"
 import { chainTrail } from "@audit/application/trail-chain"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
-import { rm, mkdtemp } from "node:fs/promises"
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, expect, test } from "bun:test"
@@ -48,4 +48,24 @@ test("a schema without the trail key records no trail head, so restore skips the
 
   expect(result.manifest.trail).toBeUndefined()
   expect("trail" in (await readManifest(result.dir))).toBe(false)
+})
+
+test("a backup is readable only by the user that wrote it", async () => {
+  const result = await createBackup({
+    config: database.config,
+    out: join(out, "fresh"),
+    recipients: [],
+    version: "test",
+  })
+
+  expect((await stat(join(out, "fresh"))).mode & 0o777).toBe(0o700)
+  expect((await stat(result.dir)).mode & 0o777).toBe(0o700)
+  const files = await readdir(result.dir)
+  expect(files.toSorted()).toEqual(["database.dump", "files.tar", "manifest.json"])
+  for (const file of files) {
+    expect({ file, mode: (await stat(join(result.dir, file))).mode & 0o777 }).toEqual({
+      file,
+      mode: 0o600,
+    })
+  }
 })

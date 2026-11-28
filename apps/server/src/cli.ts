@@ -25,6 +25,7 @@ import {
   trailChainPresent,
   trailKeyPresent,
   staleBackupWarning,
+  UNENCRYPTED_BACKUP_WARNING,
 } from "@audit/infrastructure/backup/backup"
 import {
   createOwner,
@@ -318,6 +319,7 @@ const backupCommand = async () => {
   console.log(
     `Backup written to ${result.dir} (${result.manifest.migrations.length} migrations${encrypted}).`,
   )
+  if (recipients.length === 0) console.warn(`WARN ${UNENCRYPTED_BACKUP_WARNING}`)
 }
 
 const restoreCommand = async (path: string | undefined) => {
