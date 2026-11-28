@@ -174,6 +174,8 @@ const requireTrailSubjects = Layer.effect(
 export interface PushRequest {
   readonly url: string
   readonly init: RequestInit
+  /** The address the request connects to: the one the endpoint check accepted. */
+  readonly address: string
 }
 
 /** The stubbed push service: records every request and answers with `status` after `delayMs`. */
@@ -228,8 +230,8 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
     addresses: new Map(),
   }
   const breachedPasswords = new Set<string>()
-  const post: PostFn = async (url, init) => {
-    push.requests.push({ url, init })
+  const post: PostFn = async (url, init, address) => {
+    push.requests.push({ url, init, address })
     push.inFlight++
     push.maxInFlight = Math.max(push.maxInFlight, push.inFlight)
     try {

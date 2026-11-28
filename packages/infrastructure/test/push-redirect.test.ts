@@ -21,10 +21,14 @@ test("the web push POST does not follow a redirect", async () => {
       }),
   })
   try {
-    const response = await postPush(`http://127.0.0.1:${endpoint.port}/push`, {
-      method: "POST",
-      body: new Uint8Array([1]),
-    })
+    const response = await postPush(
+      `http://127.0.0.1:${endpoint.port}/push`,
+      {
+        method: "POST",
+        body: new Uint8Array([1]),
+      },
+      "127.0.0.1",
+    )
     expect(response.status).toBe(307)
     expect(targetHits).toBe(0)
   } finally {

@@ -16,6 +16,7 @@ import {
   normalizeHost,
   resolveHost,
 } from "../address.ts"
+import { pinnedFetch } from "../pinned-fetch.ts"
 
 export interface VapidConfig {
   readonly publicKey: string
@@ -23,19 +24,26 @@ export interface VapidConfig {
   readonly subject: string
 }
 
-export type PostFn = (url: string, init: RequestInit) => Promise<Response>
+/** Sends one push request to `url`, connecting to `address` (the one the endpoint check accepted). */
+export type PostFn = (url: string, init: RequestInit, address: string) => Promise<Response>
 
 /** How long one push request may take before it counts as failed. */
 export const PUSH_TIMEOUT_MS = 10_000
 
 /**
  * The real HTTP call, abandoned after `timeoutMs` so an endpoint that never answers cannot hold a
- * delivery worker. Redirects are not followed: a 3xx counts as failed, as the host was checked.
+ * delivery worker. It connects to the checked address instead of resolving the host again, so DNS
+ * cannot move it onto a private address after the check. Redirects are not followed: a 3xx counts
+ * as failed, as only the original host was checked.
  */
 export const postPushWithin =
   (timeoutMs: number): PostFn =>
-  (url, init) =>
-    fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) })
+  (url, init, address) =>
+    pinnedFetch(address)(url, {
+      ...init,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    })
 
 export const postPush: PostFn = postPushWithin(PUSH_TIMEOUT_MS)
 
@@ -68,15 +76,22 @@ export const webPushTransport = <R>(
   )
 
 /**
- * Whether a push endpoint's host may receive a push. A host name must resolve, and every address it
- * resolves to must be public. `localhost` names are refused without a lookup.
+ * The address a push endpoint is sent to, or null when it may not receive a push. The endpoint
+ * must be https on the default port 443. A host name must resolve, and every address it resolves
+ * to must be public; the first one is used. `localhost` names are refused without a lookup.
  */
-export const endpointAllowed = async (endpoint: string, resolve: Resolve): Promise<boolean> => {
-  const host = normalizeHost(new URL(endpoint).hostname)
-  if (isLocalName(host)) return false
+const endpointAddress = async (endpoint: string, resolve: Resolve): Promise<string | null> => {
+  const url = new URL(endpoint)
+  if (url.protocol !== "https:" || url.port !== "") return null
+  const host = normalizeHost(url.hostname)
+  if (isLocalName(host)) return null
   const addresses = await hostAddresses(host, resolve)
-  return addresses.length > 0 && addresses.every(isPublicAddress)
+  return addresses.length > 0 && addresses.every(isPublicAddress) ? addresses[0]! : null
 }
+
+/** Whether a push endpoint may receive a push (see `endpointAddress`). */
+export const endpointAllowed = async (endpoint: string, resolve: Resolve): Promise<boolean> =>
+  (await endpointAddress(endpoint, resolve)) !== null
 
 const deliver = async (
   vapid: VapidConfig,
@@ -87,19 +102,25 @@ const deliver = async (
 ): Promise<PushOutcome> => {
   try {
     // Checked again here, after the subscription was stored: the host may now resolve elsewhere.
-    if (!(await endpointAllowed(subscription.endpoint, resolve))) return "failed"
+    // The request then goes to the address this check accepted, never to a fresh lookup.
+    const address = await endpointAddress(subscription.endpoint, resolve)
+    if (address === null) return "failed"
     const body = await encryptPayload(subscription, new TextEncoder().encode(message))
     const jwt = await vapidToken(vapid, new URL(subscription.endpoint).origin)
-    const response = await post(subscription.endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,
-        "Content-Encoding": "aes128gcm",
-        "Content-Type": "application/octet-stream",
-        TTL: "86400",
+    const response = await post(
+      subscription.endpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,
+          "Content-Encoding": "aes128gcm",
+          "Content-Type": "application/octet-stream",
+          TTL: "86400",
+        },
+        body,
       },
-      body,
-    })
+      address,
+    )
     if (response.status === 404 || response.status === 410) return "gone"
     return response.ok ? "delivered" : "failed"
   } catch {

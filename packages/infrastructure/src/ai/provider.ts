@@ -19,6 +19,7 @@ import * as OpenRouterLanguageModel from "@effect/ai-openrouter/OpenRouterLangua
 import { Effect, Layer } from "effect"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import * as LanguageModel from "effect/ai/LanguageModel"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { HttpClient, make as makeHttpClient } from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
@@ -30,6 +31,7 @@ import {
   normalizeHost,
   resolveHost,
 } from "../address.ts"
+import { pinnedFetch } from "../pinned-fetch.ts"
 
 const OPENROUTER_REFERRER = "https://github.com/audit"
 
@@ -113,23 +115,33 @@ export const embeddingModelLayer = (
   }
 }
 
+/** The endpoint policy's answer: why the endpoint is refused, or the address to connect to. */
+type EndpointCheck =
+  | { readonly problem: string }
+  | {
+      /** The checked address requests must connect to; absent when any address is allowed. */
+      readonly address: string | undefined
+    }
+
 /**
- * Why a provider endpoint may not be contacted, or null when it may. Rejects URLs that carry
- * credentials, are not https, or (unless `allowPrivate`) reach a non-public address. Every address
- * a name resolves to must be public, and a name that does not resolve is rejected. With
- * `allowPrivate`, plain http is also accepted when the host is local or private (self-hosted model
- * servers rarely have TLS), never for a public host, where the API key would travel in cleartext.
+ * Rejects URLs that carry credentials, are not https, or (unless `allowPrivate`) reach a
+ * non-public address. Every address a name resolves to must be public, and a name that does not
+ * resolve is rejected. With `allowPrivate`, plain http is also accepted when the host is local or
+ * private (self-hosted model servers rarely have TLS), never for a public host, where the API key
+ * would travel in cleartext.
  */
-export const endpointProblem = async (
+const checkEndpoint = async (
   raw: string,
   options: { readonly allowPrivate: boolean; readonly resolve?: Resolve },
-): Promise<string | null> => {
-  if (!URL.canParse(raw)) return "The base URL is not a valid URL"
+): Promise<EndpointCheck> => {
+  if (!URL.canParse(raw)) return { problem: "The base URL is not a valid URL" }
   const url = new URL(raw)
-  if (url.protocol !== "https:" && url.protocol !== "http:") return NOT_HTTPS
-  if (url.username !== "" || url.password !== "") return "The base URL must not contain credentials"
-  if (url.protocol === "https:" && options.allowPrivate) return null
-  if (url.protocol === "http:" && !options.allowPrivate) return NOT_HTTPS
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { problem: NOT_HTTPS }
+  if (url.username !== "" || url.password !== "") {
+    return { problem: "The base URL must not contain credentials" }
+  }
+  if (url.protocol === "https:" && options.allowPrivate) return { address: undefined }
+  if (url.protocol === "http:" && !options.allowPrivate) return { problem: NOT_HTTPS }
 
   const host = normalizeHost(url.hostname)
   const local = isLocalName(host)
@@ -137,11 +149,20 @@ export const endpointProblem = async (
   if (url.protocol === "http:") {
     const privateHost =
       local || (addresses.length > 0 && addresses.every((address) => !isPublicAddress(address)))
-    return privateHost ? null : NOT_HTTPS
+    return privateHost ? { address: addresses[0] } : { problem: NOT_HTTPS }
   }
-  if (local) return NOT_PRIVATE
-  if (addresses.length === 0) return "The base URL host could not be resolved"
-  return addresses.every(isPublicAddress) ? null : NOT_PRIVATE
+  if (local) return { problem: NOT_PRIVATE }
+  if (addresses.length === 0) return { problem: "The base URL host could not be resolved" }
+  return addresses.every(isPublicAddress) ? { address: addresses[0] } : { problem: NOT_PRIVATE }
+}
+
+/** Why a provider endpoint may not be contacted (see `checkEndpoint`), or null when it may. */
+export const endpointProblem = async (
+  raw: string,
+  options: { readonly allowPrivate: boolean; readonly resolve?: Resolve },
+): Promise<string | null> => {
+  const check = await checkEndpoint(raw, options)
+  return "problem" in check ? check.problem : null
 }
 
 /** Rejects a base URL that `endpointProblem` refuses; the message is shown to the admin. */
@@ -157,25 +178,32 @@ export const validateBaseUrl = (
 
 /**
  * Checks every request against the endpoint policy right before it is sent. The base URL was
- * validated when it was saved, but DNS may have moved it onto a private address since then.
+ * validated when it was saved, but DNS may have moved it onto a private address since then. The
+ * request then connects to the address this check accepted (keeping the Host header and TLS
+ * server name), so a second lookup at connect time cannot rebind it elsewhere.
  */
 export const guardedHttp = (
   http: HttpClient,
   options: { readonly allowPrivate: boolean; readonly resolve?: Resolve },
 ): HttpClient =>
-  makeHttpClient((request) =>
-    Effect.promise(() => endpointProblem(request.url, options)).pipe(
-      Effect.flatMap(
-        (
-          problem,
-        ): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
-          problem === null
-            ? http.execute(request)
-            : Effect.fail(
-                new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.TransportError({ request, description: problem }),
-                }),
-              ),
-      ),
-    ),
+  makeHttpClient(
+    (
+      request,
+    ): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> =>
+      Effect.gen(function* () {
+        const check = yield* Effect.promise(() => checkEndpoint(request.url, options))
+        if ("problem" in check) {
+          return yield* new HttpClientError.HttpClientError({
+            reason: new HttpClientError.TransportError({ request, description: check.problem }),
+          })
+        }
+        if (check.address === undefined) return yield* http.execute(request)
+        const base = yield* FetchHttpClient.Fetch
+        const pinned = Object.assign(pinnedFetch(check.address, base), {
+          preconnect: base.preconnect,
+        })
+        return yield* http
+          .execute(request)
+          .pipe(Effect.provideService(FetchHttpClient.Fetch, pinned))
+      }),
   )
