@@ -2,8 +2,8 @@
  * Thread to doc: kept out of `commands.ts` so chat does not import the docs commands, which import
  * project commands, which import chat (`createProject` creates the project channel).
  *
- * A thread from a DM, group DM or private channel becomes a restricted doc only the channel's
- * members can open; a thread from a public or project channel becomes an ordinary doc.
+ * A DM or group DM thread never becomes a doc. A private channel's thread becomes a restricted doc
+ * only the channel's members can open; a public or project channel's thread, an ordinary doc.
  */
 import { ThreadToDocInput, CreatedFromMessage } from "@audit/domain/chat/schema"
 import type { DocNode } from "@audit/domain/docs/schema"
@@ -78,6 +78,9 @@ export const threadToDoc = Command.make("thread.to_doc", {
       const rootId = yield* threadRootOf(input.messageId)
       const root = yield* messageRow(rootId)
       const channel = yield* channelRow(root.channelId as ChannelId)
+      if (channel.kind === "dm" || channel.kind === "group_dm") {
+        return yield* invalid("Direct message threads cannot become docs")
+      }
       const source = yield* messageStore.findMessageContent(rootId)
       const replies = yield* messageStore.listLiveReplyBodies(rootId)
       const first = source?.deletedAt === null ? source : undefined
@@ -87,7 +90,7 @@ export const threadToDoc = Command.make("thread.to_doc", {
       )
       const parentId = input.projectId ? entityOf(input.projectId) : yield* spaceEntity()
       const doc = yield* createDoc.execute({ parentId, title })
-      if (channel.kind !== "public") {
+      if (channel.kind === "private") {
         yield* restrictToMembers(doc, channel.id as ChannelId, userId)
       }
       const content = [

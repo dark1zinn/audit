@@ -613,38 +613,49 @@ describe("turning talk into work", () => {
     )
   })
 
-  test("a thread from a DM or private channel becomes a doc only its members can open", async () => {
+  test("a thread from a private channel becomes a doc only its members can open", async () => {
     const outsider = pool[4]!
-    const group = await runAs(
-      database,
-      mia.actor,
-    )(chat.openDm.execute({ userIds: [sam.userId, pool[3]!.userId] }))
     const secret = await newChannel("secret-plans", "private")
     await runAs(
       database,
       owner.actor,
     )(chat.addMembers.execute({ channelId: secret.id, userIds: [sam.userId] }))
-    const cases = [
-      { author: mia, channelId: group.id, members: [mia, sam, pool[3]!] },
-      { author: owner, channelId: secret.id, members: [owner, sam] },
-    ]
-    for (const { author, channelId, members } of cases) {
+    const root = await runAs(
+      database,
+      owner.actor,
+    )(chat.postMessage.execute({ channelId: secret.id, body: paragraph("Plans for next quarter") }))
+    const created = await runAs(
+      database,
+      owner.actor,
+    )(chatThreadDoc.threadToDoc.execute({ messageId: root.id, projectId: null }))
+    const docId = created.docId!
+    for (const member of [owner, sam]) {
+      const doc = await runAs(database, member.actor)(docQueries.getDoc(docId))
+      expect(doc.restricted).toBe(true)
+    }
+    expect(failureTag(await exitAs(database, outsider.actor)(docQueries.getDoc(docId)))).toBe(
+      "NotFound",
+    )
+  })
+
+  test("a DM or group DM thread never becomes a doc", async () => {
+    const dm = await runAs(database, mia.actor)(chat.openDm.execute({ userIds: [pool[5]!.userId] }))
+    const group = await runAs(
+      database,
+      mia.actor,
+    )(chat.openDm.execute({ userIds: [sam.userId, pool[3]!.userId] }))
+    for (const channel of [dm, group]) {
       const root = await runAs(
         database,
-        author.actor,
-      )(chat.postMessage.execute({ channelId, body: paragraph("Plans for next quarter") }))
-      const created = await runAs(
+        mia.actor,
+      )(chat.postMessage.execute({ channelId: channel.id, body: paragraph("Between us") }))
+      const before = await trailCount("doc.create")
+      const refused = await exitAs(
         database,
-        author.actor,
+        mia.actor,
       )(chatThreadDoc.threadToDoc.execute({ messageId: root.id, projectId: null }))
-      const docId = created.docId!
-      for (const member of members) {
-        const doc = await runAs(database, member.actor)(docQueries.getDoc(docId))
-        expect(doc.restricted).toBe(true)
-      }
-      expect(failureTag(await exitAs(database, outsider.actor)(docQueries.getDoc(docId)))).toBe(
-        "NotFound",
-      )
+      expect(failureTag(refused)).toBe("ValidationError")
+      expect(await trailCount("doc.create")).toBe(before)
     }
   })
 

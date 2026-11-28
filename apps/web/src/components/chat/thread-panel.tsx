@@ -7,7 +7,7 @@ import type { ChannelId, MessageId } from "@audit/domain/ids"
 import type { RichDoc } from "@audit/domain/tasks/schema"
 import { Button } from "@audit/ui/components/ui/button.tsx"
 import { callApi } from "../../lib/api.ts"
-import { chatKeys, messageChangeKeys, threadQuery } from "../../lib/chat.ts"
+import { channelQuery, chatKeys, messageChangeKeys, threadQuery } from "../../lib/chat.ts"
 import { ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { Composer } from "./composer.tsx"
 import { MessageItem } from "./message-item.tsx"
@@ -24,6 +24,9 @@ export function ThreadPanel({ channelId, rootId, meId }: ThreadPanelProps) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const thread = useQuery(threadQuery(rootId))
+  // DM and group DM threads cannot become docs, so the action only shows once the channel is known.
+  const kind = useQuery(channelQuery(channelId)).data?.channel.kind
+  const canCreateDoc = kind !== undefined && kind !== "dm" && kind !== "group_dm"
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastSent = useRef<string | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -113,15 +116,17 @@ export function ThreadPanel({ channelId, rootId, meId }: ThreadPanelProps) {
             )}
             {thread.data?.following ? <Trans>Following</Trans> : <Trans>Follow</Trans>}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!thread.isSuccess || createDoc.isPending}
-            onClick={() => createDoc.mutate()}
-          >
-            <FilePlus className="size-4" aria-hidden />
-            <Trans>Create doc</Trans>
-          </Button>
+          {canCreateDoc ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!thread.isSuccess || createDoc.isPending}
+              onClick={() => createDoc.mutate()}
+            >
+              <FilePlus className="size-4" aria-hidden />
+              <Trans>Create doc</Trans>
+            </Button>
+          ) : null}
           <Button
             size="icon"
             variant="ghost"
