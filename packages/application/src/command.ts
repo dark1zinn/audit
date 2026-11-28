@@ -24,6 +24,11 @@ export interface CommandSpec<I, IE, O, OE, E, R, EA, RA, P = void, EP = never, R
   readonly prepare?: (input: I) => Effect.Effect<P, EP, RP>
   /** The change itself; runs inside the transaction. */
   readonly run: (input: I, prepared: P) => Effect.Effect<O, E, R>
+  /**
+   * `false` for a command whose output is a secret: an idempotency key is taken and ignored, so
+   * the output is never stored and a retried call runs again.
+   */
+  readonly idempotent?: false
 }
 
 export interface ExecuteOptions {
@@ -157,7 +162,8 @@ export const make = <
       }
 
       const userId = actorUserId(actor)
-      const key = options?.idempotencyKey ?? (yield* RequestIdempotencyKey).take()
+      const requested = options?.idempotencyKey ?? (yield* RequestIdempotencyKey).take()
+      const key = spec.idempotent === false ? undefined : requested
       if (key === undefined || userId === null) {
         const output = yield* transactions.withTransaction(body)
         yield* bus.publish(scope.events)

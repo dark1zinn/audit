@@ -71,4 +71,19 @@ describe("personal iCal feed", () => {
     expect(response.status).toBe(200)
     expect(response.headers.get("cache-control")).toBe("private, no-store")
   })
+
+  test("an Idempotency-Key never stores the feed token, and a retry issues a fresh link", async () => {
+    const key = { "idempotency-key": "ical-retry-1" }
+    const first = await regenerate(key)
+    const retry = await regenerate(key)
+    expect(retry).not.toBe(first)
+    expect((await fetch(`${origin}${retry}`)).status).toBe(200)
+    const token = first.slice("/ical/".length, -".ics".length)
+    const stored = await db.superuser`
+      select count(*)::int as n from idempotency_keys where result::text like ${`%${token}%`}`
+    expect(stored[0]?.n).toBe(0)
+    const keys = await db.superuser`
+      select count(*)::int as n from idempotency_keys where key = ${key["idempotency-key"]}`
+    expect(keys[0]?.n).toBe(0)
+  })
 })

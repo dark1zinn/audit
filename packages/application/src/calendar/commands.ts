@@ -1068,10 +1068,14 @@ export const importIcs = Command.make("calendar.import", {
     }),
 })
 
-/** Issues a new feed token for the caller; the previous token stops working. */
+/**
+ * Issues a new feed token for the caller; the previous token stops working. The output holds the
+ * token, so it is never stored for idempotent replay: a retry issues another token instead.
+ */
 export const regenerateIcalFeed = Command.make("ical.regenerate", {
   input: Schema.Struct({}),
   output: S.IcalFeed,
+  idempotent: false,
   authorize: () => Effect.void,
   run: () =>
     Effect.gen(function* () {
