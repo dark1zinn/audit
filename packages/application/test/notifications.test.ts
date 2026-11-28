@@ -12,7 +12,7 @@ import {
 import { MAX_PUSH_SUBSCRIPTIONS } from "@audit/application/notifications/push"
 import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications/account-mail"
 import { deliverNotification } from "@audit/application/notifications/deliver"
-import { deliverJob, notify, quietHoursEnd } from "@audit/application/notifications/notify"
+import { deliverJobs, notify, quietHoursEnd } from "@audit/application/notifications/notify"
 import { myNotifications } from "@audit/application/notifications/queries"
 import { defaultBoardId } from "@audit/application/projects/read"
 import {
@@ -96,7 +96,7 @@ const notifyTo = (person: Person, kind: NotificationKind, entityId: string, grou
 const deliverJobsFor = (notificationId: string) =>
   database.jobs.enqueued.filter(
     (job) =>
-      job.name === deliverJob.name &&
+      (job.name === deliverJobs.email.name || job.name === deliverJobs.push.name) &&
       typeof job.data === "object" &&
       job.data !== null &&
       "notificationId" in job.data &&

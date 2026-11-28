@@ -16,14 +16,20 @@ export type { NotificationChannel, NotificationKind }
 /** Changes to the same item (same user and group key) within this window fold into one notification. */
 export const BURST_WINDOW_MS = 5 * 60 * 1000
 
-/** Out-of-app delivery. Enqueued per notification; deferred to the end of quiet hours. */
-export const deliverJob = defineJob(
-  "notification.deliver",
-  Schema.Struct({
-    notificationId: Schema.String,
-    channel: Schema.Literals(["push", "email"]),
-  }),
-)
+const deliverPayload = Schema.Struct({
+  notificationId: Schema.String,
+  channel: Schema.Literals(["push", "email"]),
+})
+
+/**
+ * Out-of-app delivery. Enqueued per notification; deferred to the end of quiet hours. Each channel
+ * has its own queue and worker, so a slow push service never holds email back, nor the reverse.
+ * Email keeps the original queue name, so jobs enqueued before the split (either channel) drain.
+ */
+export const deliverJobs = {
+  email: defineJob("notification.deliver", deliverPayload),
+  push: defineJob("notification.deliver.push", deliverPayload),
+} as const
 
 export interface NotifyInput {
   readonly userId: UserId
@@ -166,7 +172,7 @@ export const notify = (input: NotifyInput) =>
     for (const channel of ["push", "email"] as const) {
       if (!(yield* channelEnabled(input.userId, input.kind, channel))) continue
       yield* jobs.enqueue(
-        deliverJob,
+        deliverJobs[channel],
         { notificationId: id, channel },
         deferUntil === null ? undefined : { startAfter: deferUntil },
       )

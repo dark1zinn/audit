@@ -35,7 +35,7 @@ import {
 } from "@audit/application/tasks/reminders"
 import { calendarReminder, calendarReminderJob } from "@audit/application/calendar/reminders"
 import { deliverNotification } from "@audit/application/notifications/deliver"
-import { deliverJob } from "@audit/application/notifications/notify"
+import { deliverJobs } from "@audit/application/notifications/notify"
 import { inviteMailJob, sendInviteEmail } from "@audit/application/notifications/account-mail"
 import { CurrentActor } from "@audit/domain/actor"
 import type { ApplicationServices } from "@audit/application/services"
@@ -105,9 +105,12 @@ export const jobWorkersLayer = Layer.effectDiscard(
     yield* jobs.work(calendarReminderJob, (data) =>
       calendarReminder.execute(data).pipe(asSystem, Effect.provide(context)),
     )
-    yield* jobs.work(deliverJob, (data) =>
-      deliverNotification(data).pipe(asSystem, Effect.provide(context)),
-    )
+    // One worker per channel: a slow push service never holds email back, nor the reverse.
+    for (const job of [deliverJobs.email, deliverJobs.push]) {
+      yield* jobs.work(job, (data) =>
+        deliverNotification(data).pipe(asSystem, Effect.provide(context)),
+      )
+    }
     yield* jobs.work(inviteMailJob, (data) => sendInviteEmail(data).pipe(Effect.provide(context)))
     yield* jobs.work(trailRetentionJob, () =>
       purgeTrail.execute({}).pipe(asSystem, Effect.provide(context)),

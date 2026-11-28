@@ -12,7 +12,7 @@ import { docsCompactJob } from "./docs/compaction.ts"
 import { docFreshnessJob } from "./docs/freshness.ts"
 import { orphanCleanupJob } from "./files/cleanup.ts"
 import { inviteMailJob } from "./notifications/account-mail.ts"
-import { deliverJob } from "./notifications/notify.ts"
+import { deliverJobs } from "./notifications/notify.ts"
 import { boardRebalance, boardsRebalanceJob } from "./projects/rebalance.ts"
 import { reindexJob } from "./search/reindex.ts"
 import { dueSoonJob, overdueJob } from "./tasks/reminders.ts"
@@ -31,7 +31,8 @@ export const jobDefinitions: ReadonlyArray<JobDefinition> = [
   calendarReminderJob,
   trailRetentionJob,
   softDeleteRetentionJob,
-  deliverJob,
+  deliverJobs.email,
+  deliverJobs.push,
   inviteMailJob,
   embeddingSyncJob,
   reembedJob,
