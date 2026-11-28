@@ -323,39 +323,47 @@ const backupCommand = async () => {
 const restoreCommand = async (path: string | undefined) => {
   if (path === undefined) throw new Error("restore needs a backup path: audit restore <path>")
   const config = await loadConfig()
+  let verdict: TrailVerification | undefined
   const result = await restoreBackup(config, {
     path,
     force: args.includes("--force"),
     ageIdentityFile: flagValue("--age-identity"),
+    verify: async (scratch, restored) => {
+      // The dump can hold committed entries the chainer had not reached yet; chain them first.
+      await chainCommitted(scratch)
+      const runtime = ManagedRuntime.make(makeInfrastructureLayer(scratch).pipe(Layer.orDie))
+      try {
+        const expectedHead = manifestTrailHead(restored.manifest) ?? undefined
+        const checked = await runtime.runPromise(
+          verifyTrail(expectedHead === undefined ? {} : { expectedHead }).pipe(
+            Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
+            Effect.orDie,
+          ),
+        )
+        if (!checked.ok) {
+          throw new BackupError({
+            message: `Restore refused, the live data was not changed and the backup not recorded: ${describeVerdict(checked)}`,
+            integrity: true,
+          })
+        }
+        verdict = checked
+        await runtime.runPromise(
+          backupRestored
+            .execute({ name: basename(restored.dir), migrations: restored.migrationsApplied })
+            .pipe(
+              Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
+              Effect.orDie,
+            ),
+        )
+      } finally {
+        await runtime.dispose()
+      }
+    },
   })
-  // The dump can hold committed entries the chainer had not reached yet; chain them first.
-  await chainCommitted(config)
-  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
-  try {
-    const expectedHead = manifestTrailHead(result.manifest) ?? undefined
-    const verdict = await runtime.runPromise(
-      verifyTrail(expectedHead === undefined ? {} : { expectedHead }).pipe(
-        Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
-        Effect.orDie,
-      ),
-    )
-    if (!verdict.ok) {
-      console.error(`Restore refused, backup not recorded: ${describeVerdict(verdict)}`)
-      process.exitCode = 2
-      return
-    }
-    await runtime.runPromise(
-      backupRestored
-        .execute({ name: basename(result.dir), migrations: result.migrationsApplied })
-        .pipe(Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }), Effect.orDie),
-    )
-    console.log(
-      `Restored ${result.dir}: backup had ${result.migrationsApplied} migrations, migrated to this build.`,
-    )
-    console.log(describeVerdict(verdict))
-  } finally {
-    await runtime.dispose()
-  }
+  console.log(
+    `Restored ${result.dir}: backup had ${result.migrationsApplied} migrations, migrated to this build.`,
+  )
+  if (verdict !== undefined) console.log(describeVerdict(verdict))
 }
 switch (command) {
   case "serve":

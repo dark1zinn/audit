@@ -1,7 +1,9 @@
 /**
  * `audit restore <path>`: checks a backup directory (manifest, checksums, migration compatibility),
- * then loads it into the configured database and file store and migrates it forward to this build.
- * Nothing is changed until every check passes.
+ * then loads it into a scratch database (and a staging file store next to the configured one),
+ * migrates it forward to this build and lets the caller verify it there. Only a verified copy is
+ * swapped in, by renaming the databases and directories, so a refused backup never touches the
+ * live data. The scratch database needs a login with CREATEDB that owns the target database.
  */
 import { migrateDatabase } from "../database.ts"
 import type { AppConfigShape } from "@audit/application/shared/config"
@@ -9,7 +11,7 @@ import { SQL } from "bun"
 import { Effect, Redacted, Schema } from "effect"
 import * as Command from "@audit/application/command"
 import { record } from "@audit/application/trail"
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import {
@@ -31,9 +33,14 @@ export interface RestoreOptions {
   readonly force: boolean
   /** age identity file, required for encrypted backups. */
   readonly ageIdentityFile?: string | undefined
+  /**
+   * Checks the restored copy before it replaces the live data, given a configuration that points
+   * at the scratch database. Throwing refuses the backup; the live data is left as it was.
+   */
+  readonly verify: (scratch: AppConfigShape, restored: RestoreResult) => Promise<void>
 }
 
-/** Trail entry for a finished restore; written before the trail check so it is covered too. */
+/** Trail entry for a finished restore, written into the verified copy before it is swapped in. */
 export const backupRestored = Command.make("backup.restored", {
   input: Schema.Struct({ name: Schema.String, migrations: Schema.Number }),
   output: Schema.Void,
@@ -87,16 +94,6 @@ const TABLE_COUNT = `
     and n.nspname not in ('pg_catalog', 'information_schema')
     and n.nspname not like 'pg\\_toast%' and n.nspname not like 'pg\\_temp%'`
 
-const wipeDatabase = async (sql: SQL): Promise<void> => {
-  const schemas = await sql<{ name: string }[]>`
-    select nspname as name from pg_namespace
-    where nspname not like 'pg\\_%' and nspname <> 'information_schema'`
-  for (const schema of schemas) {
-    await sql.unsafe(`drop schema if exists "${schema.name}" cascade`)
-  }
-  await sql.unsafe("create schema public")
-}
-
 const ensureRoles = (sql: SQL) =>
   sql.unsafe(`
     do $$ begin
@@ -107,6 +104,87 @@ const ensureRoles = (sql: SQL) =>
         create role audit_retention nologin;
       end if;
     end $$`)
+
+/** The connection URL with its database name replaced. */
+const onDatabase = (url: string, database: string): string => {
+  const parsed = new URL(url)
+  parsed.pathname = `/${encodeURIComponent(database)}`
+  return parsed.toString()
+}
+
+const databaseOf = (url: string): string => {
+  const name = decodeURIComponent(new URL(url).pathname.slice(1))
+  if (name === "") {
+    throw new BackupError({ message: "DATABASE_MIGRATOR_URL names no database to restore into" })
+  }
+  return name
+}
+
+const quoteIdent = (name: string) => `"${name.replaceAll('"', '""')}"`
+
+/** Runs one statement on a short-lived connection to `database`. */
+const runOn = async (url: string, database: string, statement: string): Promise<void> => {
+  const sql = new SQL(onDatabase(url, database), { max: 1 })
+  try {
+    await sql.unsafe(statement)
+  } finally {
+    await sql.close()
+  }
+}
+
+const OBJECT_IN_USE = "55006"
+
+const inUse = (error: unknown) =>
+  typeof error === "object" && error !== null && "errno" in error && error.errno === OBJECT_IN_USE
+
+/** Swaps the scratch database in under the target's name, keeping the old one as `previous`. */
+const swapDatabases = async (url: string, target: string, scratch: string, previous: string) => {
+  try {
+    await runOn(
+      url,
+      scratch,
+      `alter database ${quoteIdent(target)} rename to ${quoteIdent(previous)}`,
+    )
+  } catch (error) {
+    if (!inUse(error)) throw error
+    throw new BackupError({
+      message: `the database ${target} is in use; stop the server (and anything else connected to it), then run the restore again`,
+    })
+  }
+  try {
+    await runOn(
+      url,
+      previous,
+      `alter database ${quoteIdent(scratch)} rename to ${quoteIdent(target)}`,
+    )
+  } catch (error) {
+    await runOn(
+      url,
+      scratch,
+      `alter database ${quoteIdent(previous)} rename to ${quoteIdent(target)}`,
+    )
+    throw error
+  }
+}
+
+/** Refuses up front when this login cannot create the scratch database or rename the target. */
+const checkPrivileges = async (sql: SQL, target: string): Promise<void> => {
+  const [row] = await sql<{ createDb: boolean; owns: boolean }[]>`
+    select r.rolcreatedb or r.rolsuper as "createDb", r.rolsuper or d.datdba = r.oid as owns
+    from pg_roles r, pg_database d
+    where r.rolname = current_user and d.datname = current_database()`
+  if (row?.createDb !== true) {
+    throw new BackupError({
+      message:
+        "restore needs a database login with CREATEDB: it restores into a scratch database, verifies the audit trail there, then swaps it in. Grant it with `ALTER ROLE <login> CREATEDB` or set DATABASE_MIGRATOR_URL to a login that has it",
+    })
+  }
+  if (!row.owns) {
+    throw new BackupError({
+      message: `restore swaps databases by renaming them, so the DATABASE_MIGRATOR_URL login must own the database ${target}`,
+    })
+  }
+}
 
 export const restoreBackup = async (
   config: AppConfigShape,
@@ -120,45 +198,81 @@ export const restoreBackup = async (
     ? await readIdentities(requireIdentityFile(options.ageIdentityFile))
     : []
 
-  const databaseUrl = Redacted.value(config.databaseMigratorUrl)
+  const migratorUrl = Redacted.value(config.databaseMigratorUrl)
+  const target = databaseOf(migratorUrl)
   const root = config.storage.driver === "local" ? config.storage.root : null
-  const sql = new SQL(databaseUrl)
+  const sql = new SQL(migratorUrl)
   try {
+    await checkPrivileges(sql, target)
     const [row] = await sql.unsafe<{ count: number }[]>(TABLE_COUNT)
     const count = row?.count ?? 0
     const fileEntries = root === null ? [] : await readdir(root).catch(() => [])
-    const populated = count > 0 || fileEntries.length > 0
-    if (populated && !options.force) {
+    if ((count > 0 || fileEntries.length > 0) && !options.force) {
       throw new BackupError({
         message:
           "the target database or file store is not empty; restore into a fresh database, or pass --force to replace its contents",
       })
-    }
-    if (populated) {
-      await wipeDatabase(sql)
-      if (root !== null) await rm(root, { recursive: true, force: true })
     }
     await ensureRoles(sql)
   } finally {
     await sql.close()
   }
 
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8)
+  const stem = target.slice(0, 40)
+  const scratch = `${stem}_restore_${suffix}`
+  const previous = `${stem}_previous_${suffix}`
+  const staging = root === null ? null : `${root}.restore-${suffix}`
+  const scratchUrl = onDatabase(migratorUrl, scratch)
+  const scratchConfig: AppConfigShape = {
+    ...config,
+    databaseUrl: Redacted.make(onDatabase(Redacted.value(config.databaseUrl), scratch)),
+    databaseMigratorUrl: Redacted.make(scratchUrl),
+    ...(staging === null || config.storage.driver !== "local"
+      ? {}
+      : { storage: { ...config.storage, root: staging } }),
+  }
+
+  await runOn(migratorUrl, target, `create database ${quoteIdent(scratch)}`)
+  let swapped = false
   const work = await mkdtemp(join(tmpdir(), "audit-restore-"))
   try {
     const dumpPath = await stage(dir, manifest.database.file, work, DATABASE_FILE, identities)
-    await runTool(["pg_restore", "--no-owner", "--exit-on-error", "--dbname", databaseUrl], {
+    await runTool(["pg_restore", "--no-owner", "--exit-on-error", "--dbname", scratchUrl], {
       stdin: dumpPath,
     })
-    if (root !== null && manifest.files.driver === "local") {
+    if (staging !== null && manifest.files.driver === "local") {
       const tarPath = await stage(dir, manifest.files.file, work, FILES_FILE, identities)
-      await mkdir(root, { recursive: true })
-      await runTool(["tar", "-C", root, "-xf", tarPath])
+      await mkdir(staging, { recursive: true })
+      await runTool(["tar", "-C", staging, "-xf", tarPath])
     }
+    await Effect.runPromise(migrateDatabase(Redacted.make(scratchUrl)))
+    await options.verify(scratchConfig, { dir, manifest, migrationsApplied })
+
+    await swapDatabases(migratorUrl, target, scratch, previous)
+    swapped = true
+    if (root !== null && staging !== null) {
+      const replaced = `${root}.previous-${suffix}`
+      const hadRoot = await rename(root, replaced).then(
+        () => true,
+        () => false,
+      )
+      await mkdir(staging, { recursive: true })
+      await rename(staging, root)
+      if (hadRoot) await rm(replaced, { recursive: true, force: true })
+    }
+    await runOn(migratorUrl, target, `drop database ${quoteIdent(previous)} with (force)`)
   } finally {
     await rm(work, { recursive: true, force: true })
+    if (!swapped) {
+      await runOn(
+        migratorUrl,
+        target,
+        `drop database if exists ${quoteIdent(scratch)} with (force)`,
+      )
+      if (staging !== null) await rm(staging, { recursive: true, force: true })
+    }
   }
-
-  await Effect.runPromise(migrateDatabase(config.databaseMigratorUrl))
   return { dir, manifest, migrationsApplied }
 }
 
