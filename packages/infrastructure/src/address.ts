@@ -63,9 +63,12 @@ const parseIPv6 = (address: string): ReadonlyArray<number> | null => {
   return fill < 1 ? null : [...head, ...Array.from({ length: fill }, () => 0), ...tail]
 }
 
-/** Non-public IPv4 ranges: unspecified, loopback, RFC1918, link-local, CGNAT. */
+/**
+ * Non-public IPv4 ranges: unspecified, loopback, RFC1918, link-local, CGNAT, IETF protocol
+ * assignments (192.0.0.0/24), benchmarking (198.18.0.0/15), multicast, reserved and broadcast.
+ */
 const privateIPv4 = (octets: ReadonlyArray<number>): boolean => {
-  const [a = -1, b = -1] = octets
+  const [a = -1, b = -1, c = -1] = octets
   return (
     a === 0 ||
     a === 10 ||
@@ -73,7 +76,10 @@ const privateIPv4 = (octets: ReadonlyArray<number>): boolean => {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224
   )
 }
 
@@ -94,9 +100,15 @@ export const isPublicAddress = (address: string): boolean => {
     return !privateIPv4(bytes.slice(12))
   }
   if (leadingZeros(12)) return !privateIPv4(bytes.slice(12))
-  const [b0 = 0, b1 = 0] = bytes
-  // Link-local fe80::/10 and unique-local fc00::/7.
-  return !((b0 === 0xfe && (b1 & 0xc0) === 0x80) || (b0 & 0xfe) === 0xfc)
+  const [b0 = 0, b1 = 0, b2 = 0, b3 = 0] = bytes
+  // NAT64 (64:ff9b::/96) and 6to4 (2002::/16) reach the IPv4 address they embed; the rest of
+  // 64:ff9b::/32, such as local-use NAT64 (64:ff9b:1::/48), is not public.
+  if (b0 === 0x00 && b1 === 0x64 && b2 === 0xff && b3 === 0x9b) {
+    return bytes.slice(4, 12).every((byte) => byte === 0) && !privateIPv4(bytes.slice(12))
+  }
+  if (b0 === 0x20 && b1 === 0x02) return !privateIPv4(bytes.slice(2, 6))
+  // Multicast ff00::/8, link-local fe80::/10 and unique-local fc00::/7.
+  return !(b0 === 0xff || (b0 === 0xfe && (b1 & 0xc0) === 0x80) || (b0 & 0xfe) === 0xfc)
 }
 
 /**
