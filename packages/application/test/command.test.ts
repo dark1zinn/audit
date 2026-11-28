@@ -7,7 +7,7 @@ import { CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Forbidden } from "@audit/domain/errors"
-import { Deferred, Effect, Exit, Fiber, Schema } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
 
 /** Command pipeline services backed by in-memory stubs that log what happens in order. */
 const harness = () => {
@@ -103,7 +103,7 @@ describe("nested commands", () => {
 })
 
 describe("prepare", () => {
-  test("runs after authorize and before the transaction, and hands its result to run", async () => {
+  test("runs after a first authorize and before the transaction, and hands its result to run", async () => {
     const { provide } = harness()
     const steps: Array<string> = []
     const parse = Command.make("test.prepare", {
@@ -135,7 +135,7 @@ describe("prepare", () => {
       ),
     )
     expect(output).toBe("MD")
-    expect(steps).toEqual(["authorize", "prepare", "begin", "run"])
+    expect(steps).toEqual(["authorize", "prepare", "begin", "authorize", "run"])
   })
 })
 
@@ -160,6 +160,39 @@ const guarded = (access: { allowed: boolean }, prepare: boolean) =>
       : {}),
     run: () => emit(event("guarded")),
   })
+
+describe("authorization", () => {
+  test("sees a revocation that commits while the transaction is being opened", async () => {
+    const { published, provide } = harness()
+    const access = { allowed: true }
+    const exit = await Effect.runPromiseExit(
+      provide(
+        guarded(access, false)
+          .execute({})
+          .pipe(
+            Effect.provideService(
+              Transactions,
+              Transactions.of({
+                withTransaction: (work) =>
+                  Effect.sync(() => {
+                    access.allowed = false
+                  }).pipe(Effect.andThen(work)),
+              }),
+            ),
+          ),
+      ),
+    )
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBeInstanceOf(Forbidden)
+    expect(published).toEqual([])
+  })
+
+  test("sees a revocation that commits while the command prepares", async () => {
+    const { log, provide } = harness()
+    const exit = await Effect.runPromiseExit(provide(guarded({ allowed: true }, true).execute({})))
+    expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBeInstanceOf(Forbidden)
+    expect(log).toEqual(["rollback"])
+  })
+})
 
 describe("commit and publish", () => {
   test("a caller interrupted after the commit still publishes the change's events", async () => {

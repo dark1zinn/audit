@@ -15,11 +15,15 @@ import { CommandScope, TrailStore, writeTrail } from "./trail.ts"
 export interface CommandSpec<I, IE, O, OE, E, R, EA, RA, P = void, EP = never, RP = never> {
   readonly input: Schema.Codec<I, IE>
   readonly output: Schema.Codec<O, OE>
-  /** Permission check, before the transaction. */
+  /**
+   * Permission check. Runs inside the transaction, so a revocation that committed before the write
+   * is seen by it. A command with `prepare` is also checked once before `prepare`.
+   */
   readonly authorize: (input: I) => Effect.Effect<void, EA, RA>
   /**
-   * Work that needs no database, such as parsing a large input: runs after `authorize` and before
-   * the transaction opens, so it holds no connection or lock. Its result is `run`'s second argument.
+   * Work that needs no database, such as parsing a large input: runs after a first `authorize` and
+   * before the transaction opens, so it holds no connection or lock. Its result is `run`'s second
+   * argument.
    */
   readonly prepare?: (input: I) => Effect.Effect<P, EP, RP>
   /** The change itself; runs inside the transaction. */
@@ -143,7 +147,9 @@ export const make = <
       const bus = yield* EventBus
       const parent = yield* Effect.serviceOption(CommandScope)
 
-      yield* spec.authorize(input)
+      // Unauthorized callers never reach `prepare`; the check inside the transaction is the one
+      // the write relies on.
+      if (spec.prepare !== undefined) yield* spec.authorize(input)
       const prepared = spec.prepare === undefined ? (undefined as P) : yield* spec.prepare(input)
 
       const scope = CommandScope.of({ name, events: [], trailEntries: 0 })
@@ -156,7 +162,9 @@ export const make = <
       // Run by another command: its transaction is a savepoint of the enclosing one, so its events
       // wait for the enclosing command to commit, and the enclosing call owns idempotency.
       if (Option.isSome(parent)) {
-        const output = yield* transactions.withTransaction(body)
+        const output = yield* transactions.withTransaction(
+          spec.authorize(input).pipe(Effect.andThen(body)),
+        )
         parent.value.events.push(...scope.events)
         return output
       }
@@ -179,7 +187,10 @@ export const make = <
       const requested = options?.idempotencyKey ?? (yield* RequestIdempotencyKey).take()
       const key = spec.idempotent === false ? undefined : requested
       if (key === undefined || userId === null) {
-        return yield* commitThenPublish(body, () => true)
+        return yield* commitThenPublish(
+          spec.authorize(input).pipe(Effect.andThen(body)),
+          () => true,
+        )
       }
 
       const encodedInput = yield* Schema.encodeEffect(inputJson)(input).pipe(Effect.orDie)
@@ -190,6 +201,7 @@ export const make = <
       // it, then sees the committed result, and a rollback releases the key for a retry.
       const outcome = yield* commitThenPublish(
         Effect.gen(function* () {
+          yield* spec.authorize(input)
           const now = new Date()
           const claim = yield* idempotency.claim({
             key,
