@@ -1,5 +1,7 @@
 import { rotateSecrets } from "@audit/application/admin/secret-rotation"
+import { loadTrailKey, TRAIL_KEY_PURPOSE } from "@audit/application/trail"
 import { makeAuthCipher } from "@audit/infrastructure/auth/cipher"
+import { makeSecrets } from "@audit/infrastructure/crypto"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, exitAs, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
 import { Effect, Exit, Redacted } from "effect"
@@ -23,6 +25,11 @@ const storedTwoFactor = async () => {
 beforeAll(async () => {
   database = await makeTestDatabase()
   owner = await setupWorkspace(database)
+  // setupWorkspace wrote trail entries, which created the trail key under the test secret; an
+  // operator rotating from OLD has it sealed under OLD.
+  const trailPlain = await runAs(database, system)(loadTrailKey)
+  const trailOld = await Effect.runPromise(makeSecrets(OLD).seal(TRAIL_KEY_PURPOSE, trailPlain))
+  await database.superuser`update trail_key set key_ciphertext = ${trailOld.ciphertext}, key_nonce = ${trailOld.nonce}`
   // Better Auth encrypted this enrolment under the previous AUDIT_SECRET_KEY.
   const old = makeAuthCipher(OLD)
   oldRow = {

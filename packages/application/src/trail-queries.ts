@@ -7,8 +7,7 @@ import type {
 } from "@audit/domain/trail/schema"
 import { Effect } from "effect"
 import { Authz } from "./authz.ts"
-import { TrailStore } from "./trail.ts"
-import { loadTrailKey } from "./trail-key.ts"
+import { loadTrailKey, TrailStore } from "./trail.ts"
 
 const DEFAULT_LIMIT = 50
 
@@ -52,7 +51,7 @@ export const verifyTrail = (options: { readonly expectedHead?: TrailHead } = {})
     if (options.expectedHead !== undefined) {
       expectedHeadFound = yield* store.containsEntry(options.expectedHead)
     }
-    const counted = yield* store.countUnchained()
+    const counted = yield* store.countUnchained(key)
     const first = yield* store.chainStart()
     const anchored = yield* store.anchor()
     // The chain begins where the latest purge left it; with no purge, the first entry is position 1.

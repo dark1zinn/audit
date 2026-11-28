@@ -1,6 +1,6 @@
 import { rotateSecrets } from "@audit/application/admin/secret-rotation"
 import { chainTrail } from "@audit/application/trail-chain"
-import { TRAIL_KEY_PURPOSE } from "@audit/application/trail-key"
+import { TRAIL_KEY_PURPOSE } from "@audit/application/trail"
 import { aiProviders, trailEvents, trailKey, workspace } from "@audit/db/schema"
 import { type Sealed, Secrets } from "@audit/application/shared/secrets"
 import { makeSecrets } from "@audit/infrastructure/crypto"

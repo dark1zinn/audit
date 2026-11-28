@@ -71,10 +71,10 @@ const observed = async <A, E>(effect: Effect.Effect<A, E, TestServices | Current
           TrailStore,
           TrailStore.of({
             ...trail,
-            append: (row) =>
+            append: (row, key) =>
               Effect.suspend(() => {
                 open[0]?.trail.push(row.action)
-                return trail.append(row)
+                return trail.append(row, key)
               }),
           }),
         ),

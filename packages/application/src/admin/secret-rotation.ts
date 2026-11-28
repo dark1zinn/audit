@@ -10,7 +10,7 @@ import { type Sealed, Secrets, type SecretsShape } from "../shared/secrets.ts"
 import { Effect, Redacted, Schema } from "effect"
 import * as Command from "../command.ts"
 import { record } from "../trail.ts"
-import { TRAIL_KEY_PURPOSE } from "../trail-key.ts"
+import { TRAIL_KEY_PURPOSE } from "../trail.ts"
 import { AuthCipher, type AuthCipherShape } from "../identity/ports.ts"
 import { AdminReads, AdminStore } from "./ports.ts"
 

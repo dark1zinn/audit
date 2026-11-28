@@ -70,19 +70,26 @@ export const TrailStoreLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* Db
     return TrailStore.of({
-      append: (row) =>
-        db
-          .insert(trailEvents)
-          .values({
-            ...actorColumns(row.actor),
-            action: row.action,
-            entityId: row.entityId,
-            entityType: row.entityType,
-            projectId: row.projectId,
-            diff: row.diff,
-            meta: row.meta,
-          })
-          .pipe(Effect.asVoid, Effect.orDie),
+      // One statement computes the row MAC over the values it inserts (id and time included).
+      append: (row, key) => {
+        const actor = actorColumns(row.actor)
+        return db
+          .execute(
+            sql`insert into trail_events (id, at, actor_type, actor_id, on_behalf_of, action,
+                entity_id, entity_type, project_id, diff, meta, row_mac)
+              select v.id, v.at, v.actor_type, v.actor_id, v.on_behalf_of, v.action, v.entity_id,
+                v.entity_type, v.project_id, v.diff, v.meta,
+                trail_row_mac(v.id, v.at, v.actor_type, v.actor_id, v.on_behalf_of, v.action,
+                  v.entity_id, v.entity_type, v.project_id, v.diff, v.meta, ${key})
+              from (select uuidv7() as id, now() as at, ${actor.actorType}::text as actor_type,
+                ${actor.actorId}::uuid as actor_id, ${actor.onBehalfOf}::uuid as on_behalf_of,
+                ${row.action}::text as action, ${row.entityId}::uuid as entity_id,
+                ${row.entityType}::text as entity_type, ${row.projectId}::uuid as project_id,
+                ${row.diff === null ? null : JSON.stringify(row.diff)}::jsonb as diff,
+                ${JSON.stringify(row.meta)}::jsonb as meta) v`,
+          )
+          .pipe(Effect.asVoid, Effect.orDie)
+      },
 
       listEvents: (viewer, query) => {
         const conditions: Array<SQL> = []
@@ -135,6 +142,8 @@ export const TrailStoreLive = Layer.effect(
                       else hash = trail_event_mac(t, ${key})
                     end
                   )
+                    and (seq < (select row_mac_from from trail_key where id = 1)
+                      or row_mac = trail_row_mac(t, ${key}))
                     -- Only the first row has no predecessor; its prev_hash is checked against the
                     -- purge anchor. Every later row must link to the hash before it, and a NULL
                     -- anywhere makes the row invalid (valid is not true).
@@ -180,12 +189,14 @@ export const TrailStoreLive = Layer.effect(
             Effect.orDie,
           ),
 
-      countUnchained: () =>
+      countUnchained: (key) =>
         db
           .execute<{ pending: number; overdue: number }>(
             sql`select count(*) filter (where chain_pos is null)::int as pending,
-                count(*) filter (where chain_pos is null and at < now() - interval '60 seconds')::int as overdue
-              from trail_events`,
+                count(*) filter (where chain_pos is null and (at < now() - interval '60 seconds'
+                  or (seq >= (select row_mac_from from trail_key where id = 1)
+                    and row_mac is distinct from trail_row_mac(t, ${key}))))::int as overdue
+              from trail_events t`,
           )
           .pipe(
             Effect.map((result) => ({

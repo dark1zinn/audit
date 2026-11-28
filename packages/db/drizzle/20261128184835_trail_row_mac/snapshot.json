@@ -1,0 +1,116 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3d0f53c0-0d71-449a-9881-0f72e16d4038",
+  "prevIds": [
+    "6093f6eb-ab42-4c32-947b-d2b97ead0d42"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "trail_events",
+        "row_mac"
+      ],
+      "writes": [
+        "s|col|public.trail_events.row_mac",
+        "n|col|public.trail_events.row_mac",
+        "e|col|public.trail_events.row_mac"
+      ],
+      "reads": [
+        "n|tbl|public.trail_events",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "trail_key",
+        "row_mac_from"
+      ],
+      "writes": [
+        "s|col|public.trail_key.row_mac_from",
+        "n|col|public.trail_key.row_mac_from",
+        "e|col|public.trail_key.row_mac_from"
+      ],
+      "reads": [
+        "n|tbl|public.trail_key",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "trail_events",
+        "seq"
+      ],
+      "writes": [
+        "s|colprop|public.trail_events.seq.identity",
+        "s|colprop|public.trail_events.seq.default",
+        "s|colprop|public.trail_events.seq.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.trail_events",
+        "n|sch|public",
+        "n|col|public.trail_events.seq"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trail_events",
+        "name": "row_mac",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trail_key",
+        "name": "row_mac_from",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"trail_events\",\"seq\"]",
+      "set": {
+        "identity": {
+          "type": "always",
+          "name": "trail_events_seq_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "9223372036854775807",
+          "cache": 1,
+          "cycle": false
+        }
+      }
+    }
+  ]
+}

@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import * as Command from "@audit/application/command"
 import { EventBus } from "@audit/application/shared/event-bus"
+import { Secrets, type SecretsShape } from "@audit/application/shared/secrets"
 import { Transactions } from "@audit/application/shared/transactions"
 import { emit, TrailStore, type TrailStoreShape } from "@audit/application/trail"
 import { CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Forbidden } from "@audit/domain/errors"
-import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Redacted, Schema } from "effect"
 
 /** Command pipeline services backed by in-memory stubs that log what happens in order. */
 const harness = () => {
@@ -46,7 +47,11 @@ const harness = () => {
       ),
       Effect.provideService(TrailStore, {
         append: () => Effect.void,
+        readKey: () => Effect.succeed({ ciphertext: "sealed", nonce: "nonce" }),
       } as unknown as TrailStoreShape),
+      Effect.provideService(Secrets, {
+        open: () => Effect.succeed(Redacted.make("trail-key")),
+      } as unknown as SecretsShape),
       Effect.provideService(
         Command.IdempotencyStore,
         Command.IdempotencyStore.of({

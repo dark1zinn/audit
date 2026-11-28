@@ -382,15 +382,18 @@ export const files = pgTable(
 )
 
 /**
- * Append-only audit log. A row is inserted with its change and gets `seq` (insert order) at once.
- * It joins the hash chain after commit: `trail_chain()` sets `chain_pos`, `prev_hash` and `hash`,
- * so `chain_pos` is NULL while the row is pending.
+ * Append-only audit log. A row is inserted with its change and gets `seq` (insert order) at once,
+ * with `row_mac`, an HMAC of its content under the trail key written by the app in the same
+ * statement. It joins the hash chain after commit: `trail_chain()` sets `chain_pos`, `prev_hash` and
+ * `hash` for rows whose `row_mac` verifies, so `chain_pos` is NULL while the row is pending and a row
+ * inserted without the key is never chained. `seq` is always generated, and an insert can neither
+ * reuse a `seq` from before `trail_key.row_mac_from` nor arrive chained (`trail_events_insert_guard`).
  */
 export const trailEvents = pgTable(
   "trail_events",
   {
     id: id(),
-    seq: bigint("seq", { mode: "number" }).notNull().unique().generatedByDefaultAsIdentity(),
+    seq: bigint("seq", { mode: "number" }).notNull().unique().generatedAlwaysAsIdentity(),
     at: timestamptz("at").notNull().defaultNow(),
     actorType: text("actor_type").notNull().$type<"user" | "ai" | "system">(),
     actorId: uuid("actor_id"),
@@ -404,6 +407,7 @@ export const trailEvents = pgTable(
     chainPos: bigint("chain_pos", { mode: "number" }).unique(),
     prevHash: text("prev_hash"),
     hash: text("hash"),
+    rowMac: text("row_mac"),
   },
   (t) => [
     check("trail_events_actor_type_check", inList(t.actorType, ["user", "ai", "system"])),
@@ -423,7 +427,8 @@ export const trailEvents = pgTable(
 /**
  * The sealed HMAC key of the trail chain: one row, created by the migration and filled on first
  * write. Entries with chain_pos <= legacyThrough predate the key and were chained with unkeyed
- * SHA-256. The app login may only update the sealed key columns: legacyThrough never changes.
+ * SHA-256; entries with seq < rowMacFrom predate row MACs. The app login may only update the sealed
+ * key columns: legacyThrough and rowMacFrom never change.
  */
 export const trailKey = pgTable(
   "trail_key",
@@ -432,6 +437,7 @@ export const trailKey = pgTable(
     keyCiphertext: text("key_ciphertext"),
     keyNonce: text("key_nonce"),
     legacyThrough: bigint("legacy_through", { mode: "number" }).notNull(),
+    rowMacFrom: bigint("row_mac_from", { mode: "number" }).notNull(),
   },
   (t) => [check("trail_key_singleton_check", sql`${t.id} = 1`)],
 )

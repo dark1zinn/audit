@@ -5,8 +5,7 @@
  */
 import { Effect, Queue, Stream } from "effect"
 import { EventBus } from "./shared/event-bus.ts"
-import { TrailStore } from "./trail.ts"
-import { loadTrailKey } from "./trail-key.ts"
+import { loadTrailKey, TrailStore } from "./trail.ts"
 
 const BATCH = 500
 

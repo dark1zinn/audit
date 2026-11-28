@@ -1,7 +1,7 @@
 import { writeTrail } from "@audit/application/trail"
 import { chainTrail } from "@audit/application/trail-chain"
 import { verifyTrail } from "@audit/application/trail-queries"
-import { loadTrailKey } from "@audit/application/trail-key"
+import { loadTrailKey } from "@audit/application/trail"
 import { Secrets } from "@audit/application/shared/secrets"
 import { makeSecrets } from "@audit/infrastructure/crypto"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
@@ -250,5 +250,80 @@ describe("trail integrity", () => {
     expect(Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "").toContain(
       "AUDIT_SECRET_KEY does not open the trail key",
     )
+  })
+})
+
+describe("authenticated trail rows", () => {
+  /** Runs `statement` as the app login (the test runtime connects as audit_app). */
+  const asApp = (database: TestDatabase, statement: string) =>
+    database.runtime.runPromise(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql.unsafe(statement)
+      }).pipe(Effect.exit),
+    )
+
+  test("a row inserted directly into the trail is never chained and fails verification", async () => {
+    const database = await seeded()
+    const inserted = await asApp(
+      database,
+      "insert into trail_events (actor_type, action) values ('system', 'forged.direct')",
+    )
+    expect(Exit.isSuccess(inserted)).toBe(true)
+    await runAs(database, system)(writeTrail({ action: "test.after" }))
+    await runAs(database, system)(chainTrail)
+    const rows =
+      await database.superuser`select action, chain_pos from trail_events where action in ('forged.direct', 'test.after')`
+    const byAction = Object.fromEntries(
+      rows.map((row: { action: string; chain_pos: unknown }) => [row.action, row.chain_pos]),
+    )
+    expect(byAction["forged.direct"]).toBeNull()
+    expect(byAction["test.after"]).not.toBeNull()
+    expect(await verify(database)).toMatchObject({ ok: false, overdue: 1 })
+  })
+
+  test("the chain cannot be driven with a key of the caller's own", async () => {
+    const database = await seeded()
+    await runAs(database, system)(writeTrail({ action: "test.pending" }))
+    const wrongKey = await asApp(database, "select trail_chain('not-the-trail-key', 100)")
+    expect(Exit.isFailure(wrongKey) ? Cause.pretty(wrongKey.cause) : "").toContain(
+      "trail key does not match the chain",
+    )
+    await runAs(database, system)(chainTrail)
+    expect((await verify(database)).ok).toBe(true)
+  })
+
+  test("an insert can choose neither its seq nor its chain fields", async () => {
+    const database = await seeded()
+    const chosen = await asApp(
+      database,
+      "insert into trail_events (seq, actor_type, action) values (999999, 'system', 'forged.seq')",
+    )
+    expect(Exit.isFailure(chosen)).toBe(true)
+    const overriding = await asApp(
+      database,
+      "insert into trail_events (seq, actor_type, action) overriding system value values (1, 'system', 'forged.old')",
+    )
+    expect(Exit.isFailure(overriding)).toBe(true)
+    const prechained = await asApp(
+      database,
+      "insert into trail_events (actor_type, action, chain_pos, hash) values ('system', 'forged.chained', 1000, 'x')",
+    )
+    expect(Exit.isFailure(prechained) ? Cause.pretty(prechained.cause) : "").toContain(
+      "inserted unchained",
+    )
+  })
+
+  test("rows from before row MACs keep verifying", async () => {
+    const database = await seeded()
+    // As if the seeded rows predated the migration: no row MAC, below the row-MAC range.
+    await database.superuser`alter table trail_events disable trigger trail_events_append_only`
+    await database.superuser`update trail_events set row_mac = null`
+    await database.superuser`alter table trail_events enable trigger trail_events_append_only`
+    await database.superuser`update trail_key set row_mac_from = (select max(seq) + 1 from trail_events)`
+    expect((await verify(database)).ok).toBe(true)
+    await runAs(database, system)(writeTrail({ action: "test.after" }))
+    await runAs(database, system)(chainTrail)
+    expect((await verify(database)).ok).toBe(true)
   })
 })

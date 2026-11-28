@@ -154,7 +154,7 @@ const requireTrailSubjects = Layer.effect(
     const store = yield* TrailStore
     return TrailStore.of({
       ...store,
-      append: (row) =>
+      append: (row, key) =>
         row.entityId === null &&
         row.projectId === null &&
         row.diff === null &&
@@ -166,7 +166,7 @@ const requireTrailSubjects = Layer.effect(
                 `Trail row "${row.action}" names no subject: record its entity, project and details`,
               ),
             )
-          : store.append(row),
+          : store.append(row, key),
     })
   }),
 )

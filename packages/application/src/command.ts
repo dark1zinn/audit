@@ -9,6 +9,7 @@ import { createHash } from "node:crypto"
 import { Context, Effect, Option, Schema } from "effect"
 import { RequestIdempotencyKey } from "./request.ts"
 import { EventBus } from "./shared/event-bus.ts"
+import type { Secrets } from "./shared/secrets.ts"
 import { Transactions } from "./shared/transactions.ts"
 import { CommandScope, TrailStore, writeTrail } from "./trail.ts"
 
@@ -122,6 +123,7 @@ export const make = <
   | Transactions
   | IdempotencyStore
   | TrailStore
+  | Secrets
   | EventBus
 > => {
   const inputJson = Schema.toCodecJson(spec.input)
@@ -135,6 +137,7 @@ export const make = <
     | Transactions
     | IdempotencyStore
     | TrailStore
+    | Secrets
     | EventBus
   const execute = (
     input: I,

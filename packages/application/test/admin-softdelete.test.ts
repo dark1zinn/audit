@@ -98,8 +98,10 @@ describe("soft-delete retention", () => {
         const trail = yield* TrailStore
         const failing = TrailStore.of({
           ...trail,
-          append: (row) =>
-            row.action === "entities.purged" ? Effect.die("trail write failed") : trail.append(row),
+          append: (row, key) =>
+            row.action === "entities.purged"
+              ? Effect.die("trail write failed")
+              : trail.append(row, key),
         })
         return yield* purgeSoftDeleted.pipe(Effect.provideService(TrailStore, failing))
       }).pipe(Effect.provideService(CurrentActor, system), Effect.exit),
