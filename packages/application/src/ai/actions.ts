@@ -23,7 +23,7 @@ import { boardView } from "../tasks/queries.ts"
 import { loadAiContext } from "./guard.ts"
 import { AiModels } from "./models.ts"
 import { type ProposalDraft, proposeChange } from "./proposals.ts"
-import { createConversation } from "./conversations.ts"
+import { createActionConversation } from "./conversations.ts"
 import { createTaskRequest, moveTaskRequest } from "./tool-commands.ts"
 import type { AiSettings } from "@audit/domain/ai/schema"
 import { meteredCall, reportedTokens } from "./usage.ts"
@@ -195,7 +195,7 @@ const proposeAll = (actor: UserActor, title: string, items: ReadonlyArray<Sugges
   Effect.gen(function* () {
     const ids: Array<AiProposalId> = []
     if (items.length === 0) return ids
-    const conversation = yield* createConversation.execute({ title })
+    const conversation = yield* createActionConversation.execute({ title })
     for (const item of items) {
       const outcome = yield* proposeChange.execute({
         ...item.draft,

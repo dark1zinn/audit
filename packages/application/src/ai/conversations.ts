@@ -15,7 +15,7 @@ import {
 } from "@audit/domain/ai/schema"
 import { AiUnavailable } from "@audit/domain/ai/errors"
 import { Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
-import { AiConversationId, type UserId } from "@audit/domain/ids"
+import { AiConversationId, type EntityId, type UserId } from "@audit/domain/ids"
 import { Effect, Schema, Stream } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
@@ -60,6 +60,23 @@ const ownConversation = (userId: UserId, conversationId: AiConversationId) =>
     return toConversation(row)
   })
 
+/** Stores a new conversation for `userId`. */
+const startConversation = (userId: UserId, title: string, contextEntityId: EntityId | null) =>
+  Effect.gen(function* () {
+    const store = yield* AiConversationStore
+    const id = Schema.decodeUnknownSync(AiConversationId)(crypto.randomUUID())
+    const now = new Date()
+    yield* store.insertConversation({
+      id,
+      userId,
+      title,
+      contextEntityId,
+      createdAt: now,
+      updatedAt: now,
+    })
+    return toConversation({ id, title, contextEntityId, updatedAt: now })
+  })
+
 export const createConversation = Command.make("ai.conversation.create", {
   input: CreateConversationInput,
   output: AiConversation,
@@ -75,18 +92,22 @@ export const createConversation = Command.make("ai.conversation.create", {
         const authz = yield* Authz
         yield* authz.requireOn("entity.read", contextEntityId)
       }
-      const store = yield* AiConversationStore
-      const id = Schema.decodeUnknownSync(AiConversationId)(crypto.randomUUID())
-      const now = new Date()
-      yield* store.insertConversation({
-        id,
-        userId,
-        title: input.title ?? "",
-        contextEntityId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      return toConversation({ id, title: input.title ?? "", contextEntityId, updatedAt: now })
+      return yield* startConversation(userId, input.title ?? "", contextEntityId)
+    }),
+})
+
+/**
+ * The conversation that holds a one-shot AI action's proposals (board triage, task breakdown).
+ * The action already passed its own feature's gate, so the assistant switch does not apply.
+ */
+export const createActionConversation = Command.make("ai.conversation.create", {
+  input: Schema.Struct({ title: Schema.String }),
+  output: AiConversation,
+  authorize: () => Effect.void,
+  run: ({ title }) =>
+    Effect.gen(function* () {
+      const userId = yield* currentUserId
+      return yield* startConversation(userId, title, null)
     }),
 })
 

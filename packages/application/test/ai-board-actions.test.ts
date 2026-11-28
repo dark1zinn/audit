@@ -232,3 +232,35 @@ test("break down refuses a task that is not on the board", async () => {
   )
   expect(Exit.isFailure(exit)).toBe(true)
 })
+
+test("triage proposes with the assistant switched off, since only the board feature applies", async () => {
+  const setFeatures = (features: typeof FEATURES) =>
+    runAs(
+      database,
+      owner.actor,
+    )(
+      Effect.gen(function* () {
+        const db = yield* Db
+        yield* db
+          .update(aiSettings)
+          .set({ features })
+          .where(eq(aiSettings.id, 1))
+          .pipe(Effect.orDie)
+      }),
+    )
+  const target = columnIds.find((id) => id !== parentColumnId)!
+  const reply = JSON.stringify({
+    summary: "Move it.",
+    suggestions: [{ type: "move", taskId: parentId, columnId: target }],
+  })
+  await setFeatures({ ...FEATURES, assistant: false })
+  try {
+    const result = await run(
+      replying(reply),
+      runAiAction({ surface: "board", action: "triage", boardId }),
+    )
+    expect(result.proposals.length).toBe(1)
+  } finally {
+    await setFeatures(FEATURES)
+  }
+})
