@@ -1,10 +1,15 @@
 /**
  * Better Auth handles credentials and sessions; audit owns membership, so sessions are only
- * created for active members, and sign-ins, failures and 2FA changes are written to the trail.
+ * created for active members, and sign-ins, failures and security changes are written to the trail.
+ *
+ * The trail rows are written through the application's trail writer on its own connection, after
+ * Better Auth has committed the change: Better Auth runs most changes as single autocommit
+ * statements on its own pool, and its adapter only reaches its own tables, so a trail row cannot
+ * join the change's transaction.
  */
 import * as authSchema from "@audit/db/auth-schema"
 import { passkey } from "@better-auth/passkey"
-import { betterAuth } from "better-auth"
+import { type BetterAuthPlugin, betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { twoFactor } from "better-auth/plugins"
@@ -102,7 +107,10 @@ const emailOf = (body: unknown): string | null => {
   return typeof value === "string" ? value : null
 }
 
-/** Paths whose successful calls change the account's security and are audited. */
+/**
+ * Paths whose successful calls change the account's security and are audited from the session the
+ * request carries. Password resets and sign-outs carry none and are recorded by their own hooks.
+ */
 const auditedPaths: Record<string, string> = {
   "/two-factor/enable": "auth.two_factor_enrollment_started",
   "/two-factor/verify-totp": "auth.two_factor_verified",
@@ -111,11 +119,12 @@ const auditedPaths: Record<string, string> = {
   "/passkey/verify-registration": "auth.passkey_added",
   "/passkey/delete-passkey": "auth.passkey_removed",
   "/change-password": "auth.password_changed",
-  "/reset-password": "auth.password_reset",
   "/revoke-session": "auth.session_revoked",
   "/revoke-other-sessions": "auth.sessions_revoked",
-  "/sign-out": "auth.signed_out",
 }
+
+/** Sessions created but not yet recorded; bounds the map if a request dies in between. */
+const MAX_PENDING_SIGN_INS = 1_000
 
 export interface AuthSession {
   readonly session: { readonly id: string; readonly token: string; readonly updatedAt: Date }
@@ -137,6 +146,31 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
   const client = new SQL(Redacted.value(config.databaseUrl), { max: 4 })
   const db = drizzle({ client, relations: defineRelations(authSchema) })
   const secure = config.url.protocol === "https:"
+  /**
+   * `auth.signed_in` entries by session token, written once the request's hooks have run: the
+   * two-factor plugin deletes the password-only session a sign-in creates when a second factor is
+   * due, and that session must not be recorded as a sign-in.
+   */
+  const pendingSignIns = new Map<string, TrailWriterEntry>()
+
+  /** Runs after the two-factor plugin's hooks, so `newSession` is only set when it did not take over. */
+  const signInTrail = {
+    id: "audit-sign-in-trail",
+    hooks: {
+      after: [
+        {
+          matcher: () => true,
+          handler: createAuthMiddleware(async (ctx) => {
+            const token = ctx.context.newSession?.session.token
+            const entry = token === undefined ? undefined : pendingSignIns.get(token)
+            if (token === undefined || entry === undefined) return
+            pendingSignIns.delete(token)
+            await options.trail(entry)
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin
 
   const auth = betterAuth({
     appName: "audit",
@@ -154,6 +188,15 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
         // Links straight to the app; Better Auth's own link would look up the raw token.
         const url = new URL(`/reset-password?token=${token}`, config.url).toString()
         await options.sendResetPassword({ userId: user.id, email: user.email, url })
+      },
+      onPasswordReset: async ({ user }, request) => {
+        await options.trail({
+          actor: { userId: user.id },
+          action: "auth.password_reset",
+          entityId: user.id,
+          entityType: "user",
+          meta: requestMeta(request, options.clientIpHeader),
+        })
       },
       minPasswordLength: 10,
       password: {
@@ -195,7 +238,7 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
         create: {
           before: async (session) => options.canSignIn(String(session.userId)),
           after: async (session, context) => {
-            await options.trail({
+            pendingSignIns.set(String(session.token), {
               actor: { userId: String(session.userId) },
               action: "auth.signed_in",
               entityId: String(session.userId),
@@ -204,6 +247,23 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
                 ...requestMeta(context?.request, options.clientIpHeader),
                 ...(session.ipAddress ? { ip: String(session.ipAddress) } : {}),
               },
+            })
+            if (pendingSignIns.size > MAX_PENDING_SIGN_INS) {
+              const oldest = pendingSignIns.keys().next().value
+              if (oldest !== undefined) pendingSignIns.delete(oldest)
+            }
+          },
+        },
+        delete: {
+          after: async (session, context) => {
+            pendingSignIns.delete(String(session.token))
+            if (context?.path !== "/sign-out") return
+            await options.trail({
+              actor: { userId: String(session.userId) },
+              action: "auth.signed_out",
+              entityId: String(session.userId),
+              entityType: "user",
+              meta: requestMeta(context.request, options.clientIpHeader),
             })
           },
         },
@@ -279,6 +339,8 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
     plugins: [
       twoFactor({ issuer: "audit", totpOptions: { digits: 6, period: 30 } }),
       passkey({ rpID: config.url.hostname, rpName: "audit", origin: config.url.origin }),
+      // Last: its after-hook must see what the two-factor plugin left of the new session.
+      signInTrail,
     ],
   })
 
