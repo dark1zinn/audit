@@ -70,6 +70,17 @@ export interface ColumnTaskCount {
   readonly count: number
 }
 
+/** A role the user holds on an entity. */
+export interface EntityRole {
+  readonly entityId: EntityId
+  readonly role: ResourceRole
+}
+
+export interface ProjectDefaultBoard {
+  readonly projectId: ProjectId
+  readonly boardId: BoardId
+}
+
 /** An explicit grant on a container, as stored. */
 export interface AccessGrant {
   readonly resourceId: EntityId
@@ -173,23 +184,39 @@ export interface LabelChanges {
 }
 
 export interface ProjectReadsShape {
-  /** The project, including a soft-deleted one. */
-  readonly findProject: (projectId: ProjectId) => Effect.Effect<ProjectRecord | undefined>
-  /** The first live board of the project the viewer can read, in position order. */
-  readonly findDefaultBoardId: (
+  /** These projects, soft-deleted ones included; unknown ids are absent. */
+  readonly listProjects: (
+    projectIds: ReadonlyArray<ProjectId>,
+  ) => Effect.Effect<ReadonlyArray<ProjectRecord>>
+  /** The user's effective role on each of these entities; entities they hold none on are absent. */
+  readonly listRolesOn: (
+    userId: UserId,
+    entityIds: ReadonlyArray<EntityId>,
+  ) => Effect.Effect<ReadonlyArray<EntityRole>>
+  /**
+   * Each project's first live board the viewer can read, in position order; projects without one
+   * are absent.
+   */
+  readonly listDefaultBoardIds: (
     viewer: Actor,
-    projectId: ProjectId,
-  ) => Effect.Effect<BoardId | undefined>
+    projectIds: ReadonlyArray<ProjectId>,
+  ) => Effect.Effect<ReadonlyArray<ProjectDefaultBoard>>
   /** Live tasks of the project the viewer can read, and how many of them are not completed. */
   readonly countTasks: (viewer: Actor, projectId: ProjectId) => Effect.Effect<ProjectTaskCounts>
-  /** The board, including a soft-deleted one. */
-  readonly findBoard: (boardId: BoardId) => Effect.Effect<BoardRecord | undefined>
-  /** The board's columns in position order. */
-  readonly listColumns: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnRecord>>
-  /** Live tasks of the board the viewer can read, per column; columns without tasks are absent. */
+  /** These boards, soft-deleted ones included; unknown ids are absent. */
+  readonly listBoards: (
+    boardIds: ReadonlyArray<BoardId>,
+  ) => Effect.Effect<ReadonlyArray<BoardRecord>>
+  /** The columns of these boards, each board's in position order. */
+  readonly listColumnsOf: (
+    boardIds: ReadonlyArray<BoardId>,
+  ) => Effect.Effect<ReadonlyArray<ColumnRecord>>
+  /**
+   * Live tasks of these boards the viewer can read, per column; columns without tasks are absent.
+   */
   readonly countTasksByColumn: (
     viewer: Actor,
-    boardId: BoardId,
+    boardIds: ReadonlyArray<BoardId>,
   ) => Effect.Effect<ReadonlyArray<ColumnTaskCount>>
   /** Live projects the viewer can see, in key order. */
   readonly listVisibleProjectIds: (viewer: Actor) => Effect.Effect<ReadonlyArray<ProjectId>>

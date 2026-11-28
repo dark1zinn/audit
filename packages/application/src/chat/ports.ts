@@ -257,31 +257,64 @@ export class MessageStore extends Context.Service<MessageStore, MessageStoreShap
   "@audit/application/MessageStore",
 ) {}
 
+/** The viewer's membership in one of several channels. */
+export interface ChannelMembershipOf extends ChannelMembership {
+  readonly channelId: ChannelId
+}
+
+export interface ChannelPerson {
+  readonly channelId: ChannelId
+  readonly id: UserId
+  readonly name: string
+}
+
+export interface ChannelUnread {
+  readonly channelId: ChannelId
+  readonly unread: number
+  readonly mentions: number
+}
+
+export interface ChannelLastMessage {
+  readonly channelId: ChannelId
+  readonly at: Date
+}
+
 export interface ChatReadsShape {
-  readonly findChannel: (channelId: ChannelId) => Effect.Effect<ChannelRow | undefined>
-  readonly findMember: (
-    channelId: ChannelId,
+  /** These channels; unknown ids are absent. */
+  readonly listChannels: (
+    channelIds: ReadonlyArray<ChannelId>,
+  ) => Effect.Effect<ReadonlyArray<ChannelRow>>
+  /** The user's membership rows among these channels; channels they are not in are absent. */
+  readonly listMemberships: (
     userId: UserId,
-  ) => Effect.Effect<ChannelMembership | undefined>
+    channelIds: ReadonlyArray<ChannelId>,
+  ) => Effect.Effect<ReadonlyArray<ChannelMembershipOf>>
   readonly listMembers: (channelId: ChannelId) => Effect.Effect<ReadonlyArray<ChannelMemberListing>>
-  /** Members other than `viewerId`, with display names. */
+  /** Members of these channels other than `viewerId`, with display names. */
   readonly listOtherMembers: (
-    channelId: ChannelId,
+    channelIds: ReadonlyArray<ChannelId>,
     viewerId: UserId,
-  ) => Effect.Effect<ReadonlyArray<{ readonly id: UserId; readonly name: string }>>
-  readonly listMemberChannelIds: (userId: UserId) => Effect.Effect<ReadonlyArray<ChannelId>>
-  /** Unarchived public channels, by name. */
-  readonly listPublicChannelIds: () => Effect.Effect<ReadonlyArray<ChannelId>>
+  ) => Effect.Effect<ReadonlyArray<ChannelPerson>>
+  /** Live channels `userId` belongs to that `viewer` can see. */
+  readonly listMemberChannelIds: (
+    viewer: Actor,
+    userId: UserId,
+  ) => Effect.Effect<ReadonlyArray<ChannelId>>
+  /** Unarchived, live public channels `viewer` can see, by name. */
+  readonly listPublicChannelIds: (viewer: Actor) => Effect.Effect<ReadonlyArray<ChannelId>>
   /**
-   * Unread top-level messages by others after `lastRead` (all when `null`), and messages after it
-   * that mention `viewerId`.
+   * Per channel `viewerId` belongs to: unread top-level messages by others after their last read
+   * message (all when none), and messages after it that mention them. Channels they are not in, or
+   * with neither, are absent.
    */
   readonly countUnread: (
     viewerId: UserId,
-    channelId: ChannelId,
-    lastRead: MessageId | null,
-  ) => Effect.Effect<{ readonly unread: number; readonly mentions: number }>
-  readonly findLastMessageAt: (channelId: ChannelId) => Effect.Effect<Date | null>
+    channelIds: ReadonlyArray<ChannelId>,
+  ) => Effect.Effect<ReadonlyArray<ChannelUnread>>
+  /** When the newest message of each channel was created; channels without one are absent. */
+  readonly listLastMessageAt: (
+    channelIds: ReadonlyArray<ChannelId>,
+  ) => Effect.Effect<ReadonlyArray<ChannelLastMessage>>
   readonly countPins: (channelId: ChannelId) => Effect.Effect<number>
   readonly findMessage: (messageId: MessageId) => Effect.Effect<MessageRow | undefined>
   /** Messages matching `filter`, ordered by id, at most `limit`. */

@@ -98,31 +98,59 @@ const adminManaged = (userId: SQL, alias: string) => sql`(
       where adm_d.id = any(${sql.raw(alias)}.access_path) and adm_d.type = 'doc'))
 )`
 
-/** The user's role on one entity, or no row when they have none. */
-export const roleOnEntity = (userId: UserId, entityId: EntityId) => sql`
-  with chain as (
-    select e.access_path as path from entities e where e.id = ${entityId}
+/** A uuid `in (…)` list; `null` (matching nothing) when empty. */
+const uuidList = (values: ReadonlyArray<string>) =>
+  values.length === 0
+    ? sql`null`
+    : sql.join(
+        values.map((value) => sql`${value}::uuid`),
+        sql`, `,
+      )
+
+/**
+ * Each user's role on each entity, one row (`user_id`, `entity_id`, `role`) per pair that has one.
+ * Soft-deleted entities keep the roles their grants gave.
+ */
+export const rolesOnEntities = (
+  userIds: ReadonlyArray<UserId>,
+  entityIds: ReadonlyArray<EntityId>,
+) => {
+  return sql`
+  with targets as (
+    select e.id, e.access_path, e.type, e.project_id from entities e
+    where e.id in (${uuidList(entityIds)})
+  ),
+  people as (
+    select p.user_id from user_profiles p where p.user_id in (${uuidList(userIds)})
   ),
   roles as (
-    select 'viewer' as role from chain c
-    where exists (select 1 from entities d where d.id = any(c.path) and ${inDirectory("d")})
+    select p.user_id, t.id, 'viewer' as role from people p cross join targets t
+    where exists (select 1 from entities d where d.id = any(t.access_path) and ${inDirectory("d")})
     union all
-    select 'viewer' from entities pt_e where pt_e.id = ${entityId} and ${visibleProjectTeam(sql`${userId}`, "pt_e")}
+    select p.user_id, t.id, 'viewer' from people p cross join targets t
+    where ${visibleProjectTeam(sql`p.user_id`, "t")}
     union all
-    select 'manager' from entities adm_e where adm_e.id = ${entityId} and ${adminManaged(sql`${userId}`, "adm_e")}
+    select p.user_id, t.id, 'manager' from people p cross join targets t
+    where ${adminManaged(sql`p.user_id`, "t")}
     union all
-    select ca.role from chain c
-    join container_access ca on ca.container_id = any(c.path) and ca.user_id = ${userId}
+    select p.user_id, t.id, ca.role from people p cross join targets t
+    join container_access ca on ca.container_id = any(t.access_path) and ca.user_id = p.user_id
     join entities k on k.id = ca.container_id and k.type in (${containers})
     union all
-    select ae.role from chain c
-    join access_entries ae on ae.resource_id = any(c.path)
+    select p.user_id, t.id, ae.role from people p cross join targets t
+    join access_entries ae on ae.resource_id = any(t.access_path)
     join entities r on r.id = ae.resource_id
-    where r.type not in (${containers}) and ${entryMatchesUser(sql`${userId}`)}
+    where r.type not in (${containers}) and ${entryMatchesUser(sql`p.user_id`)}
   )
-  select role from roles where ${activeUser(sql`${userId}`)}
-  order by ${roleRank(sql`role`)} desc limit 1
+  select distinct on (r.user_id, r.id) r.user_id, r.id as entity_id, r.role from roles r
+  where ${activeUser(sql`r.user_id`)}
+  order by r.user_id, r.id, ${roleRank(sql`r.role`)} desc
 `
+}
+
+/** The user's role on one entity, or no row when they have none. */
+export const roleOnEntity = (userId: UserId, entityId: EntityId) =>
+  rolesOnEntities([userId], [entityId])
 
 /**
  * Condition true when `idColumn` names an entity the user can see. Used by every list, search,

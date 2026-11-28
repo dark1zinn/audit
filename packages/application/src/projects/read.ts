@@ -7,14 +7,13 @@ import { Forbidden, NotFound } from "@audit/domain/errors"
 import type { ProjectId } from "@audit/domain/ids"
 import type { ProjectDetail, ProjectSummary } from "@audit/domain/projects/schema"
 import { Effect } from "effect"
-import { Authz } from "../authz.ts"
 import { ProjectReads } from "./ports.ts"
 
 /** A project row including soft-deleted ones (admin list, restore). */
 export const projectRowAny = (projectId: ProjectId) =>
   Effect.gen(function* () {
     const reads = yield* ProjectReads
-    const row = yield* reads.findProject(projectId)
+    const [row] = yield* reads.listProjects([projectId])
     if (row === undefined) return yield* new NotFound({ entity: "project", id: projectId })
     return row
   })
@@ -40,40 +39,58 @@ export const assertWritable = (projectId: ProjectId) =>
 export const defaultBoardId = (projectId: ProjectId) =>
   Effect.gen(function* () {
     const reads = yield* ProjectReads
-    return (yield* reads.findDefaultBoardId(yield* CurrentActor, projectId)) ?? null
-  })
-
-/** The caller's role on a project, `null` when none (and for the system actor). */
-export const myProjectRole = (projectId: ProjectId) =>
-  Effect.gen(function* () {
-    const authz = yield* Authz
-    const userId = actorUserId(yield* CurrentActor)
-    return userId === null ? null : yield* authz.roleOn(userId, projectId)
+    const [found] = yield* reads.listDefaultBoardIds(yield* CurrentActor, [projectId])
+    return found?.boardId ?? null
   })
 
 /**
- * Sidebar and admin shape. A project the caller holds no role on is metadata only: its name is
- * replaced by its key and it has no default board.
+ * Sidebar and admin shape, for many projects at once, in the order given; three queries whatever
+ * their number. A project the caller holds no role on is metadata only: its name is replaced by its
+ * key and it has no default board. An unknown id fails with NotFound.
  */
-export const projectSummary = (projectId: ProjectId) =>
+export const projectSummaries = (projectIds: ReadonlyArray<ProjectId>) =>
   Effect.gen(function* () {
-    const row = yield* projectRowAny(projectId)
-    const myRole = yield* myProjectRole(projectId)
-    const metadataOnly = myRole === null
-    const status = row.deletedAt !== null ? "deleted" : row.status
-    return {
-      id: row.id,
-      key: row.key,
-      name: metadataOnly ? row.key : row.name,
-      status,
-      visibility: row.visibility,
-      memberRole: row.memberRole,
-      myRole,
-      metadataOnly,
-      defaultBoardId: metadataOnly ? null : yield* defaultBoardId(projectId),
-      version: row.version,
-    } satisfies ProjectSummary
+    if (projectIds.length === 0) return []
+    const reads = yield* ProjectReads
+    const actor = yield* CurrentActor
+    const rows = new Map((yield* reads.listProjects(projectIds)).map((row) => [row.id, row]))
+    const userId = actorUserId(actor)
+    const roles = new Map(
+      userId === null
+        ? []
+        : (yield* reads.listRolesOn(userId, projectIds)).map((row) => [row.entityId, row.role]),
+    )
+    const withRole = projectIds.filter((projectId) => roles.has(projectId))
+    const boards = new Map(
+      withRole.length === 0
+        ? []
+        : (yield* reads.listDefaultBoardIds(actor, withRole)).map((row) => [
+            row.projectId,
+            row.boardId,
+          ]),
+    )
+    return yield* Effect.forEach(projectIds, (projectId) => {
+      const row = rows.get(projectId)
+      if (row === undefined) return Effect.fail(new NotFound({ entity: "project", id: projectId }))
+      const myRole = roles.get(projectId) ?? null
+      const metadataOnly = myRole === null
+      return Effect.succeed({
+        id: row.id,
+        key: row.key,
+        name: metadataOnly ? row.key : row.name,
+        status: row.deletedAt !== null ? "deleted" : row.status,
+        visibility: row.visibility,
+        memberRole: row.memberRole,
+        myRole,
+        metadataOnly,
+        defaultBoardId: metadataOnly ? null : (boards.get(projectId) ?? null),
+        version: row.version,
+      } satisfies ProjectSummary)
+    })
   })
+
+export const projectSummary = (projectId: ProjectId) =>
+  projectSummaries([projectId]).pipe(Effect.map((summaries) => summaries[0]!))
 
 export const projectDetail = (projectId: ProjectId) =>
   Effect.gen(function* () {

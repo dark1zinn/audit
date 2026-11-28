@@ -42,7 +42,7 @@ export const ChatReadsLive = Layer.effect(
     const db = yield* Db
 
     return ChatReads.of({
-      findChannel: (channelId) =>
+      listChannels: (channelIds) =>
         db
           .select({
             id: channels.id,
@@ -57,36 +57,42 @@ export const ChatReadsLive = Layer.effect(
           })
           .from(channels)
           .innerJoin(entities, eq(entities.id, channels.id))
-          .where(eq(channels.id, channelId))
+          .where(inArray(channels.id, [...channelIds]))
           .pipe(
-            Effect.map(([row]) =>
-              row === undefined
-                ? undefined
-                : {
-                    ...row,
-                    id: channelId,
-                    projectId: row.projectId as ProjectId | null,
-                    createdBy: row.createdBy as UserId | null,
-                  },
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                ...row,
+                id: row.id as ChannelId,
+                projectId: row.projectId as ProjectId | null,
+                createdBy: row.createdBy as UserId | null,
+              })),
             ),
             Effect.orDie,
           ),
 
-      findMember: (channelId, userId) =>
+      listMemberships: (userId, channelIds) =>
         db
           .select({
+            channelId: channelMembers.channelId,
             role: channelMembers.role,
             notifyLevel: channelMembers.notifyLevel,
             mutedUntil: channelMembers.mutedUntil,
             lastReadMessageId: channelMembers.lastReadMessageId,
           })
           .from(channelMembers)
-          .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)))
+          .where(
+            and(
+              inArray(channelMembers.channelId, [...channelIds]),
+              eq(channelMembers.userId, userId),
+            ),
+          )
           .pipe(
-            Effect.map(([row]) =>
-              row === undefined
-                ? undefined
-                : { ...row, lastReadMessageId: row.lastReadMessageId as MessageId | null },
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                ...row,
+                channelId: row.channelId as ChannelId,
+                lastReadMessageId: row.lastReadMessageId as MessageId | null,
+              })),
             ),
             Effect.orDie,
           ),
@@ -105,77 +111,136 @@ export const ChatReadsLive = Layer.effect(
           .where(eq(channelMembers.channelId, channelId))
           .pipe(Effect.orDie),
 
-      listOtherMembers: (channelId, viewerId) =>
+      listOtherMembers: (channelIds, viewerId) =>
         db
-          .select({ id: channelMembers.userId, name: userProfiles.displayName })
+          .select({
+            channelId: channelMembers.channelId,
+            id: channelMembers.userId,
+            name: userProfiles.displayName,
+          })
           .from(channelMembers)
           .innerJoin(userProfiles, eq(userProfiles.userId, channelMembers.userId))
-          .where(and(eq(channelMembers.channelId, channelId), ne(channelMembers.userId, viewerId)))
+          .where(
+            and(
+              inArray(channelMembers.channelId, [...channelIds]),
+              ne(channelMembers.userId, viewerId),
+            ),
+          )
           .pipe(
-            Effect.map((rows) => rows.map((row) => ({ id: row.id as UserId, name: row.name }))),
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                channelId: row.channelId as ChannelId,
+                id: row.id as UserId,
+                name: row.name,
+              })),
+            ),
             Effect.orDie,
           ),
 
-      listMemberChannelIds: (userId) =>
+      listMemberChannelIds: (viewer, userId) =>
         db
           .select({ channelId: channelMembers.channelId })
           .from(channelMembers)
-          .where(eq(channelMembers.userId, userId))
+          .innerJoin(entities, eq(entities.id, channelMembers.channelId))
+          .where(
+            and(
+              eq(channelMembers.userId, userId),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${channelMembers.channelId}`),
+            ),
+          )
           .pipe(
             Effect.map((rows) => rows.map((row) => row.channelId as ChannelId)),
             Effect.orDie,
           ),
 
-      listPublicChannelIds: () =>
+      listPublicChannelIds: (viewer) =>
         db
           .select({ id: channels.id })
           .from(channels)
-          .where(and(eq(channels.kind, "public"), isNull(channels.archivedAt)))
+          .innerJoin(entities, eq(entities.id, channels.id))
+          .where(
+            and(
+              eq(channels.kind, "public"),
+              isNull(channels.archivedAt),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${channels.id}`),
+            ),
+          )
           .orderBy(asc(channels.name))
           .pipe(
             Effect.map((rows) => rows.map((row) => row.id as ChannelId)),
             Effect.orDie,
           ),
 
-      countUnread: (viewerId, channelId, lastRead) =>
+      countUnread: (viewerId, channelIds) =>
         Effect.gen(function* () {
-          const [unread] = yield* db
-            .select({ n: sql<number>`count(*)::int` })
+          const membership = and(
+            eq(channelMembers.channelId, messages.channelId),
+            eq(channelMembers.userId, viewerId),
+          )
+          const afterLastRead = sql`(${channelMembers.lastReadMessageId} is null or ${messages.id} > ${channelMembers.lastReadMessageId})`
+          const unread = yield* db
+            .select({ channelId: messages.channelId, n: sql<number>`count(*)::int` })
             .from(messages)
+            .innerJoin(channelMembers, membership)
             .where(
               and(
-                eq(messages.channelId, channelId),
+                inArray(messages.channelId, [...channelIds]),
                 isNull(messages.threadRootId),
                 isNull(messages.deletedAt),
                 ne(messages.authorId, viewerId),
-                lastRead === null ? undefined : gt(messages.id, lastRead),
+                afterLastRead,
               ),
             )
-          const [mentioned] = yield* db
-            .select({ n: sql<number>`count(*)::int` })
+            .groupBy(messages.channelId)
+          const mentioned = yield* db
+            .select({ channelId: messages.channelId, n: sql<number>`count(*)::int` })
             .from(references)
             .innerJoin(messages, eq(messages.id, references.sourceId))
+            .innerJoin(channelMembers, membership)
             .where(
               and(
                 eq(references.kind, "mention"),
                 eq(references.targetId, viewerId),
-                eq(messages.channelId, channelId),
-                lastRead === null ? undefined : gt(messages.id, lastRead),
+                inArray(messages.channelId, [...channelIds]),
+                afterLastRead,
               ),
             )
-          return { unread: unread?.n ?? 0, mentions: mentioned?.n ?? 0 }
+            .groupBy(messages.channelId)
+          const counts = new Map<ChannelId, { unread: number; mentions: number }>()
+          for (const row of unread) {
+            counts.set(row.channelId as ChannelId, { unread: row.n, mentions: 0 })
+          }
+          for (const row of mentioned) {
+            const channelId = row.channelId as ChannelId
+            counts.set(channelId, { unread: counts.get(channelId)?.unread ?? 0, mentions: row.n })
+          }
+          return [...counts].map(([channelId, count]) => ({ channelId, ...count }))
         }).pipe(Effect.orDie),
 
-      findLastMessageAt: (channelId) =>
+      // Message entities are parented to their channel; `entities_message_parent_created_idx`
+      // finds each channel's newest one without reading its other messages.
+      listLastMessageAt: (channelIds) =>
         db
-          .select({ at: entities.createdAt })
-          .from(messages)
-          .innerJoin(entities, eq(entities.id, messages.id))
-          .where(eq(messages.channelId, channelId))
-          .orderBy(desc(entities.createdAt))
-          .limit(1)
+          .select({
+            channelId: channels.id,
+            at: sql<Date | null>`(
+              select e.created_at from ${entities} e
+              join ${messages} m on m.id = e.id and m.channel_id = ${channels}.id
+              where e.parent_id = ${channels}.id and e.type = 'message'
+              order by e.created_at desc
+              limit 1
+            )`.mapWith(entities.createdAt),
+          })
+          .from(channels)
+          .where(inArray(channels.id, [...channelIds]))
           .pipe(
-            Effect.map(([row]) => row?.at ?? null),
+            Effect.map((rows) =>
+              rows.flatMap((row) =>
+                row.at === null ? [] : [{ channelId: row.channelId as ChannelId, at: row.at }],
+              ),
+            ),
             Effect.orDie,
           ),
 

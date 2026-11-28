@@ -10,6 +10,7 @@ import type {
   TaskId,
   UserId,
 } from "@audit/domain/ids"
+import type { ResourceRole } from "@audit/domain/roles"
 import {
   type AccessGrant,
   type ColumnRecord,
@@ -33,6 +34,7 @@ import {
 import { and, asc, eq, inArray, isNotNull, isNull, not, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
+import { rolesOnEntities } from "./access.ts"
 import { visibilityCondition } from "./authz.ts"
 import { uniqueViolation } from "./errors.ts"
 import { fileOrphaned } from "./files.ts"
@@ -53,7 +55,7 @@ export const ProjectReadsLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* Db
     return ProjectReads.of({
-      findProject: (projectId) =>
+      listProjects: (projectIds) =>
         db
           .select({
             id: projects.id,
@@ -70,35 +72,46 @@ export const ProjectReadsLive = Layer.effect(
           })
           .from(projects)
           .innerJoin(entities, eq(entities.id, projects.id))
-          .where(eq(projects.id, projectId))
+          .where(inArray(projects.id, [...projectIds]))
           .pipe(
-            Effect.map(([row]) =>
-              row === undefined
-                ? undefined
-                : {
-                    ...row,
-                    id: row.id as ProjectId,
-                    leadUserId: row.leadUserId as UserId | null,
-                  },
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                ...row,
+                id: row.id as ProjectId,
+                leadUserId: row.leadUserId as UserId | null,
+              })),
             ),
             Effect.orDie,
           ),
-      findDefaultBoardId: (viewer, projectId) =>
+      listRolesOn: (userId, entityIds) =>
         db
-          .select({ id: boards.id })
+          .execute<{ entity_id: string; role: ResourceRole }>(rolesOnEntities([userId], entityIds))
+          .pipe(
+            Effect.map((result) =>
+              result.rows.map((row) => ({ entityId: row.entity_id as EntityId, role: row.role })),
+            ),
+            Effect.orDie,
+          ),
+      listDefaultBoardIds: (viewer, projectIds) =>
+        db
+          .selectDistinctOn([boards.projectId], { projectId: boards.projectId, id: boards.id })
           .from(boards)
           .innerJoin(entities, eq(entities.id, boards.id))
           .where(
             and(
-              eq(boards.projectId, projectId),
+              inArray(boards.projectId, [...projectIds]),
               isNull(entities.deletedAt),
               visibilityCondition(viewer, sql`${boards.id}`),
             ),
           )
-          .orderBy(sql`${boards.position} collate "C"`)
-          .limit(1)
+          .orderBy(boards.projectId, sql`${boards.position} collate "C"`)
           .pipe(
-            Effect.map(([row]) => row?.id as BoardId | undefined),
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                projectId: row.projectId as ProjectId,
+                boardId: row.id as BoardId,
+              })),
+            ),
             Effect.orDie,
           ),
       countTasks: (viewer, projectId) =>
@@ -123,7 +136,7 @@ export const ProjectReadsLive = Layer.effect(
             })),
             Effect.orDie,
           ),
-      findBoard: (boardId) =>
+      listBoards: (boardIds) =>
         db
           .select({
             id: boards.id,
@@ -136,16 +149,18 @@ export const ProjectReadsLive = Layer.effect(
           })
           .from(boards)
           .innerJoin(entities, eq(entities.id, boards.id))
-          .where(eq(boards.id, boardId))
+          .where(inArray(boards.id, [...boardIds]))
           .pipe(
-            Effect.map(([row]) =>
-              row === undefined
-                ? undefined
-                : { ...row, id: row.id as BoardId, projectId: row.projectId as ProjectId },
+            Effect.map((rows) =>
+              rows.map((row) => ({
+                ...row,
+                id: row.id as BoardId,
+                projectId: row.projectId as ProjectId,
+              })),
             ),
             Effect.orDie,
           ),
-      listColumns: (boardId) =>
+      listColumnsOf: (boardIds) =>
         db
           .select({
             id: boardColumns.id,
@@ -156,8 +171,8 @@ export const ProjectReadsLive = Layer.effect(
             wipLimit: boardColumns.wipLimit,
           })
           .from(boardColumns)
-          .where(eq(boardColumns.boardId, boardId))
-          .orderBy(asc(sql`${boardColumns.position} collate "C"`))
+          .where(inArray(boardColumns.boardId, [...boardIds]))
+          .orderBy(asc(boardColumns.boardId), asc(sql`${boardColumns.position} collate "C"`))
           .pipe(
             Effect.map((rows) =>
               rows.map((row): ColumnRecord => ({
@@ -168,14 +183,14 @@ export const ProjectReadsLive = Layer.effect(
             ),
             Effect.orDie,
           ),
-      countTasksByColumn: (viewer, boardId) =>
+      countTasksByColumn: (viewer, boardIds) =>
         db
           .select({ columnId: tasks.columnId, count: sql<number>`count(*)::int` })
           .from(tasks)
           .innerJoin(entities, eq(entities.id, tasks.id))
           .where(
             and(
-              eq(tasks.boardId, boardId),
+              inArray(tasks.boardId, [...boardIds]),
               isNull(entities.deletedAt),
               visibilityCondition(viewer, sql`${tasks.id}`),
             ),

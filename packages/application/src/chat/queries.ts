@@ -35,7 +35,7 @@ const entityOf = (id: string): EntityId => id as EntityId
 export const channelRow = (channelId: ChannelId): Effect.Effect<ChannelRow, NotFound, ChatReads> =>
   Effect.gen(function* () {
     const reads = yield* ChatReads
-    const row = yield* reads.findChannel(channelId)
+    const [row] = yield* reads.listChannels([channelId])
     if (row === undefined) return yield* new NotFound({ entity: "channel", id: channelId })
     return row
   })
@@ -43,7 +43,8 @@ export const channelRow = (channelId: ChannelId): Effect.Effect<ChannelRow, NotF
 export const memberRow = (channelId: ChannelId, userId: UserId) =>
   Effect.gen(function* () {
     const reads = yield* ChatReads
-    return yield* reads.findMember(channelId, userId)
+    const [member] = yield* reads.listMemberships(userId, [channelId])
+    return member
   })
 
 export const messageRow = (messageId: MessageId): Effect.Effect<MessageRow, NotFound, ChatReads> =>
@@ -67,71 +68,88 @@ export const visibleMessageRow = (messageId: MessageId) =>
     return yield* messageRow(messageId)
   })
 
-export const channelSummary = (channelId: ChannelId, viewerId: UserId) =>
+/**
+ * Sidebar rows of these channels for `viewerId`, in the order given; six queries whatever their
+ * number. An unknown channel fails with NotFound.
+ */
+export const channelSummaries = (channelIds: ReadonlyArray<ChannelId>, viewerId: UserId) =>
   Effect.gen(function* () {
+    if (channelIds.length === 0) return []
     const reads = yield* ChatReads
-    const row = yield* channelRow(channelId)
-    const member = yield* reads.findMember(channelId, viewerId)
-    const lastRead = member?.lastReadMessageId ?? null
-    const isDirect = row.kind === "dm" || row.kind === "group_dm"
-    const people = isDirect ? yield* reads.listOtherMembers(channelId, viewerId) : []
-    const counts =
-      member === undefined
-        ? { unread: 0, mentions: 0 }
-        : yield* reads.countUnread(viewerId, channelId, lastRead)
-    const summary: ChannelSummary = {
-      id: channelId,
-      kind: row.kind,
-      name: row.name,
-      topic: row.topic,
-      projectId: row.projectId,
-      people,
-      archivedAt: row.archivedAt,
-      isMember: member !== undefined,
-      notifyLevel: member?.notifyLevel ?? null,
-      mutedUntil: member?.mutedUntil ?? null,
-      lastReadMessageId: lastRead,
-      unread: counts.unread,
-      mentions: counts.mentions,
-      lastMessageAt: yield* reads.findLastMessageAt(channelId),
-      version: row.version,
-    }
-    return summary
+    const rows = new Map((yield* reads.listChannels(channelIds)).map((row) => [row.id, row]))
+    const members = new Map(
+      (yield* reads.listMemberships(viewerId, channelIds)).map((row) => [row.channelId, row]),
+    )
+    const direct = channelIds.filter((id) => {
+      const kind = rows.get(id)?.kind
+      return kind === "dm" || kind === "group_dm"
+    })
+    const people = Map.groupBy(
+      direct.length === 0 ? [] : yield* reads.listOtherMembers(direct, viewerId),
+      (person) => person.channelId,
+    )
+    const joined = channelIds.filter((id) => members.has(id))
+    const counts = new Map(
+      (joined.length === 0 ? [] : yield* reads.countUnread(viewerId, joined)).map((row) => [
+        row.channelId,
+        row,
+      ]),
+    )
+    const lastMessageAt = new Map(
+      (yield* reads.listLastMessageAt(channelIds)).map((row) => [row.channelId, row.at]),
+    )
+    return yield* Effect.forEach(channelIds, (channelId) => {
+      const row = rows.get(channelId)
+      if (row === undefined) return Effect.fail(new NotFound({ entity: "channel", id: channelId }))
+      const member = members.get(channelId)
+      const summary: ChannelSummary = {
+        id: channelId,
+        kind: row.kind,
+        name: row.name,
+        topic: row.topic,
+        projectId: row.projectId,
+        people: (people.get(channelId) ?? []).map((person) => ({
+          id: person.id,
+          name: person.name,
+        })),
+        archivedAt: row.archivedAt,
+        isMember: member !== undefined,
+        notifyLevel: member?.notifyLevel ?? null,
+        mutedUntil: member?.mutedUntil ?? null,
+        lastReadMessageId: member?.lastReadMessageId ?? null,
+        unread: counts.get(channelId)?.unread ?? 0,
+        mentions: counts.get(channelId)?.mentions ?? 0,
+        lastMessageAt: lastMessageAt.get(channelId) ?? null,
+        version: row.version,
+      }
+      return Effect.succeed(summary)
+    })
   })
+
+export const channelSummary = (channelId: ChannelId, viewerId: UserId) =>
+  channelSummaries([channelId], viewerId).pipe(Effect.map((summaries) => summaries[0]!))
 
 /** Channels the viewer belongs to (archived included, so the UI can show them). */
 export const sidebar = (viewerId: UserId) =>
   Effect.gen(function* () {
     const reads = yield* ChatReads
-    const authz = yield* Authz
-    const channelIds = yield* reads.listMemberChannelIds(viewerId)
-    const visible: ChannelSummary[] = []
-    for (const id of channelIds) {
-      if (!(yield* authz.can("channel.read", entityOf(id)))) continue
-      visible.push(yield* channelSummary(id, viewerId))
-    }
-    return visible
+    const channelIds = yield* reads.listMemberChannelIds(yield* CurrentActor, viewerId)
+    return yield* channelSummaries(channelIds, viewerId)
   })
 
 /** Public channels the viewer can see but may not be a member of yet. */
 export const browse = (viewerId: UserId) =>
   Effect.gen(function* () {
     const reads = yield* ChatReads
-    const authz = yield* Authz
-    const channelIds = yield* reads.listPublicChannelIds()
-    const visible: ChannelSummary[] = []
-    for (const channelId of channelIds) {
-      if (!(yield* authz.can("channel.read", entityOf(channelId)))) continue
-      visible.push(yield* channelSummary(channelId, viewerId))
-    }
-    return visible
+    const channelIds = yield* reads.listPublicChannelIds(yield* CurrentActor)
+    return yield* channelSummaries(channelIds, viewerId)
   })
 
 const headerOf = (channelId: ChannelId, viewerId: UserId, adminRead: boolean) =>
   Effect.gen(function* () {
     const reads = yield* ChatReads
     const members = yield* reads.listMembers(channelId)
-    const mine = yield* reads.findMember(channelId, viewerId)
+    const mine = yield* memberRow(channelId, viewerId)
     const pinCount = yield* reads.countPins(channelId)
     const header: ChannelHeader = {
       channel: yield* channelSummary(channelId, viewerId),
@@ -343,7 +361,6 @@ export const threads = (viewerId: UserId) =>
  */
 const adminAccess = (channelId: ChannelId, viewerId: UserId) =>
   Effect.gen(function* () {
-    const reads = yield* ChatReads
     const authz = yield* Authz
     yield* authz.requireCapability("private.read")
     const row = yield* channelRow(channelId)
@@ -356,7 +373,7 @@ const adminAccess = (channelId: ChannelId, viewerId: UserId) =>
         message: "Public channels are read through the normal channel path",
       })
     }
-    const member = yield* reads.findMember(channelId, viewerId)
+    const member = yield* memberRow(channelId, viewerId)
     yield* writeTrail({
       action: "admin.read_private",
       entityId: entityOf(channelId),

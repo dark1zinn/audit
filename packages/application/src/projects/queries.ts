@@ -3,16 +3,16 @@ import type { BoardId, ProjectId } from "@audit/domain/ids"
 import type { AccessEntry } from "@audit/domain/projects/schema"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
-import { loadBoard } from "./board-read.ts"
+import { loadBoard, loadBoards } from "./board-read.ts"
 import { ProjectReads } from "./ports.ts"
-import { projectDetail, projectSummary } from "./read.ts"
+import { projectDetail, projectSummaries } from "./read.ts"
 
 /** Projects the caller can see in the sidebar; restricted projects they cannot read are excluded. */
 export const sidebarProjects = () =>
   Effect.gen(function* () {
     const reads = yield* ProjectReads
     const ids = yield* reads.listVisibleProjectIds(yield* CurrentActor)
-    return yield* Effect.forEach(ids, (id) => projectSummary(id))
+    return yield* projectSummaries(ids)
   })
 
 /**
@@ -25,7 +25,7 @@ export const adminProjects = () =>
     const authz = yield* Authz
     yield* authz.requireCapability("private.read")
     const ids = yield* reads.listProjectIds()
-    return yield* Effect.forEach(ids, (id) => projectSummary(id))
+    return yield* projectSummaries(ids)
   })
 
 export const projectDetailFor = (projectId: ProjectId) =>
@@ -41,7 +41,7 @@ export const projectBoards = (projectId: ProjectId) =>
     const authz = yield* Authz
     yield* authz.requireOn("project.read", projectId)
     const ids = yield* reads.listBoardIds(yield* CurrentActor, projectId)
-    return yield* Effect.forEach(ids, (id) => loadBoard(id))
+    return yield* loadBoards(ids)
   })
 
 export const boardFor = (boardId: BoardId) =>
