@@ -3,17 +3,14 @@ import { Mailer } from "../notifications/mail.ts"
 import { Forbidden, NotFound, Unauthorized } from "@audit/domain/errors"
 import type { TeamId } from "@audit/domain/ids"
 import {
-  defaultWorkspaceSettings,
   type Invite,
   type InvitePreview,
   type InviteStatus,
   type Locale,
   type Me,
   type Member,
-  type SignupPolicy,
   policyRequiresTwoFactor,
   type Workspace,
-  type WorkspaceSettings,
 } from "@audit/domain/identity/schema"
 import { sha256Hex } from "../shared/tokens.ts"
 import { Effect } from "effect"
@@ -45,19 +42,6 @@ export const toInvite = (row: InviteRecord, now: Date): Invite => ({
   status: inviteStatus(row, now),
 })
 
-/** Only the declared settings keys leave the server; `vapid` and other internal entries stay put. */
-export const readSettings = (raw: unknown): WorkspaceSettings => {
-  const stored = (raw ?? {}) as Partial<WorkspaceSettings>
-  return {
-    ...defaultWorkspaceSettings,
-    ...Object.fromEntries(
-      Object.keys(defaultWorkspaceSettings).flatMap((key) =>
-        key in stored ? [[key, stored[key as keyof WorkspaceSettings]]] : [],
-      ),
-    ),
-  }
-}
-
 export const setupStatus = Effect.gen(function* () {
   const reads = yield* IdentityReads
   const mailer = yield* Mailer
@@ -74,8 +58,8 @@ export const getWorkspace = Effect.gen(function* () {
   return {
     name: row.name,
     ...(row.logoFileId === null ? {} : { logoFileId: row.logoFileId }),
-    settings: readSettings(row.settings),
-    signupPolicy: row.signupPolicy as SignupPolicy,
+    settings: row.settings,
+    signupPolicy: row.signupPolicy,
     searchConfig: row.searchConfig as Workspace["searchConfig"],
   } satisfies Workspace
 })
@@ -89,7 +73,7 @@ export const getMe = Effect.gen(function* () {
   if (row === undefined || ws === undefined) {
     return yield* new Unauthorized({ message: "Not a member of this workspace" })
   }
-  const settings = readSettings(ws.settings)
+  const settings = ws.settings
   return {
     userId,
     email: row.email,

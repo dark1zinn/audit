@@ -6,6 +6,7 @@ import {
   IdentityStore,
   type InviteRecord,
   type MemberRecord,
+  type WorkspaceRecord,
 } from "@audit/application/identity/ports"
 import {
   accessEntries,
@@ -26,14 +27,14 @@ import {
   workspaceMembers,
 } from "@audit/db/schema"
 import type { FileId, InviteId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
-import type { Team, TeamMember } from "@audit/domain/identity/schema"
+import type { SignupPolicy, Team, TeamMember } from "@audit/domain/identity/schema"
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm"
 import { SESSION_EXPIRES_IN_SECONDS } from "../auth/better-auth.ts"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
 import { uniqueViolation } from "./errors.ts"
-import { mergedSettings } from "./workspace-settings.ts"
+import { mergedSettings, publicSettings } from "./workspace-settings.ts"
 
 type InviteRow = typeof invites.$inferSelect
 type WorkspaceRow = typeof workspace.$inferSelect
@@ -57,11 +58,11 @@ const toInviteRecord = (row: InviteRow): InviteRecord => ({
   createdAt: row.createdAt,
 })
 
-const toWorkspaceRecord = (row: WorkspaceRow) => ({
+const toWorkspaceRecord = (row: WorkspaceRow): WorkspaceRecord => ({
   name: row.name,
   logoFileId: row.logoFileId as FileId | null,
-  settings: row.settings,
-  signupPolicy: row.signupPolicy,
+  settings: publicSettings(row.settings),
+  signupPolicy: row.signupPolicy as SignupPolicy,
   searchConfig: row.searchConfig,
 })
 
@@ -467,7 +468,9 @@ export const IdentityReadsLive = Layer.effect(
           .select({ settings: workspace.settings })
           .from(workspace)
           .pipe(
-            Effect.map((rows) => rows[0]?.settings),
+            Effect.map((rows) =>
+              rows[0] === undefined ? undefined : publicSettings(rows[0].settings),
+            ),
             Effect.orDie,
           ),
       findAccount: (userId) =>

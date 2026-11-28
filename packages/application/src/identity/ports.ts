@@ -105,12 +105,15 @@ export interface NewInvite {
   readonly note: string | null
 }
 
-/** The workspace row as stored; `settings` and `signupPolicy` are raw JSON. */
+/**
+ * The workspace row. `settings` holds the declared settings only, each missing or invalid stored
+ * value read as its default; internal entries such as the `vapid` keys never reach this port.
+ */
 export interface WorkspaceRecord {
   readonly name: string
   readonly logoFileId: FileId | null
-  readonly settings: unknown
-  readonly signupPolicy: unknown
+  readonly settings: WorkspaceSettings
+  readonly signupPolicy: SignupPolicy
   readonly searchConfig: string
 }
 
@@ -204,7 +207,7 @@ export interface IdentityStoreShape {
   readonly workspaceExists: () => Effect.Effect<boolean>
   readonly insertWorkspace: (workspace: {
     readonly name: string
-    readonly settings: unknown
+    readonly settings: WorkspaceSettings
   }) => Effect.Effect<void>
   /**
    * Must run inside `Transactions.withTransaction`; takes `FOR UPDATE`. `undefined` when the
@@ -307,8 +310,8 @@ export class IdentityStore extends Context.Service<IdentityStore, IdentityStoreS
 
 export interface IdentityReadsShape {
   readonly findWorkspace: () => Effect.Effect<WorkspaceRecord | undefined>
-  /** The raw settings JSON, or `undefined` when the workspace is not set up. */
-  readonly findWorkspaceSettings: () => Effect.Effect<unknown>
+  /** The declared settings (see `WorkspaceRecord`), or `undefined` when not set up. */
+  readonly findWorkspaceSettings: () => Effect.Effect<WorkspaceSettings | undefined>
   /** The signed-in person's account, profile and membership. */
   readonly findAccount: (userId: UserId) => Effect.Effect<AccountRecord | undefined>
   readonly findSessionMember: (userId: UserId) => Effect.Effect<SessionMember | undefined>

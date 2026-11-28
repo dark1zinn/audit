@@ -43,10 +43,10 @@ export const sessionsLayer = Layer.effect(
 
     const member = reads.findSessionMember
 
-    const settings = Effect.map(reads.findWorkspaceSettings(), (stored): WorkspaceSettings => ({
-      ...defaultWorkspaceSettings,
-      ...(stored as Partial<WorkspaceSettings> | undefined),
-    }))
+    const settings = Effect.map(
+      reads.findWorkspaceSettings(),
+      (stored): WorkspaceSettings => stored ?? defaultWorkspaceSettings,
+    )
 
     const unauthorized = (message: string) => Effect.fail(new Unauthorized({ message }))
 

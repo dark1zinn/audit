@@ -29,7 +29,7 @@ import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
 import { diff, emit, record } from "../trail.ts"
 import { checkTimezone, createAccount, normalizeEmail } from "./accounts.ts"
-import { inviterStillAllowed, inviteStatus, readSettings, toInvite } from "./queries.ts"
+import { inviterStillAllowed, inviteStatus, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
 import { newId } from "../shared/ids.ts"
 import { assertPasswordAllowed } from "../admin/passwords.ts"
@@ -490,8 +490,7 @@ export const updateWorkspace = Command.make("workspace.updated", {
       const changes = diff(
         {
           name: before.name,
-          // Declared keys only: the internal `vapid` entry stays out of the trail.
-          settings: readSettings(before.settings),
+          settings: before.settings,
           signupPolicy: before.signupPolicy,
           searchConfig: before.searchConfig,
         },

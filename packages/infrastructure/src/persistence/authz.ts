@@ -6,38 +6,18 @@ import { AccessStore } from "@audit/application/authz"
 import { entities, userProfiles, workspace, workspaceMembers } from "@audit/db/schema"
 import { type Actor, actorUserId } from "@audit/domain/actor"
 import type { EntityId, UserId } from "@audit/domain/ids"
-import { defaultWorkspaceSettings, WorkspaceSettings } from "@audit/domain/identity/schema"
+import type { WorkspaceSettings } from "@audit/domain/identity/schema"
 import type { ResourceRole } from "@audit/domain/roles"
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { rebuildContainerAccess, roleOnEntity, visibleTo } from "./access.ts"
+import { publicSettings } from "./workspace-settings.ts"
 
 /** SQL condition: `idColumn` is an entity `actor` can see. The system sees everything. */
 export const visibilityCondition = (actor: Actor, idColumn: SQL): SQL => {
   const userId = actorUserId(actor)
   return userId === null ? sql`true` : visibleTo(userId, idColumn)
-}
-
-/**
- * Stored settings field by field: a key that is missing or no longer valid (written before a
- * constraint existed, renamed since) reads as its default instead of failing every check that
- * consults the settings. Internal entries (`vapid`) are dropped.
- */
-const readSettings = (stored: unknown): WorkspaceSettings => {
-  const raw = (typeof stored === "object" && stored !== null ? stored : {}) as Record<
-    string,
-    unknown
-  >
-  const fields: Record<string, Schema.Top> = WorkspaceSettings.fields
-  return Object.fromEntries(
-    Object.entries(defaultWorkspaceSettings).map(([key, fallback]) => {
-      const value = raw[key]
-      const field = fields[key]
-      const valid = value !== undefined && field !== undefined && Schema.is(field)(value)
-      return [key, valid ? value : fallback]
-    }),
-  ) as WorkspaceSettings
 }
 
 export const AccessStoreLive = Layer.effect(
@@ -79,7 +59,7 @@ export const AccessStoreLive = Layer.effect(
           .select({ settings: workspace.settings })
           .from(workspace)
           .pipe(
-            Effect.map(([row]) => readSettings(row?.settings)),
+            Effect.map(([row]): WorkspaceSettings => publicSettings(row?.settings)),
             Effect.orDie,
           ),
       rebuild: (scope) =>
