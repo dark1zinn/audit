@@ -33,7 +33,7 @@ import { diff, emit, record } from "../trail.ts"
 import { contentFingerprint, importMarkdown, replaceDocState, restoreVersion } from "./content.ts"
 import { markdownDoc } from "../rich-text.ts"
 import { loadDoc, positionAmong, toNode } from "./read.ts"
-import { type DocPatch, DocsReads, DocsStore } from "./ports.ts"
+import { type DocPatch, type DocRow, DocsReads, DocsStore } from "./ports.ts"
 import { snapshotDoc, toVersion } from "./versions.ts"
 import type { DocChanged } from "@audit/domain/events"
 import { newId } from "../shared/ids.ts"
@@ -332,27 +332,77 @@ export const deleteDoc = Command.make("doc.delete", {
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
       const store = yield* DocsStore
       const reads = yield* DocsReads
-      // Every live doc below goes too, so the actor must be allowed to delete each one. A hidden
-      // subpage refuses the delete with the same error as a visible one, so it does not leak.
-      let removed = 0
+      const authz = yield* Authz
+      // The live docs below the root, parents before children.
+      const children = new Map<DocId, Array<DocRow>>()
       for (const id of yield* reads.listSubtreeIds(input.docId)) {
-        const entity = yield* store.findEntity(id)
-        if (entity === undefined || entity.deletedAt !== null) continue
-        removed += 1
-        if (id !== input.docId && !(yield* canDeleteDoc(id, entity.createdBy))) {
+        if (id === input.docId) continue
+        const row = yield* reads.findDoc(id)
+        if (row === undefined || row.parentDocId === null) continue
+        children.set(row.parentDocId, [...(children.get(row.parentDocId) ?? []), row])
+      }
+      const below: Array<DocRow> = []
+      const queue: Array<DocId> = [input.docId]
+      for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
+        for (const row of children.get(parent) ?? []) {
+          below.push(row)
+          queue.push(row.id)
+        }
+      }
+      // Every visible subpage goes too, so the actor must be allowed to delete each one. Subpages
+      // the actor cannot see are kept, moved up to the nearest surviving ancestor, so the delete
+      // neither destroys nor reveals them.
+      const removed = new Map<DocId, DocRow>([[input.docId, doc]])
+      const kept: Array<DocRow> = []
+      for (const row of below) {
+        if (!(yield* authz.can("entity.read", row.id))) {
+          kept.push(row)
+          continue
+        }
+        if (!(yield* canDeleteDoc(row.id, row.createdBy))) {
           return yield* new Forbidden({
             action: "doc.delete",
             message: "This doc has subpages you cannot delete",
           })
         }
+        removed.set(row.id, row)
       }
-      yield* softDeleteTree(input.docId, new Date())
+      for (const row of kept) {
+        if (!removed.has(row.parentId as DocId)) continue
+        let ancestor = removed.get(row.parentId as DocId)!
+        while (ancestor.id !== input.docId && removed.has(ancestor.parentId as DocId)) {
+          ancestor = removed.get(ancestor.parentId as DocId)!
+        }
+        const parentId = ancestor.id === input.docId ? doc.parentId : ancestor.parentId
+        const parentDocId = ancestor.id === input.docId ? doc.parentDocId : (parentId as DocId)
+        const position = yield* positionAmong(parentId, undefined)
+        const version = yield* touchEntity(row.id, { parentId })
+        yield* store.updateDoc(row.id, { parentDocId, position })
+        yield* record({
+          action: "doc.move",
+          entityId: row.id,
+          entityType: "doc",
+          projectId: row.projectId,
+          details: { from: row.parentId, to: parentId, reason: "parent_deleted" },
+        })
+        yield* emit({
+          _tag: "DocChanged",
+          kind: "moved",
+          docId: row.id,
+          entityId: row.id,
+          projectId: row.projectId,
+          actorId: userId,
+          version,
+        })
+      }
+      const at = new Date()
+      for (const id of removed.keys()) yield* softDeleteTree(id, at)
       yield* record({
         action: "doc.delete",
         entityId: input.docId,
         entityType: "doc",
         projectId: doc.projectId,
-        details: { removed },
+        details: { removed: removed.size },
       })
       yield* emit({
         _tag: "DocChanged",

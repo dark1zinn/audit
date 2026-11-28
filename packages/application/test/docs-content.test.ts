@@ -213,39 +213,67 @@ describe("deleting workspace docs", () => {
     expect(Exit.isFailure(loaded) && JSON.stringify(loaded.cause)).toContain("NotFound")
   })
 
-  test("a doc with subpages the actor cannot delete is refused without revealing hidden ones", async () => {
+  test("hidden subpages survive a delete, moved up to the nearest surviving ancestor", async () => {
     const createAs = (person: Person, parentId: EntityId, title: string) =>
       runAs(
         database,
         person.actor,
       )(createDoc.execute({ parentId, title })).then((doc) => doc.id as DocId)
-    const isLive = async (docId: DocId) =>
+    const placement = async (docId: DocId) =>
       (
-        await database.superuser<Array<{ live: boolean }>>`
-          select deleted_at is null as live from entities where id = ${docId}`
-      )[0]?.live
-    const refusal = async (docId: DocId) => {
-      const exit = await exitAs(database, member.actor)(deleteDoc.execute({ docId }))
-      expect(Exit.isFailure(exit)).toBe(true)
-      return JSON.stringify(Exit.isFailure(exit) ? exit.cause : null)
-    }
+        await database.superuser<
+          Array<{ live: boolean; parent_id: string; parent_doc_id: string | null }>
+        >`
+          select e.deleted_at is null as live, e.parent_id, d.parent_doc_id
+          from entities e join docs d on d.id = e.id where e.id = ${docId}`
+      )[0]
 
-    const hiddenParent = await createAs(member, spaceId, "Mia's plan")
-    const hidden = await createAs(owner, hiddenParent, "Salaries")
+    const top = await createAs(member, spaceId, "Mia's plan")
+    const middle = await createAs(member, top, "Mia's notes")
+    const hidden = await createAs(owner, middle, "Salaries")
     await runAs(
       database,
       owner.actor,
     )(setDocRestricted.execute({ docId: hidden, restricted: true }))
-    const visibleParent = await createAs(member, spaceId, "Mia's draft")
-    await createAs(owner, visibleParent, "Owner's section")
+    const hiddenChild = await createAs(owner, hidden, "Salary bands")
 
-    const hiddenRefusal = await refusal(hiddenParent)
-    const visibleRefusal = await refusal(visibleParent)
-    expect(hiddenRefusal).toContain("Forbidden")
-    expect(hiddenRefusal).not.toContain(hidden)
-    expect(hiddenRefusal).toBe(visibleRefusal.replaceAll(visibleParent, hiddenParent))
-    expect(await isLive(hiddenParent)).toBe(true)
-    expect(await isLive(hidden)).toBe(true)
+    await runAs(database, member.actor)(deleteDoc.execute({ docId: top }))
+
+    expect((await placement(top))?.live).toBe(false)
+    expect((await placement(middle))?.live).toBe(false)
+    expect(await placement(hidden)).toEqual({ live: true, parent_id: spaceId, parent_doc_id: null })
+    expect(await placement(hiddenChild)).toEqual({
+      live: true,
+      parent_id: hidden,
+      parent_doc_id: hidden,
+    })
+    const [moved] = await database.superuser<Array<{ to: string }>>`
+      select meta->'details'->>'to' as to from trail_events
+      where action = 'doc.move' and entity_id = ${hidden}`
+    expect(moved?.to).toBe(spaceId)
+    const [deleted] = await database.superuser<Array<{ removed: number }>>`
+      select (meta->'details'->>'removed')::int as removed from trail_events
+      where action = 'doc.delete' and entity_id = ${top}`
+    expect(deleted?.removed).toBe(2)
+  })
+
+  test("a doc with a visible subpage the actor cannot delete is refused", async () => {
+    const parent = (
+      await runAs(
+        database,
+        member.actor,
+      )(createDoc.execute({ parentId: spaceId, title: "Mia's draft" }))
+    ).id as DocId
+    await runAs(
+      database,
+      owner.actor,
+    )(createDoc.execute({ parentId: parent, title: "Owner's section" }))
+
+    const exit = await exitAs(database, member.actor)(deleteDoc.execute({ docId: parent }))
+    expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("Forbidden")
+    const [row] = await database.superuser<Array<{ live: boolean }>>`
+      select deleted_at is null as live from entities where id = ${parent}`
+    expect(row?.live).toBe(true)
   })
 
   test("the delete trail counts only the docs the delete removed", async () => {
