@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { CalendarId, EventId, ProjectId, TeamId, UserId } from "../ids.ts"
+import { CalendarId, EventId, ProjectId, TeamId, UserId, Uuid } from "../ids.ts"
 import { RichDoc } from "../tasks/schema.ts"
 
 export const ResponseStatus = Schema.Literals(["needs_action", "accepted", "declined", "tentative"])
@@ -9,7 +9,8 @@ export const PrincipalType = Schema.Literals(["user", "team"])
 
 export const AttendeeInput = Schema.Struct({
   principalType: PrincipalType,
-  principalId: Schema.String,
+  /** A user or team id. */
+  principalId: Uuid,
 })
 export type AttendeeInput = typeof AttendeeInput.Type
 

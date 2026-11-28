@@ -63,6 +63,12 @@ export const occurrenceStarts = (
     .filter((start) => !excluded.has(start.getTime()))
 }
 
+/** Whether `at` is the start of one of the series' occurrences (excluded starts are not). */
+export const isOccurrence = (timing: SeriesTiming, at: Date): boolean =>
+  occurrenceStarts({ ...timing, endsAt: timing.startsAt }, at, new Date(at.getTime() + 1)).some(
+    (start) => start.getTime() === at.getTime(),
+  )
+
 /** Number of occurrences starting strictly before `before`. */
 export const countBefore = (timing: SeriesTiming, before: Date): number => {
   if (timing.rrule === null) return timing.startsAt.getTime() < before.getTime() ? 1 : 0

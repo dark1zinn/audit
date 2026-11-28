@@ -34,7 +34,14 @@ import { notify } from "../notifications/notify.ts"
 import { diff, emit, record } from "../trail.ts"
 import { ReferenceStore, syncReferences } from "../references.ts"
 import { eventSearchText } from "../search/text.ts"
-import { isBoundedRule, isValidRule, countBefore, withCount, withUntil } from "./recurrence.ts"
+import {
+  isBoundedRule,
+  isOccurrence,
+  isValidRule,
+  countBefore,
+  withCount,
+  withUntil,
+} from "./recurrence.ts"
 import { scheduleReminders } from "./reminders.ts"
 import { type ParsedEvent, parseIcs } from "./ics.ts"
 import { CalendarStore, type EventRow } from "./ports.ts"
@@ -125,6 +132,28 @@ const findOverride = (seriesId: EventId, occurrence: Date) =>
     const overrides = yield* store.listLiveOverrides(seriesId, occurrence)
     return overrides.find((o) => o.originalStart?.getTime() === occurrence.getTime()) ?? null
   })
+
+/**
+ * Refuses an `occurrenceStart` that names no occurrence of a recurring series: neither a start
+ * its rule produces nor the original start of one of its edited occurrences.
+ */
+const checkOccurrence = (series: EventRow, occurrence: Date | undefined) =>
+  Effect.gen(function* () {
+    if (occurrence === undefined || series.rrule === null) return
+    if (isOccurrence(timingOf(series), occurrence)) return
+    if ((yield* findOverride(series.id, occurrence)) !== null) return
+    return yield* Effect.fail(
+      new ValidationError({
+        message: "occurrenceStart is not an occurrence of this event",
+        field: "occurrenceStart",
+      }),
+    )
+  })
+
+/** The attendees with each principal listed once. */
+const distinctAttendees = (attendees: ReadonlyArray<S.AttendeeInput>) => [
+  ...new Map(attendees.map((a) => [`${a.principalType}:${a.principalId}`, a] as const)).values(),
+]
 
 /** Replaces a series' attendees. Invitees can see the event rows (series and overrides)
  * themselves, not only their calendar. */
@@ -339,7 +368,7 @@ export const createCalendar = Command.make("calendar.create", {
         projectId,
         details: { name: input.name },
       })
-      yield* emitCalendar("created", id, null, userId)
+      yield* emitCalendar("created", id, projectId, userId)
       return yield* calendarSummary(id)
     }),
 })
@@ -406,6 +435,8 @@ export const createEvent = Command.make("event.create", {
       const calendarId = event.calendarId as CalendarId
       const cal = yield* calendarOf(calendarId)
       yield* checkTiming(event)
+      const attendees = distinctAttendees(event.attendees)
+      const reminders = [...new Set(event.reminders)]
       const id = yield* newId<EventId>()
       yield* insertEvent({
         id,
@@ -420,8 +451,8 @@ export const createEvent = Command.make("event.create", {
         location: event.location,
         description: event.description,
       })
-      yield* replaceAttendees(id, event.attendees)
-      yield* store.replaceReminders(id, event.reminders)
+      yield* replaceAttendees(id, attendees)
+      yield* store.replaceReminders(id, reminders)
       yield* notifyAttendees(id, "event_invited", userId, event.title)
       yield* scheduleReminders(id)
       yield* record({
@@ -445,8 +476,8 @@ export const createEvent = Command.make("event.create", {
         isOverride: false,
         location: event.location,
         description: event.description,
-        attendees: event.attendees.map((a) => ({ ...a, response: "needs_action" as const })),
-        reminders: [...event.reminders],
+        attendees: attendees.map((a) => ({ ...a, response: "needs_action" as const })),
+        reminders,
         version: 1,
         createdBy: userId,
         links: [],
@@ -734,12 +765,19 @@ export const updateEvent = Command.make("event.update", {
         ...(rawPatch.description === null || rawPatch.description === undefined
           ? {}
           : { description: yield* cleanRichDoc(rawPatch.description, "description", "doc") }),
+        ...(rawPatch.attendees === undefined
+          ? {}
+          : { attendees: distinctAttendees(rawPatch.attendees) }),
+        ...(rawPatch.reminders === undefined
+          ? {}
+          : { reminders: [...new Set(rawPatch.reminders)] }),
       }
       const eventId = rawId as EventId
       const entityRow = yield* lockEntity(eventId, "event")
       yield* checkVersion(entityRow, patch.version)
       const row = yield* loadEventRow(eventId)
       const series = row.recurrenceParentId ? yield* loadEventRow(row.recurrenceParentId) : row
+      yield* checkOccurrence(series, patch.occurrenceStart)
       const occurrence = new Date(patch.occurrenceStart ?? row.originalStart ?? row.startsAt)
       const recurring = series.rrule !== null
       // The row the caller edited: an occurrence keeps its own fields; a lone override follows its series.
@@ -897,6 +935,7 @@ export const deleteEvent = Command.make("event.delete", {
       yield* checkVersion(entityRow, patch.version)
       const row = yield* loadEventRow(eventId)
       const series = row.recurrenceParentId ? yield* loadEventRow(row.recurrenceParentId) : row
+      yield* checkOccurrence(series, patch.occurrenceStart)
       const calendarId = series.calendarId as CalendarId
       const projectId = yield* projectIdOf(series.id)
       const occurrence = new Date(patch.occurrenceStart ?? row.originalStart ?? row.startsAt)
