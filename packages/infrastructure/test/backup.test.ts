@@ -2,9 +2,10 @@ import { createBackup, readManifest } from "@audit/infrastructure/backup/backup"
 import { chainTrail } from "@audit/application/trail-chain"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Redacted } from "effect"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 
 let database: TestDatabase
@@ -68,4 +69,29 @@ test("a backup is readable only by the user that wrote it", async () => {
       mode: 0o600,
     })
   }
+})
+
+test("pg_dump gets the database password from the environment, not its arguments", async () => {
+  const bin = await mkdtemp(join(tmpdir(), "audit-backup-bin-"))
+  const realPgDump = Bun.which("pg_dump")
+  if (realPgDump === null) throw new Error("pg_dump is not on PATH")
+  await writeFile(
+    join(bin, "pg_dump"),
+    `#!/bin/sh\nprintf '%s\\n' "$@" > "${bin}/argv"\nprintf '%s' "$PGPASSWORD" > "${bin}/password"\nexec "${realPgDump}" "$@"\n`,
+    { mode: 0o755 },
+  )
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path ?? ""}`
+  try {
+    await createBackup({ config: database.config, out, recipients: [], version: "test" })
+  } finally {
+    process.env.PATH = path
+  }
+  const url = new URL(Redacted.value(database.config.databaseMigratorUrl))
+  expect(url.password).not.toBe("")
+  const argv = await readFile(join(bin, "argv"), "utf8")
+  expect(argv).toContain(`${url.username}@${url.host}`)
+  expect(argv).not.toContain(`:${url.password}@`)
+  expect(await readFile(join(bin, "password"), "utf8")).toBe(url.password)
+  await rm(bin, { recursive: true, force: true })
 })

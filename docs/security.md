@@ -75,8 +75,11 @@ signup is a `member`. Invited accounts take the role on the invite (`member` or 
 - `AUDIT_SECRET_KEY` derives keys with HKDF. AI provider API keys and generated VAPID private keys are
   sealed with AES-256-GCM. Only the last four characters of an AI key are shown.
 - Calendar subscription tokens are stored as SHA-256 hashes.
-- `audit rotate-secret --from <old>` reseals AI keys, VAPID keys, the trail HMAC key, and the TOTP
-  secrets and backup codes of two-factor enrolments under a new secret, in one transaction.
+- `audit rotate-secret` reseals AI keys, VAPID keys, the trail HMAC key, and the TOTP secrets and
+  backup codes of two-factor enrolments under a new secret, in one transaction. It reads the previous
+  secret from `AUDIT_PREVIOUS_SECRET_KEY` or the first line on stdin, never from its arguments.
+- The CLI never puts a secret on a command line, which other local users can read: `pg_dump` and
+  `pg_restore` get the database password through `PGPASSWORD`.
 
 ## Audit trail
 

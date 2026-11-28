@@ -37,7 +37,7 @@ const reseal = (
       Effect.catchDefect(() =>
         Effect.fail(
           new ValidationError({
-            message: `Could not open the ${what} with the previous secret; check --from`,
+            message: `Could not open the ${what} with the previous secret; check the previous key`,
           }),
         ),
       ),
@@ -52,7 +52,8 @@ const reencrypt = (old: AuthCipherShape, current: AuthCipherShape, ciphertext: s
       Effect.catchDefect(() =>
         Effect.fail(
           new ValidationError({
-            message: "Could not open a two-factor secret with the previous secret; check --from",
+            message:
+              "Could not open a two-factor secret with the previous secret; check the previous key",
           }),
         ),
       ),

@@ -22,6 +22,7 @@ import {
   decryptFile,
   readIdentities,
   readManifest,
+  postgresConnection,
   runTool,
   sha256File,
 } from "./backup.ts"
@@ -238,8 +239,10 @@ export const restoreBackup = async (
   const work = await mkdtemp(join(tmpdir(), "audit-restore-"))
   try {
     const dumpPath = await stage(dir, manifest.database.file, work, DATABASE_FILE, identities)
-    await runTool(["pg_restore", "--no-owner", "--exit-on-error", "--dbname", scratchUrl], {
+    const { dbname, env } = postgresConnection(scratchUrl)
+    await runTool(["pg_restore", "--no-owner", "--exit-on-error", "--dbname", dbname], {
       stdin: dumpPath,
+      env,
     })
     if (staging !== null && manifest.files.driver === "local") {
       const tarPath = await stage(dir, manifest.files.file, work, FILES_FILE, identities)

@@ -51,7 +51,8 @@ Commands:
   restore <path> [--force] [--age-identity <file>]
                                Restore a backup (--force replaces existing data)
   seed --demo [--force]        Fill an empty workspace with demo data (--force adds to a workspace with members)
-  rotate-secret --from <old>   Re-encrypt AI keys, the trail and VAPID keys and 2FA secrets from the previous AUDIT_SECRET_KEY
+  rotate-secret                Re-encrypt AI keys, the trail and VAPID keys and 2FA secrets from the previous
+                               AUDIT_SECRET_KEY, read from AUDIT_PREVIOUS_SECRET_KEY or the first line on stdin
   trail verify                 Re-check the audit log hash chain
 
 Exit codes: 0 ok, 1 error or refusal, 2 integrity failure (checksum, trail, migrations).`
@@ -133,9 +134,31 @@ const seed = async (force: boolean) => {
   }
 }
 
-const rotateSecret = async (from: string | undefined) => {
-  if (from === undefined || from.length === 0) {
-    console.error("rotate-secret needs --from <previous AUDIT_SECRET_KEY>")
+/**
+ * The previous secret for rotate-secret: `AUDIT_PREVIOUS_SECRET_KEY`, else the first line on stdin.
+ * Never a command-line argument, which every local user can read in the process list.
+ */
+const previousSecret = async (): Promise<string> => {
+  const fromEnv = process.env.AUDIT_PREVIOUS_SECRET_KEY
+  if (fromEnv !== undefined && fromEnv !== "") return fromEnv
+  if (process.stdin.isTTY) process.stderr.write("Previous AUDIT_SECRET_KEY: ")
+  for await (const line of console) return line.trim()
+  return ""
+}
+
+const rotateSecret = async () => {
+  if (args.includes("--from")) {
+    console.error(
+      "rotate-secret no longer takes --from: other local users can read command lines. Set AUDIT_PREVIOUS_SECRET_KEY or pipe the previous key on stdin.",
+    )
+    process.exitCode = 1
+    return
+  }
+  const from = await previousSecret()
+  if (from.length === 0) {
+    console.error(
+      "rotate-secret needs the previous AUDIT_SECRET_KEY in AUDIT_PREVIOUS_SECRET_KEY or on stdin",
+    )
     process.exitCode = 1
     return
   }
@@ -385,11 +408,9 @@ switch (command) {
     if (sub === "--demo") await reportErrors(() => seed(process.argv.includes("--force")))
     else console.log(usage)
     break
-  case "rotate-secret": {
-    const index = process.argv.indexOf("--from")
-    await reportErrors(() => rotateSecret(index === -1 ? undefined : process.argv[index + 1]))
+  case "rotate-secret":
+    await reportErrors(rotateSecret)
     break
-  }
   case "create-owner":
     await reportErrors(createOwnerCommand)
     break

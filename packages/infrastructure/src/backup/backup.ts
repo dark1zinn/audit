@@ -61,16 +61,34 @@ export const manifestTrailHead = (manifest: BackupManifest): TrailHead | null | 
   return "chainPos" in trail ? trail : { chainPos: trail.seq, hash: trail.hash }
 }
 
+/**
+ * Arguments and environment for a libpq tool (`pg_dump`, `pg_restore`) connecting to `url`. The
+ * password goes into `PGPASSWORD`, never the command line, which other local users can read.
+ */
+export const postgresConnection = (
+  url: string,
+): { readonly dbname: string; readonly env: Record<string, string> } => {
+  const parsed = new URL(url)
+  const password = decodeURIComponent(parsed.password)
+  parsed.password = ""
+  return { dbname: parsed.toString(), env: password === "" ? {} : { PGPASSWORD: password } }
+}
+
 /** Runs an external tool, streaming stdin/stdout to files when given. */
 export const runTool = async (
   argv: ReadonlyArray<string>,
-  io: { readonly stdin?: string; readonly stdout?: string } = {},
+  io: {
+    readonly stdin?: string
+    readonly stdout?: string
+    readonly env?: Record<string, string>
+  } = {},
 ): Promise<void> => {
   let stderr: string
   let code: number
   try {
     const proc = Bun.spawn({
       cmd: [...argv],
+      ...(io.env === undefined ? {} : { env: { ...process.env, ...io.env } }),
       stdin: io.stdin === undefined ? "ignore" : Bun.file(io.stdin),
       stdout: io.stdout === undefined ? "ignore" : Bun.file(io.stdout),
       stderr: "pipe",
@@ -205,10 +223,12 @@ export const trailChainPresent = async (databaseUrl: string): Promise<boolean> =
  * Otherwise the dump is retried.
  */
 const dumpDatabase = async (databaseUrl: string, file: string): Promise<TrailHead | null> => {
+  const { dbname, env } = postgresConnection(databaseUrl)
   for (let attempt = 1; attempt <= 5; attempt++) {
     const before = await trailHead(databaseUrl)
-    await runTool(["pg_dump", "--format=custom", "--no-owner", "--dbname", databaseUrl], {
+    await runTool(["pg_dump", "--format=custom", "--no-owner", "--dbname", dbname], {
       stdout: file,
+      env,
     })
     const after = await trailHead(databaseUrl)
     const unchanged =
