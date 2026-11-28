@@ -58,6 +58,11 @@ export const TaskCard = Schema.Struct({
 })
 export type TaskCard = typeof TaskCard.Type
 
+/** Cards per page of a list or board column when the request names no `limit`. */
+export const TASK_PAGE_DEFAULT = 50
+
+export const TaskPageLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
+
 export const BoardView = Schema.Struct({
   boardId: BoardId,
   columns: Schema.Array(
@@ -69,7 +74,12 @@ export const BoardView = Schema.Struct({
       wipLimit: Schema.NullOr(Schema.Int),
       /** Set when the column is over its WIP limit; a warning, never a block. */
       overWipLimit: Schema.Boolean,
+      /** Visible cards in the column that match the filter, loaded or not. */
+      taskCount: Schema.Int,
+      /** The first page of the column, in position order. */
       tasks: Schema.Array(TaskCard),
+      /** Pass to the column endpoint to load the next page; `null` when every card is loaded. */
+      nextCursor: Schema.NullOr(Schema.String),
     }),
   ),
 })
@@ -87,6 +97,8 @@ export const TaskFilter = Schema.Struct({
   text: Schema.optionalKey(Schema.String),
   /** Tasks where the caller is an assignee or was @mentioned. */
   mentionsMe: Schema.optionalKey(Schema.Boolean),
+  /** `true` keeps only completed tasks, `false` only open ones. */
+  completed: Schema.optionalKey(Schema.Boolean),
 })
 export type TaskFilter = typeof TaskFilter.Type
 
@@ -107,6 +119,36 @@ export const ListTasksQuery = Schema.Struct({
 })
 export type ListTasksQuery = typeof ListTasksQuery.Type
 
+/** A list request: the saved-filter query plus the page to read. */
+export const ListTasksPageQuery = Schema.Struct({
+  ...ListTasksQuery.fields,
+  /** `nextCursor` of the previous page. */
+  cursor: Schema.optionalKey(Schema.String),
+  limit: Schema.optionalKey(TaskPageLimit),
+})
+export type ListTasksPageQuery = typeof ListTasksPageQuery.Type
+
+/** A board request: the filters plus the size of each column's first page. */
+export const BoardViewQuery = Schema.Struct({
+  ...ListTasksQuery.fields,
+  limit: Schema.optionalKey(TaskPageLimit),
+})
+export type BoardViewQuery = typeof BoardViewQuery.Type
+
+/** A further page of one board column. */
+export const BoardColumnQuery = Schema.Struct({
+  ...TaskFilter.fields,
+  cursor: Schema.optionalKey(Schema.String),
+  limit: Schema.optionalKey(TaskPageLimit),
+})
+export type BoardColumnQuery = typeof BoardColumnQuery.Type
+
+export const BoardColumnPage = Schema.Struct({
+  tasks: Schema.Array(TaskCard),
+  nextCursor: Schema.NullOr(Schema.String),
+})
+export type BoardColumnPage = typeof BoardColumnPage.Type
+
 export const TaskGroup = Schema.Struct({
   key: Schema.String,
   label: Schema.String,
@@ -114,7 +156,14 @@ export const TaskGroup = Schema.Struct({
 })
 export type TaskGroup = typeof TaskGroup.Type
 
-export const TaskListResult = Schema.Struct({ groups: Schema.Array(TaskGroup) })
+/**
+ * One page of the sorted list, grouped. A group can continue on the next page: clients merge pages
+ * by group `key`, keeping the order in which groups first appear.
+ */
+export const TaskListResult = Schema.Struct({
+  groups: Schema.Array(TaskGroup),
+  nextCursor: Schema.NullOr(Schema.String),
+})
 export type TaskListResult = typeof TaskListResult.Type
 
 export const CalendarItem = Schema.Struct({

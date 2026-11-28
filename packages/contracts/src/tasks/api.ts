@@ -2,9 +2,12 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { BoardId, CommentId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
+import { BoardId, ColumnId, CommentId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
 import {
+  BoardColumnPage,
+  BoardColumnQuery,
   BoardView,
+  BoardViewQuery,
   BulkAssignInput,
   BulkDeleteInput,
   BulkLabelInput,
@@ -17,7 +20,7 @@ import {
   CreateTaskInput,
   DeleteTaskInput,
   LinkInput,
-  ListTasksQuery,
+  ListTasksPageQuery,
   MoveTaskInput,
   SavedFilter,
   TaskCard,
@@ -36,15 +39,23 @@ export const TasksApi = HttpApiGroup.make("tasks")
   .add(
     HttpApiEndpoint.get("board", "/api/boards/:boardId/view", {
       ...boardParams,
-      query: ListTasksQuery,
+      query: BoardViewQuery,
       success: BoardView,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("boardColumn", "/api/boards/:boardId/columns/:columnId/tasks", {
+      params: { boardId: BoardId, columnId: ColumnId },
+      query: BoardColumnQuery,
+      success: BoardColumnPage,
       error: CommandErrors,
     }),
   )
   .add(
     HttpApiEndpoint.get("list", "/api/projects/:projectId/tasks", {
       ...projectParams,
-      query: ListTasksQuery,
+      query: ListTasksPageQuery,
       success: TaskListResult,
       error: CommandErrors,
     }),

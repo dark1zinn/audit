@@ -3,8 +3,11 @@
  */
 import {
   type NamedRow,
+  type TaskPageKey,
+  type TaskPageRequest,
   type TaskRow,
   type TaskRowFilter,
+  type TaskSortField,
   TaskReads,
 } from "@audit/application/tasks/ports"
 import {
@@ -31,9 +34,23 @@ import type {
   TaskId,
   UserId,
 } from "@audit/domain/ids"
+import type { Actor } from "@audit/domain/actor"
 import type { ColumnCategory } from "@audit/domain/projects/schema"
 import type { Priority, RelationKind } from "@audit/domain/tasks/schema"
-import { and, asc, desc, eq, gte, inArray, isNull, lt, type SQL, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  type SQL,
+  sql,
+} from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../../database.ts"
 import { visibilityCondition } from "../authz.ts"
@@ -45,11 +62,18 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${char
 const filterConditions = (filter: TaskRowFilter) => {
   const conditions: Array<SQL | undefined> = []
   if (filter.id !== undefined) conditions.push(eq(tasks.id, filter.id))
+  if (filter.ids !== undefined) {
+    conditions.push(filter.ids.length === 0 ? sql`false` : inArray(tasks.id, [...filter.ids]))
+  }
   if (filter.boardId !== undefined) conditions.push(eq(tasks.boardId, filter.boardId))
+  if (filter.columnId !== undefined) conditions.push(eq(tasks.columnId, filter.columnId))
   if (filter.projectId !== undefined) conditions.push(eq(tasks.projectId, filter.projectId))
   if (filter.number !== undefined) conditions.push(eq(tasks.number, filter.number))
   if (filter.parentId !== undefined) conditions.push(eq(entities.parentId, filter.parentId))
   if (filter.open === true) conditions.push(isNull(tasks.completedAt))
+  if (filter.completed !== undefined) {
+    conditions.push(filter.completed ? isNotNull(tasks.completedAt) : isNull(tasks.completedAt))
+  }
   if (filter.dueFrom !== undefined) conditions.push(gte(tasks.dueAt, filter.dueFrom))
   if (filter.dueTo !== undefined) conditions.push(lt(tasks.dueAt, filter.dueTo))
   if (filter.assigneeId !== undefined) {
@@ -83,35 +107,187 @@ const filterConditions = (filter: TaskRowFilter) => {
 const named = <Id extends string>(rows: ReadonlyArray<{ id: string; name: string }>) =>
   rows.map((row): NamedRow<Id> => ({ id: row.id as Id, name: row.name }))
 
+/** Card columns of a task row; the description is left out, being large. */
+const taskFields = {
+  id: tasks.id,
+  boardId: tasks.boardId,
+  columnId: tasks.columnId,
+  columnCategory: boardColumns.category,
+  projectId: tasks.projectId,
+  projectKey: projects.key,
+  number: tasks.number,
+  title: entities.title,
+  priority: tasks.priority,
+  position: tasks.position,
+  startAt: tasks.startAt,
+  dueAt: tasks.dueAt,
+  estimate: tasks.estimate,
+  completedAt: tasks.completedAt,
+  parentId: entities.parentId,
+  creatorId: entities.createdBy,
+  restricted: entities.restricted,
+  version: entities.version,
+  updatedAt: entities.updatedAt,
+}
+
+interface TaskFieldsRow {
+  readonly id: string
+  readonly boardId: string
+  readonly columnId: string
+  readonly columnCategory: string
+  readonly projectId: string
+  readonly projectKey: string
+  readonly number: number
+  readonly title: string
+  readonly priority: string
+  readonly position: string
+  readonly startAt: Date | null
+  readonly dueAt: Date | null
+  readonly estimate: number | null
+  readonly completedAt: Date | null
+  readonly parentId: string | null
+  readonly creatorId: string | null
+  readonly restricted: boolean
+  readonly version: number
+  readonly updatedAt: Date
+}
+
+const toTaskRow = (row: TaskFieldsRow): TaskRow => ({
+  id: row.id as TaskId,
+  boardId: row.boardId as BoardId,
+  columnId: row.columnId as ColumnId,
+  columnCategory: row.columnCategory as ColumnCategory,
+  projectId: row.projectId as ProjectId,
+  projectKey: row.projectKey,
+  number: row.number,
+  title: row.title,
+  priority: row.priority as Priority,
+  position: row.position,
+  startAt: row.startAt,
+  dueAt: row.dueAt,
+  estimate: row.estimate,
+  completedAt: row.completedAt,
+  // A top-level task hangs off its board, which is no parent task.
+  parentId: row.parentId === row.boardId ? null : (row.parentId as TaskId | null),
+  creatorId: row.creatorId as UserId | null,
+  restricted: row.restricted,
+  version: row.version,
+  updatedAt: row.updatedAt,
+})
+
+/** Live tasks `viewer` can see that match `filter`. */
+const visibleTasks = (viewer: Actor, filter: TaskRowFilter) =>
+  and(
+    isNull(entities.deletedAt),
+    visibilityCondition(viewer, sql`${entities.id}`),
+    ...filterConditions(filter),
+  )
+
+/** Byte order, matching how positions compare in the application. */
+const positionOrder = sql`${tasks.position} collate "C"`
+
+const PRIORITY_RANK = sql`case ${tasks.priority} when 'none' then 0 when 'low' then 1 when 'medium' then 2 when 'high' then 3 when 'urgent' then 4 end`
+
+const isoText = (column: SQL | typeof tasks.dueAt | typeof entities.updatedAt) =>
+  sql<string | null>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
+
+interface SortSpec {
+  /** The sort expression. */
+  readonly expr: SQL
+  /** The expression as cursor text. */
+  readonly text: SQL<string | null>
+  /** Cursor text back to a value comparable with `expr`. */
+  readonly value: (text: string) => SQL
+  /** Only `dueAt` can be null. */
+  readonly nullable: boolean
+}
+
+const sortSpecs: Record<Exclude<TaskSortField, "position">, SortSpec> = {
+  priority: {
+    expr: PRIORITY_RANK,
+    text: sql<string>`(${PRIORITY_RANK})::text`,
+    value: (text) => sql`${text}::int`,
+    nullable: false,
+  },
+  number: {
+    expr: sql`${tasks.number}`,
+    text: sql<string>`${tasks.number}::text`,
+    value: (text) => sql`${text}::int`,
+    nullable: false,
+  },
+  updatedAt: {
+    expr: sql`${entities.updatedAt}`,
+    text: isoText(entities.updatedAt),
+    value: (text) => sql`${text}::timestamptz`,
+    nullable: false,
+  },
+  dueAt: {
+    expr: sql`${tasks.dueAt}`,
+    text: isoText(tasks.dueAt),
+    value: (text) => sql`${text}::timestamptz`,
+    nullable: true,
+  },
+}
+
+/** After `key` on the position and id tie-breakers. */
+const afterTie = (key: TaskPageKey) =>
+  sql`(${positionOrder} > ${key.position} or (${tasks.position} = ${key.position} and ${tasks.id} > ${key.id}))`
+
+/**
+ * Rows after `key` in the page order. Postgres sorts nulls last ascending and first descending,
+ * the order the conditions below follow for a missing due date.
+ */
+const afterKey = (page: TaskPageRequest, key: TaskPageKey): SQL => {
+  if (page.sort === "position") return afterTie(key)
+  const spec = sortSpecs[page.sort]
+  const ascending = page.dir === "asc"
+  if (key.value === null) {
+    return ascending
+      ? sql`(${spec.expr} is null and ${afterTie(key)})`
+      : sql`(${spec.expr} is not null or (${spec.expr} is null and ${afterTie(key)}))`
+  }
+  const value = spec.value(key.value)
+  const beyond = ascending
+    ? spec.nullable
+      ? sql`(${spec.expr} > ${value} or ${spec.expr} is null)`
+      : sql`${spec.expr} > ${value}`
+    : sql`${spec.expr} < ${value}`
+  return sql`(${beyond} or (${spec.expr} = ${value} and ${afterTie(key)}))`
+}
+
+const pageOrder = (page: TaskPageRequest): SQL[] => {
+  const ties = [asc(positionOrder), asc(tasks.id)]
+  if (page.sort === "position") return ties
+  const { expr } = sortSpecs[page.sort]
+  return [page.dir === "asc" ? asc(expr) : desc(expr), ...ties]
+}
+
 export const TaskReadsLive = Layer.effect(
   TaskReads,
   Effect.gen(function* () {
     const db = yield* Db
 
+    const listTasks = (viewer: Actor, filter: TaskRowFilter) =>
+      db
+        .select(taskFields)
+        .from(tasks)
+        .innerJoin(entities, eq(entities.id, tasks.id))
+        .innerJoin(boardColumns, eq(boardColumns.id, tasks.columnId))
+        .innerJoin(projects, eq(projects.id, tasks.projectId))
+        .where(visibleTasks(viewer, filter))
+        .pipe(
+          Effect.map((rows) => rows.map(toTaskRow)),
+          Effect.orDie,
+        )
+
     return TaskReads.of({
-      listTasks: (viewer, filter) =>
+      listTasks,
+
+      listTaskPage: (viewer, filter, page) =>
         db
           .select({
-            id: tasks.id,
-            boardId: tasks.boardId,
-            columnId: tasks.columnId,
-            columnCategory: boardColumns.category,
-            projectId: tasks.projectId,
-            projectKey: projects.key,
-            number: tasks.number,
-            title: entities.title,
-            priority: tasks.priority,
-            position: tasks.position,
-            startAt: tasks.startAt,
-            dueAt: tasks.dueAt,
-            estimate: tasks.estimate,
-            description: tasks.description,
-            completedAt: tasks.completedAt,
-            parentId: entities.parentId,
-            creatorId: entities.createdBy,
-            restricted: entities.restricted,
-            version: entities.version,
-            updatedAt: entities.updatedAt,
+            ...taskFields,
+            sortValue: page.sort === "position" ? sql<null>`null` : sortSpecs[page.sort].text,
           })
           .from(tasks)
           .innerJoin(entities, eq(entities.id, tasks.id))
@@ -119,27 +295,64 @@ export const TaskReadsLive = Layer.effect(
           .innerJoin(projects, eq(projects.id, tasks.projectId))
           .where(
             and(
-              isNull(entities.deletedAt),
-              visibilityCondition(viewer, sql`${entities.id}`),
-              ...filterConditions(filter),
+              visibleTasks(viewer, filter),
+              page.after === undefined ? undefined : afterKey(page, page.after),
             ),
           )
+          .orderBy(...pageOrder(page))
+          .limit(page.limit + 1)
           .pipe(
-            Effect.map((rows) =>
-              rows.map((row): TaskRow => ({
-                ...row,
-                id: row.id as TaskId,
-                boardId: row.boardId as BoardId,
-                columnId: row.columnId as ColumnId,
-                columnCategory: row.columnCategory as ColumnCategory,
-                projectId: row.projectId as ProjectId,
-                priority: row.priority as Priority,
-                description: row.description,
-                // A top-level task hangs off its board, which is no parent task.
-                parentId: row.parentId === row.boardId ? null : (row.parentId as TaskId | null),
-                creatorId: row.creatorId as UserId | null,
-              })),
-            ),
+            Effect.map((rows) => {
+              const kept = rows.slice(0, page.limit)
+              const last = kept.at(-1)
+              const next: TaskPageKey | null =
+                rows.length > page.limit && last !== undefined
+                  ? { value: last.sortValue, position: last.position, id: last.id as TaskId }
+                  : null
+              return { rows: kept.map(toTaskRow), next }
+            }),
+            Effect.orDie,
+          ),
+
+      listBoardHeads: (viewer, filter, limit) =>
+        Effect.gen(function* () {
+          const ranked = db
+            .select({
+              id: tasks.id,
+              columnId: tasks.columnId,
+              rank: sql<number>`row_number() over (partition by ${tasks.columnId} order by ${positionOrder}, ${tasks.id})`.as(
+                "rank",
+              ),
+              total: sql<number>`(count(*) over (partition by ${tasks.columnId}))::int`.as("total"),
+            })
+            .from(tasks)
+            .innerJoin(entities, eq(entities.id, tasks.id))
+            .innerJoin(boardColumns, eq(boardColumns.id, tasks.columnId))
+            .where(visibleTasks(viewer, filter))
+            .as("ranked")
+          const heads = yield* db
+            .select({ id: ranked.id, columnId: ranked.columnId, total: ranked.total })
+            .from(ranked)
+            .where(lte(ranked.rank, limit))
+          const totals = new Map<ColumnId, number>()
+          for (const head of heads) totals.set(head.columnId as ColumnId, head.total)
+          const rows =
+            heads.length === 0
+              ? []
+              : yield* listTasks(viewer, { ids: heads.map((head) => head.id as TaskId) })
+          return {
+            rows,
+            totals: [...totals].map(([columnId, total]) => ({ columnId, total })),
+          }
+        }).pipe(Effect.orDie),
+
+      findDescription: (taskId) =>
+        db
+          .select({ description: tasks.description })
+          .from(tasks)
+          .where(eq(tasks.id, taskId))
+          .pipe(
+            Effect.map((rows) => rows[0]?.description ?? null),
             Effect.orDie,
           ),
 

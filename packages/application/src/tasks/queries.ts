@@ -1,22 +1,24 @@
-import type { BoardId, ProjectId, TaskId } from "@audit/domain/ids"
-import type {
-  CalendarQuery,
-  Priority,
-  Relation,
-  SavedFilter,
-  TaskCard,
-  TaskDetail,
-  TaskFilter,
+import { CurrentActor } from "@audit/domain/actor"
+import type { BoardId, ColumnId, ProjectId, TaskId } from "@audit/domain/ids"
+import {
+  type BoardColumnQuery,
+  type CalendarQuery,
+  ListTasksQuery,
+  type ListTasksPageQuery,
+  type Relation,
+  type SavedFilter,
+  TASK_PAGE_DEFAULT,
+  type TaskCard,
+  type TaskDetail,
+  type TaskFilter,
+  TaskSortField,
 } from "@audit/domain/tasks/schema"
-import { ListTasksQuery } from "@audit/domain/tasks/schema"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { currentUser } from "../current-user.ts"
-import { NotFound } from "@audit/domain/errors"
+import { NotFound, ValidationError } from "@audit/domain/errors"
 import { filterConditions, taskRows, toCards } from "./cards.ts"
-import { TaskReads } from "./ports.ts"
-
-const PRIORITY_RANK: Record<Priority, number> = { none: 0, low: 1, medium: 2, high: 3, urgent: 4 }
+import { type TaskPageKey, TaskReads, type TaskSortField as SortField } from "./ports.ts"
 
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -25,26 +27,66 @@ const compareDates = (a: Date | null, b: Date | null) => {
   return a.getTime() - b.getTime()
 }
 
-const numberOf = (card: TaskCard) => Number(card.key.slice(card.key.lastIndexOf("-") + 1))
+// --- Page cursors -------------------------------------------------------------
 
-const sortCards = (cards: ReadonlyArray<TaskCard>, sort: string, dir: "asc" | "desc") => {
-  const compare = (a: TaskCard, b: TaskCard): number => {
-    switch (sort) {
-      case "priority":
-        return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
-      case "dueAt":
-        return compareDates(a.dueAt, b.dueAt)
-      case "updatedAt":
-        return a.updatedAt.getTime() - b.updatedAt.getTime()
-      case "number":
-        return numberOf(a) - numberOf(b)
-      default:
-        return compareText(a.position, b.position)
-    }
-  }
-  const sign = dir === "desc" ? -1 : 1
-  return [...cards].sort((a, b) => sign * compare(a, b) || compareText(a.position, b.position))
+/** A cursor carries its sort, so a cursor from another sort is rejected instead of misread. */
+const CursorTuple = Schema.Tuple([
+  TaskSortField,
+  Schema.Literals(["asc", "desc"]),
+  Schema.NullOr(Schema.String),
+  Schema.String,
+  Schema.String,
+])
+
+const decodeTuple = Schema.decodeUnknownOption(Schema.fromJsonString(CursorTuple))
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** `YYYY-MM-DDTHH:MM:SS.ffffffZ` naming a real instant, as the adapter writes timestamps. */
+const isTimestampText = (text: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(text)) return false
+  const millis = Date.parse(`${text.slice(0, 23)}Z`)
+  return !Number.isNaN(millis) && new Date(millis).toISOString().slice(0, 23) === text.slice(0, 23)
 }
+
+/** Whether `value` is a sort value the adapter could have produced for `sort`. */
+const validSortValue = (sort: SortField, value: string | null) => {
+  switch (sort) {
+    case "position":
+      return value === null
+    case "priority":
+    case "number":
+      return value !== null && /^\d{1,9}$/.test(value)
+    case "updatedAt":
+      return value !== null && isTimestampText(value)
+    case "dueAt":
+      return value === null || isTimestampText(value)
+  }
+}
+
+const encodeCursor = (sort: SortField, dir: "asc" | "desc", key: TaskPageKey) =>
+  Buffer.from(JSON.stringify([sort, dir, key.value, key.position, key.id])).toString("base64url")
+
+const decodeCursor = (cursor: string, sort: SortField, dir: "asc" | "desc") =>
+  Effect.gen(function* () {
+    const decoded = decodeTuple(Buffer.from(cursor, "base64url").toString("utf8"))
+    if (decoded._tag === "Some") {
+      const [cursorSort, cursorDir, value, position, id] = decoded.value
+      if (
+        cursorSort === sort &&
+        cursorDir === dir &&
+        validSortValue(sort, value) &&
+        UUID.test(id)
+      ) {
+        const key: TaskPageKey = { value, position, id: id as TaskId }
+        return key
+      }
+    }
+    return yield* new ValidationError({
+      message: "cursor does not belong to this list; start again without it",
+      field: "cursor",
+    })
+  })
 
 interface Group {
   readonly key: string
@@ -90,41 +132,100 @@ const groupCards = (cards: ReadonlyArray<TaskCard>, groupBy: string) =>
     return [...groups.values()]
   })
 
-/** Board columns with their visible, filtered cards. WIP limits are warnings only. */
-export const boardView = (boardId: BoardId, filter: TaskFilter) =>
+/**
+ * Board columns with the first page of their visible, filtered cards (`limit` per column) and the
+ * count of every matching card. WIP limits are warnings only.
+ */
+export const boardView = (boardId: BoardId, filter: TaskFilter & { readonly limit?: number }) =>
   Effect.gen(function* () {
     const reads = yield* TaskReads
     const authz = yield* Authz
     yield* authz.requireOn("board.read", boardId)
     const columns = yield* reads.listBoardColumns(boardId)
     const conditions = yield* filterConditions(filter)
-    const cards = yield* toCards(yield* taskRows({ ...conditions, boardId }))
-    const ordered = [...cards].sort((a, b) => compareText(a.position, b.position))
+    const heads = yield* reads.listBoardHeads(
+      yield* CurrentActor,
+      { ...conditions, boardId },
+      filter.limit ?? TASK_PAGE_DEFAULT,
+    )
+    const totals = new Map(heads.totals.map((row) => [row.columnId, row.total]))
+    const cards = yield* toCards(heads.rows)
+    const ordered = cards.toSorted(
+      (a, b) => compareText(a.position, b.position) || compareText(a.id, b.id),
+    )
     return {
       boardId,
       columns: columns.map((column) => {
         const inColumn = ordered.filter((card) => card.columnId === column.id)
+        const total = totals.get(column.id) ?? 0
+        const last = inColumn.at(-1)
         return {
           id: column.id,
           name: column.name,
           category: column.category,
           position: column.position,
           wipLimit: column.wipLimit,
-          overWipLimit: column.wipLimit !== null && inColumn.length > column.wipLimit,
+          overWipLimit: column.wipLimit !== null && total > column.wipLimit,
+          taskCount: total,
           tasks: inColumn,
+          nextCursor:
+            total > inColumn.length && last !== undefined
+              ? encodeCursor("position", "asc", {
+                  value: null,
+                  position: last.position,
+                  id: last.id,
+                })
+              : null,
         }
       }),
     }
   })
 
-export const listTasks = (projectId: ProjectId, query: ListTasksQuery) =>
+/** A further page of one board column, continuing from the column's `nextCursor`. */
+export const boardColumnTasks = (boardId: BoardId, columnId: ColumnId, query: BoardColumnQuery) =>
   Effect.gen(function* () {
+    const reads = yield* TaskReads
+    const authz = yield* Authz
+    yield* authz.requireOn("board.read", boardId)
+    const columns = yield* reads.listBoardColumns(boardId)
+    if (!columns.some((column) => column.id === columnId)) {
+      return yield* new NotFound({ entity: "column", id: columnId })
+    }
+    const conditions = yield* filterConditions(query)
+    const after =
+      query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor, "position", "asc")
+    const page = yield* reads.listTaskPage(
+      yield* CurrentActor,
+      { ...conditions, boardId, columnId },
+      { sort: "position", dir: "asc", after, limit: query.limit ?? TASK_PAGE_DEFAULT },
+    )
+    return {
+      tasks: yield* toCards(page.rows),
+      nextCursor: page.next === null ? null : encodeCursor("position", "asc", page.next),
+    }
+  })
+
+/** One page of the project's visible tasks, sorted, then grouped within the page. */
+export const listTasks = (projectId: ProjectId, query: ListTasksPageQuery) =>
+  Effect.gen(function* () {
+    const reads = yield* TaskReads
     const authz = yield* Authz
     yield* authz.requireOn("project.read", projectId)
     const conditions = yield* filterConditions(query)
-    const cards = yield* toCards(yield* taskRows({ ...conditions, projectId }))
-    const sorted = sortCards(cards, query.sort ?? "position", query.sortDir ?? "asc")
-    return { groups: yield* groupCards(sorted, query.groupBy ?? "none") }
+    const sort = query.sort ?? "position"
+    const dir = query.sortDir ?? "asc"
+    const after =
+      query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor, sort, dir)
+    const page = yield* reads.listTaskPage(
+      yield* CurrentActor,
+      { ...conditions, projectId },
+      { sort, dir, after, limit: query.limit ?? TASK_PAGE_DEFAULT },
+    )
+    const cards = yield* toCards(page.rows)
+    return {
+      groups: yield* groupCards(cards, query.groupBy ?? "none"),
+      nextCursor: page.next === null ? null : encodeCursor(sort, dir, page.next),
+    }
   })
 
 /** Open tasks assigned to the caller across every project they can see. */
@@ -183,10 +284,17 @@ export const taskDetail = (taskId: TaskId) =>
     if (!card) return yield* new NotFound({ entity: "task", id: taskId })
 
     const watcherIds = yield* reads.listWatchers(taskId)
+    const description = yield* reads.findDescription(taskId)
 
+    const targets = yield* reads.listRelations(taskId)
+    const visibleTargets =
+      targets.length === 0
+        ? []
+        : yield* taskRows({ ids: targets.map((target) => target.targetId as TaskId) })
+    const byId = new Map(visibleTargets.map((other) => [other.id as string, other]))
     const relations: Array<Relation> = []
-    for (const target of yield* reads.listRelations(taskId)) {
-      const [other] = yield* taskRows({ id: target.targetId as TaskId })
+    for (const target of targets) {
+      const other = byId.get(target.targetId)
       if (other === undefined) continue
       relations.push({
         kind: target.kind,
@@ -204,7 +312,7 @@ export const taskDetail = (taskId: TaskId) =>
 
     const detail: TaskDetail = {
       ...card,
-      description: row.description,
+      description,
       creatorId: row.creatorId,
       watching: watcherIds.includes(me),
       watchers: [...watcherIds],

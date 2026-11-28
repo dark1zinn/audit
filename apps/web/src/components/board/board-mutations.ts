@@ -2,9 +2,10 @@ import { useLingui } from "@lingui/react/macro"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import type { BoardId, ColumnId, LabelId, TaskId, UserId } from "@audit/domain/ids"
-import type { BoardView, Priority, TaskCard } from "@audit/domain/tasks/schema"
+import type { BoardView, ListTasksQuery, Priority, TaskCard } from "@audit/domain/tasks/schema"
 import { callApi } from "../../lib/api.ts"
 import { errorKind } from "../../lib/errors.ts"
+import { fetchColumnPage, keys, withColumnPage } from "../../lib/queries.ts"
 import { optimisticMove, placeCard, type MoveRequest } from "./board-model.ts"
 
 /** Prefix matching every cached board view of one board (all query variants). */
@@ -168,6 +169,32 @@ export const useCreateTask = (boardId: BoardId) => {
     },
     onError: () => {
       toast.error(t`Could not create the task.`)
+    },
+  })
+}
+
+/** Loads the next page of one column into the cached view of this board query. */
+export const useLoadMoreColumn = (boardId: BoardId, query: ListTasksQuery) => {
+  const { t } = useLingui()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ columnId, cursor }: { readonly columnId: ColumnId; readonly cursor: string }) =>
+      fetchColumnPage(boardId, columnId, query, cursor),
+    onSuccess: (page, { columnId }) => {
+      queryClient.setQueryData<BoardView>(keys.boardView(boardId, query), (view) =>
+        view === undefined
+          ? view
+          : {
+              ...view,
+              columns: view.columns.map((column) =>
+                column.id === columnId ? withColumnPage(column, page) : column,
+              ),
+            },
+      )
+    },
+    onError: () => {
+      toast.error(t`Could not load more tasks.`)
     },
   })
 }

@@ -35,7 +35,7 @@ import {
   UpdateTaskInput,
 } from "@audit/domain/tasks/schema"
 import { Effect, Schema, type Types } from "effect"
-import { type TaskPatch, TaskStore } from "./ports.ts"
+import { type TaskPatch, TaskReads, TaskStore } from "./ports.ts"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { boundAnchor, cleanRichDoc } from "../rich-text.ts"
@@ -148,10 +148,10 @@ const updatedFields = [
 /** The task as `updateTask` compares it before and after: its card and its description. */
 const taskSnapshot = (taskId: TaskId) =>
   Effect.gen(function* () {
-    const rows = yield* taskRows({ id: taskId })
-    const [card] = yield* toCards(rows)
+    const [card] = yield* toCards(yield* taskRows({ id: taskId }))
     if (!card) return yield* new NotFound({ entity: "task", id: taskId })
-    return { card, description: rows[0]!.description }
+    const reads = yield* TaskReads
+    return { card, description: yield* reads.findDescription(taskId) }
   })
 
 /**

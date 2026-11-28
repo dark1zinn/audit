@@ -1256,6 +1256,14 @@ msgstr ""
 msgid "Compaction queued. This page updates when it finishes."
 msgstr ""
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completed tasks"
+msgstr ""
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completion"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "Configured"
 msgstr ""
@@ -1373,6 +1381,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/board/saved-filters.tsx
 msgid "Could not delete the view."
+msgstr ""
+
+#: ../../apps/web/src/components/board/board-mutations.ts
+msgid "Could not load more tasks."
 msgstr ""
 
 #: ../../apps/web/src/components/board/board-mutations.ts
@@ -2736,6 +2748,11 @@ msgstr ""
 msgid "Load more"
 msgstr ""
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
+msgid "Load more tasks"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 msgid "Load older messages"
 msgstr ""
@@ -2744,6 +2761,8 @@ msgstr ""
 msgid "Loading older messages…"
 msgstr ""
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "Loading…"
 msgstr ""
@@ -3630,6 +3649,10 @@ msgstr ""
 msgid "Open actions for the focused item"
 msgstr ""
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open and completed"
+msgstr ""
+
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Open documents"
 msgstr ""
@@ -3657,6 +3680,10 @@ msgstr ""
 #: ../../apps/web/src/routes/_app.index.tsx
 #~ msgid "Open security"
 #~ msgstr ""
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open tasks"
+msgstr ""
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the command palette"

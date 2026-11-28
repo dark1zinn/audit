@@ -18,6 +18,7 @@ import {
 import { fieldWidth } from "../form.tsx"
 import { type FilterPatch } from "./board-model.ts"
 import { COLUMN_CATEGORIES, PRIORITIES, useCategoryLabels, usePriorityLabels } from "./hooks.ts"
+import { CompletionSelect } from "../list/task-filter-bar.tsx"
 
 /** Radix Select forbids empty item values, so "all" stands for "no filter". */
 const ANY = "all"
@@ -65,6 +66,7 @@ export function FiltersBar({ query, labels, members, onPatch, onReset, actions }
     query.dueAfter,
     query.dueBefore,
     query.mentionsMe === true ? "yes" : undefined,
+    query.completed,
   ].filter((value) => value !== undefined && value !== "").length
 
   return (
@@ -194,6 +196,10 @@ export function FiltersBar({ query, labels, members, onPatch, onReset, actions }
           />
           {t`Mentions me`}
         </FieldLabel>
+        <CompletionSelect
+          value={query.completed}
+          onChange={(completed) => onPatch({ completed })}
+        />
         {hasFilters ? (
           <Button variant="ghost" size="sm" onClick={onReset}>
             {t`Clear filters`}

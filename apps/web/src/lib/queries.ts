@@ -1,6 +1,12 @@
-import { queryOptions } from "@tanstack/react-query"
-import type { BoardId, ProjectId, TaskId, TeamId } from "@audit/domain/ids"
-import type { ListTasksQuery, CalendarQuery } from "@audit/domain/tasks/schema"
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
+import type { BoardId, ColumnId, ProjectId, TaskId, TeamId } from "@audit/domain/ids"
+import type {
+  BoardColumnPage,
+  BoardView,
+  CalendarQuery,
+  ListTasksQuery,
+  TaskFilter,
+} from "@audit/domain/tasks/schema"
 import { callApi } from "./api.ts"
 import { errorKind } from "./errors.ts"
 
@@ -158,16 +164,92 @@ export const savedFiltersQuery = (projectId: ProjectId) =>
 
 // --- Tasks ------------------------------------------------------------------
 
+type BoardColumnView = BoardView["columns"][number]
+
+/** The filters of a list or board query, without its sort and grouping. */
+const filtersOf = ({
+  sort: _sort,
+  sortDir: _sortDir,
+  groupBy: _groupBy,
+  ...filter
+}: ListTasksQuery): TaskFilter => filter
+
+/** The page of a board column that follows `cursor` (a column's `nextCursor`). */
+export const fetchColumnPage = (
+  boardId: BoardId,
+  columnId: ColumnId,
+  query: ListTasksQuery,
+  cursor: string,
+) =>
+  callApi((api) =>
+    api.tasks.boardColumn({
+      params: { boardId, columnId },
+      query: { ...filtersOf(query), cursor },
+    }),
+  )
+
+/**
+ * Appends a further page to a column. Cards already shown (placed there by a move or an update
+ * after the first page loaded) are not repeated.
+ */
+export const withColumnPage = (column: BoardColumnView, page: BoardColumnPage): BoardColumnView => {
+  const shown = new Set(column.tasks.map((task) => task.id))
+  const tasks = [...column.tasks, ...page.tasks.filter((task) => !shown.has(task.id))]
+  return {
+    ...column,
+    tasks: tasks.toSorted((a, b) =>
+      a.position < b.position ? -1 : a.position > b.position ? 1 : 0,
+    ),
+    nextCursor: page.nextCursor,
+  }
+}
+
+/**
+ * The board with the first page of each column. A refetch (a realtime event, a retry) loads again
+ * the pages a column had already loaded, so columns the user expanded stay expanded.
+ */
 export const boardViewQuery = (boardId: BoardId, query: ListTasksQuery) =>
   queryOptions({
     queryKey: keys.boardView(boardId, query),
-    queryFn: () => callApi((api) => api.tasks.board({ params: { boardId }, query })),
+    queryFn: async ({ client, queryKey }): Promise<BoardView> => {
+      const view = await callApi((api) => api.tasks.board({ params: { boardId }, query }))
+      const previous = client.getQueryData<BoardView>(queryKey)
+      if (previous === undefined) return view
+      const columns = await Promise.all(
+        view.columns.map(async (column) => {
+          const loaded = previous.columns.find((old) => old.id === column.id)?.tasks.length ?? 0
+          let current = column
+          while (current.nextCursor !== null && current.tasks.length < loaded) {
+            const page = await fetchColumnPage(boardId, column.id, query, current.nextCursor)
+            current = withColumnPage(current, page)
+          }
+          return current
+        }),
+      )
+      return { ...view, columns }
+    },
   })
 
+/** The first page of a list query, for pickers that search tasks by text. */
 export const taskListQuery = (projectId: ProjectId, query: ListTasksQuery) =>
   queryOptions({
     queryKey: keys.tasks(projectId, query),
     queryFn: () => callApi((api) => api.tasks.list({ params: { projectId }, query })),
+  })
+
+/** Every loaded page of a list query; `fetchNextPage` loads the next one. */
+export const taskListPagesQuery = (projectId: ProjectId, query: ListTasksQuery) =>
+  infiniteQueryOptions({
+    queryKey: [...keys.tasks(projectId, query), "pages"] as const,
+    queryFn: ({ pageParam }) =>
+      callApi((api) =>
+        api.tasks.list({
+          params: { projectId },
+          query: pageParam === null ? query : { ...query, cursor: pageParam },
+        }),
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
   })
 
 export const calendarQuery = (projectId: ProjectId, query: CalendarQuery) =>

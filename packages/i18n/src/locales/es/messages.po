@@ -1256,6 +1256,14 @@ msgstr "{0} documentos compactados."
 msgid "Compaction queued. This page updates when it finishes."
 msgstr "Compactación en cola. Esta página se actualiza al terminar."
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completed tasks"
+msgstr "Tareas completadas"
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completion"
+msgstr "Finalización"
+
 #: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "Configured"
 msgstr "Configurado"
@@ -1374,6 +1382,10 @@ msgstr "No se pudo crear la tarea."
 #: ../../apps/web/src/components/board/saved-filters.tsx
 msgid "Could not delete the view."
 msgstr "No se pudo eliminar la vista."
+
+#: ../../apps/web/src/components/board/board-mutations.ts
+msgid "Could not load more tasks."
+msgstr "No se pudieron cargar más tareas."
 
 #: ../../apps/web/src/components/board/board-mutations.ts
 msgid "Could not move the task."
@@ -2736,6 +2748,11 @@ msgstr "Listas"
 msgid "Load more"
 msgstr "Cargar más"
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
+msgid "Load more tasks"
+msgstr "Cargar más tareas"
+
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 msgid "Load older messages"
 msgstr "Cargar mensajes anteriores"
@@ -2744,6 +2761,8 @@ msgstr "Cargar mensajes anteriores"
 msgid "Loading older messages…"
 msgstr "Cargando mensajes anteriores…"
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "Loading…"
 msgstr "Cargando…"
@@ -3630,6 +3649,10 @@ msgstr "Abrir {title}"
 msgid "Open actions for the focused item"
 msgstr "Abrir las acciones del elemento enfocado"
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open and completed"
+msgstr "Abiertas y completadas"
+
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Open documents"
 msgstr "Documentos abiertos"
@@ -3657,6 +3680,10 @@ msgstr "Abrir canal privado o mensaje directo"
 #: ../../apps/web/src/routes/_app.index.tsx
 #~ msgid "Open security"
 #~ msgstr "Abrir seguridad"
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open tasks"
+msgstr "Tareas abiertas"
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the command palette"

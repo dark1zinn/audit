@@ -37,7 +37,6 @@ export interface TaskRow {
   readonly startAt: Date | null
   readonly dueAt: Date | null
   readonly estimate: number | null
-  readonly description: Record<string, unknown> | null
   readonly completedAt: Date | null
   readonly parentId: TaskId | null
   readonly creatorId: UserId | null
@@ -49,13 +48,17 @@ export interface TaskRow {
 /** Conditions on live tasks; every set field must hold. */
 export interface TaskRowFilter {
   readonly id?: TaskId
+  readonly ids?: ReadonlyArray<TaskId>
   readonly boardId?: BoardId
+  readonly columnId?: ColumnId
   readonly projectId?: ProjectId
   readonly number?: number
   /** Direct subtasks of this task. */
   readonly parentId?: TaskId
   /** Not completed. */
   readonly open?: true
+  /** `true`: completed only; `false`: open only. */
+  readonly completed?: boolean
   /** `dueFrom <= dueAt < dueTo` (the calendar window). */
   readonly dueFrom?: Date
   readonly dueTo?: Date
@@ -71,6 +74,44 @@ export interface TaskRowFilter {
   readonly titleContains?: string
   /** Assigned to this user, or a comment on the task mentions them. */
   readonly mentioning?: UserId
+}
+
+export type TaskSortField = "position" | "priority" | "dueAt" | "updatedAt" | "number"
+
+/**
+ * Where a page ends in the sort order: the sort field's value as text (`null` for a missing due
+ * date, and always `null` under the `position` sort), then the position and id tie-breakers.
+ */
+export interface TaskPageKey {
+  readonly value: string | null
+  readonly position: string
+  readonly id: TaskId
+}
+
+export interface TaskPageRequest {
+  readonly sort: TaskSortField
+  readonly dir: "asc" | "desc"
+  /** Rows strictly after this key; the first page when undefined. */
+  readonly after: TaskPageKey | undefined
+  readonly limit: number
+}
+
+export interface TaskPage {
+  readonly rows: ReadonlyArray<TaskRow>
+  /** Key of the last row when more rows follow; otherwise `null`. */
+  readonly next: TaskPageKey | null
+}
+
+export interface ColumnTaskCount {
+  readonly columnId: ColumnId
+  readonly total: number
+}
+
+export interface BoardHeads {
+  /** Up to `limit` rows per column, the first by position. */
+  readonly rows: ReadonlyArray<TaskRow>
+  /** Every matching row per column; columns without one are left out. */
+  readonly totals: ReadonlyArray<ColumnTaskCount>
 }
 
 export interface TaskAssignee {
@@ -126,6 +167,23 @@ export interface TaskReadsShape {
     viewer: Actor,
     filter: TaskRowFilter,
   ) => Effect.Effect<ReadonlyArray<TaskRow>>
+  /**
+   * One page of the live tasks `viewer` can see matching `filter`, ordered by `sort` then position
+   * (ascending, byte order) then id. A missing due date sorts last ascending and first descending.
+   */
+  readonly listTaskPage: (
+    viewer: Actor,
+    filter: TaskRowFilter,
+    page: TaskPageRequest,
+  ) => Effect.Effect<TaskPage>
+  /** The first `limit` visible matching tasks of each column (position, then id) with totals. */
+  readonly listBoardHeads: (
+    viewer: Actor,
+    filter: TaskRowFilter,
+    limit: number,
+  ) => Effect.Effect<BoardHeads>
+  /** The task's description; the caller has already checked the task is visible. */
+  readonly findDescription: (taskId: TaskId) => Effect.Effect<RichDoc | null>
   readonly listAssigneesOf: (
     taskIds: ReadonlyArray<TaskId>,
   ) => Effect.Effect<ReadonlyArray<TaskAssignee>>

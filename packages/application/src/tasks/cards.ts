@@ -35,6 +35,7 @@ export const filterConditions = (filter: TaskFilter) =>
         : { dueBefore: yield* parseDate("dueBefore", filter.dueBefore) }),
       ...(text === undefined || text === "" ? {} : { titleContains: text }),
       ...(filter.mentionsMe === true && me !== null ? { mentioning: me } : {}),
+      ...(filter.completed === undefined ? {} : { completed: filter.completed }),
     }
     return conditions
   })

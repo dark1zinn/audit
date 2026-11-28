@@ -1256,6 +1256,14 @@ msgstr "Compacted {0} docs."
 msgid "Compaction queued. This page updates when it finishes."
 msgstr "Compaction queued. This page updates when it finishes."
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completed tasks"
+msgstr "Completed tasks"
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completion"
+msgstr "Completion"
+
 #: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "Configured"
 msgstr "Configured"
@@ -1374,6 +1382,10 @@ msgstr "Could not create the task."
 #: ../../apps/web/src/components/board/saved-filters.tsx
 msgid "Could not delete the view."
 msgstr "Could not delete the view."
+
+#: ../../apps/web/src/components/board/board-mutations.ts
+msgid "Could not load more tasks."
+msgstr "Could not load more tasks."
 
 #: ../../apps/web/src/components/board/board-mutations.ts
 msgid "Could not move the task."
@@ -2736,6 +2748,11 @@ msgstr "Lists"
 msgid "Load more"
 msgstr "Load more"
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
+msgid "Load more tasks"
+msgstr "Load more tasks"
+
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 msgid "Load older messages"
 msgstr "Load older messages"
@@ -2744,6 +2761,8 @@ msgstr "Load older messages"
 msgid "Loading older messages…"
 msgstr "Loading older messages…"
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "Loading…"
 msgstr "Loading…"
@@ -3630,6 +3649,10 @@ msgstr "Open {title}"
 msgid "Open actions for the focused item"
 msgstr "Open actions for the focused item"
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open and completed"
+msgstr "Open and completed"
+
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Open documents"
 msgstr "Open documents"
@@ -3657,6 +3680,10 @@ msgstr "Open private channel or DM"
 #: ../../apps/web/src/routes/_app.index.tsx
 #~ msgid "Open security"
 #~ msgstr "Open security"
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open tasks"
+msgstr "Open tasks"
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the command palette"

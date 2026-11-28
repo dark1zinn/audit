@@ -19,6 +19,7 @@ import { calendarsVisibleTo, occurrencesIn } from "../calendar/queries.ts"
 import { messagePage } from "../chat/queries.ts"
 import { recipientLocale } from "../notifications/locale.ts"
 import { plainText } from "../notifications/notify.ts"
+import { taskRows, toCards } from "../tasks/cards.ts"
 import { boardView } from "../tasks/queries.ts"
 import { loadAiContext } from "./guard.ts"
 import { AiModels } from "./models.ts"
@@ -231,9 +232,11 @@ const triageAction = (view: BoardViewValue, call: ModelCall) =>
     return result
   })
 
-const breakDownAction = (input: BreakDownInput, view: BoardViewValue, call: ModelCall) =>
+const breakDownAction = (input: BreakDownInput, call: ModelCall) =>
   Effect.gen(function* () {
-    const parent = cardsOf(view).find((card) => card.id === input.taskId)
+    const authz = yield* Authz
+    yield* authz.requireOn("board.read", input.boardId)
+    const [parent] = yield* toCards(yield* taskRows({ id: input.taskId, boardId: input.boardId }))
     if (parent === undefined) {
       return yield* new NotFound({ entity: "task", id: input.taskId })
     }
@@ -257,8 +260,8 @@ const breakDownAction = (input: BreakDownInput, view: BoardViewValue, call: Mode
 
 const boardAction = (input: BoardInput, call: ModelCall) =>
   Effect.gen(function* () {
+    if (input.action === "break_down") return yield* breakDownAction(input, call)
     const view = yield* boardView(input.boardId, {})
-    if (input.action === "break_down") return yield* breakDownAction(input, view, call)
     if (input.action === "triage") return yield* triageAction(view, call)
     const text = yield* complete(
       call,
