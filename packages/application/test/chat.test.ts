@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import * as chat from "@audit/application/chat/commands"
 import * as chatQueries from "@audit/application/chat/queries"
+import * as chatThreadDoc from "@audit/application/chat/thread-doc"
+import * as docQueries from "@audit/application/docs/queries"
 import * as identity from "@audit/application/identity/commands"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
@@ -571,5 +573,54 @@ describe("turning talk into work", () => {
     expect(links.map((row: { target_id: string }) => row.target_id)).toEqual(
       [first.taskId, second.taskId].sort(),
     )
+  })
+
+  test("a thread from a DM or private channel becomes a doc only its members can open", async () => {
+    const outsider = pool[4]!
+    const group = await runAs(
+      database,
+      mia.actor,
+    )(chat.openDm.execute({ userIds: [sam.userId, pool[3]!.userId] }))
+    const secret = await newChannel("secret-plans", "private")
+    await runAs(
+      database,
+      owner.actor,
+    )(chat.addMembers.execute({ channelId: secret.id, userIds: [sam.userId] }))
+    const cases = [
+      { author: mia, channelId: group.id, members: [mia, sam, pool[3]!] },
+      { author: owner, channelId: secret.id, members: [owner, sam] },
+    ]
+    for (const { author, channelId, members } of cases) {
+      const root = await runAs(
+        database,
+        author.actor,
+      )(chat.postMessage.execute({ channelId, body: paragraph("Plans for next quarter") }))
+      const created = await runAs(
+        database,
+        author.actor,
+      )(chatThreadDoc.threadToDoc.execute({ messageId: root.id, projectId: null }))
+      const docId = created.docId!
+      for (const member of members) {
+        const doc = await runAs(database, member.actor)(docQueries.getDoc(docId))
+        expect(doc.restricted).toBe(true)
+      }
+      expect(failureTag(await exitAs(database, outsider.actor)(docQueries.getDoc(docId)))).toBe(
+        "NotFound",
+      )
+    }
+  })
+
+  test("a thread from a public channel stays an ordinary doc", async () => {
+    const channel = await newChannel("open-plans", "public")
+    const root = await runAs(
+      database,
+      owner.actor,
+    )(chat.postMessage.execute({ channelId: channel.id, body: paragraph("Open plans") }))
+    const created = await runAs(
+      database,
+      owner.actor,
+    )(chatThreadDoc.threadToDoc.execute({ messageId: root.id, projectId: null }))
+    const doc = await runAs(database, pool[4]!.actor)(docQueries.getDoc(created.docId!))
+    expect(doc.restricted).toBe(false)
   })
 })
