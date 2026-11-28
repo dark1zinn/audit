@@ -571,6 +571,7 @@ export const openDm = Command.make("dm.open", {
             entityId: entityOf(channelId),
             entityType: "channel",
           })
+          yield* emitChannel(yield* channelRow(channelId), userId, "membership_changed")
         }
         return yield* channelSummary(channelId, userId)
       }

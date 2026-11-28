@@ -4,10 +4,13 @@ import * as chatQueries from "@audit/application/chat/queries"
 import * as identity from "@audit/application/identity/commands"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
+import { EventBus } from "@audit/application/shared/event-bus"
+import { CurrentActor } from "@audit/domain/actor"
+import type { DomainEvent } from "@audit/domain/events"
 import type { ChannelId, MessageId, ProjectId, UserId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { Cause, Exit, Option } from "effect"
+import { Cause, Effect, Exit, Option } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -131,6 +134,28 @@ describe("channels and unread state", () => {
       expect([failureTag(a), failureTag(b)]).toEqual(["success", "success"])
       if (Exit.isSuccess(a) && Exit.isSuccess(b)) expect(a.value.id).toBe(b.value.id)
     }
+  })
+
+  test("reopening a DM after leaving it tells the other tabs", async () => {
+    const dm = await runAs(database, sam.actor)(chat.openDm.execute({ userIds: [pool[3]!.userId] }))
+    await runAs(database, sam.actor)(chat.leaveChannel.execute({ channelId: dm.id }))
+    const published: Array<DomainEvent> = []
+    const reopened = await database.runtime.runPromise(
+      Effect.gen(function* () {
+        const bus = yield* EventBus
+        const capturing = EventBus.of({
+          ...bus,
+          publish: (events) => Effect.sync(() => published.push(...events)),
+        })
+        return yield* chat.openDm
+          .execute({ userIds: [pool[3]!.userId] })
+          .pipe(Effect.provideService(EventBus, capturing))
+      }).pipe(Effect.provideService(CurrentActor, sam.actor)),
+    )
+    expect(reopened.id).toBe(dm.id)
+    expect(
+      published.filter((event) => event._tag === "ChannelChanged" && event.channelId === dm.id),
+    ).toMatchObject([{ kind: "membership_changed", actorId: sam.userId }])
   })
 
   test("group DM allows 8 people including self and rejects more", async () => {
