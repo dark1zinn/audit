@@ -4,10 +4,12 @@ import {
   createProject,
   deleteColumn,
   unarchiveProject,
+  updateColumn,
 } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { loadBoard } from "@audit/application/projects/board-read"
 import { createTask, moveTask, updateTask } from "@audit/application/tasks/commands"
+import { taskDetail } from "@audit/application/tasks/queries"
 import { backlinks } from "@audit/application/references"
 import type { ColumnId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
 import { keysBetween } from "@audit/domain/ordering"
@@ -324,5 +326,30 @@ describe("task changes in the trail", () => {
     expect(moved).toMatchObject([
       { kind: "moved", columnId: target!.id, title: "Moved", key: task.key },
     ])
+  })
+})
+
+describe("changing a column's category", () => {
+  test("updates its tasks' completion and reports the real task count", async () => {
+    const { boardId } = await newProject("CATG")
+    const column = (await runAs(database, owner.actor)(loadBoard(boardId))).columns[0]!
+    const columnId = column.id as ColumnId
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Done by category", columnId }))
+    expect(task.completedAt).toBeNull()
+
+    const done = await runAs(
+      database,
+      owner.actor,
+    )(updateColumn.execute({ columnId, category: "done" }))
+    expect(done.taskCount).toBe(1)
+    const completed = await runAs(database, owner.actor)(taskDetail(task.id as TaskId))
+    expect(completed.completedAt).not.toBeNull()
+
+    await runAs(database, owner.actor)(updateColumn.execute({ columnId, category: "todo" }))
+    const reopened = await runAs(database, owner.actor)(taskDetail(task.id as TaskId))
+    expect(reopened.completedAt).toBeNull()
   })
 })

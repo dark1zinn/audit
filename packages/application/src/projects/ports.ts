@@ -271,6 +271,14 @@ export interface ProjectStoreShape {
   /** Inserts one column and returns its id. */
   readonly insertColumn: (column: NewColumn) => Effect.Effect<ColumnId>
   readonly updateColumn: (columnId: ColumnId, changes: ColumnChanges) => Effect.Effect<void>
+  /**
+   * Completion of every task in the column: `null` clears `completedAt`; a date stamps the tasks
+   * that have none and keeps the others' time.
+   */
+  readonly setColumnTasksCompletedAt: (
+    columnId: ColumnId,
+    completedAt: Date | null,
+  ) => Effect.Effect<void>
   readonly updateColumnPosition: (columnId: ColumnId, position: string) => Effect.Effect<void>
   /**
    * Gives every column of the board its new position. A column's new key may still be held by

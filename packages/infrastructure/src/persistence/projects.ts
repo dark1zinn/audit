@@ -489,6 +489,17 @@ export const ProjectStoreLive = Layer.effect(
           .set(changes)
           .where(eq(boardColumns.id, columnId))
           .pipe(Effect.asVoid, Effect.orDie),
+      setColumnTasksCompletedAt: (columnId, completedAt) =>
+        db
+          .update(tasks)
+          .set({
+            completedAt:
+              completedAt === null
+                ? null
+                : sql`coalesce(${tasks.completedAt}, ${completedAt.toISOString()}::timestamptz)`,
+          })
+          .where(eq(tasks.columnId, columnId))
+          .pipe(Effect.asVoid, Effect.orDie),
       updateColumnPosition: (columnId, position) =>
         db
           .update(boardColumns)

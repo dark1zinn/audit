@@ -910,7 +910,9 @@ export const updateColumn = Command.make("column.update", {
     Effect.gen(function* () {
       const store = yield* ProjectStore
       const userId = yield* currentUser("column.update")
-      const row = yield* columnRow(input.columnId)
+      // Locked like a task move locks its target, so no task enters with the old category.
+      const row = yield* store.lockColumn(input.columnId)
+      if (row === undefined) return yield* new NotFound({ entity: "column", id: input.columnId })
       const projectId = yield* requireBoardWritable(row.boardId)
       const changes = {
         name: input.name ?? row.name,
@@ -918,6 +920,13 @@ export const updateColumn = Command.make("column.update", {
         wipLimit: input.wipLimit === undefined ? row.wipLimit : input.wipLimit,
       }
       yield* store.updateColumn(input.columnId, changes)
+      if (changes.category !== row.category) {
+        // Completion follows the category, as when a task moves between columns.
+        yield* store.setColumnTasksCompletedAt(
+          input.columnId,
+          completedAtFor(changes.category, null, new Date()),
+        )
+      }
       yield* record({
         action: "column.updated",
         entityId: row.boardId,
@@ -935,15 +944,11 @@ export const updateColumn = Command.make("column.update", {
         boardId: row.boardId,
         columnId: input.columnId,
       })
-      return {
-        id: input.columnId,
-        boardId: row.boardId,
-        name: changes.name,
-        category: changes.category,
-        position: row.position,
-        wipLimit: changes.wipLimit,
-        taskCount: 0,
-      }
+      const updated = (yield* boardColumnsWithCounts(row.boardId)).find(
+        (column) => column.id === input.columnId,
+      )
+      if (!updated) return yield* new NotFound({ entity: "column", id: input.columnId })
+      return updated
     }),
 })
 
