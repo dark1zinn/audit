@@ -56,6 +56,10 @@ stay hidden. Don't put confidential information in a project key.
   `429` with `retryAfterSeconds`.
   Password reset requests are also limited per email address to 3 per hour, whatever the address
   case, so one account cannot be flooded from many addresses.
+  Failed sign-ins lock an account out per client address: after 5 failures from one address, that
+  address waits 30 seconds, doubling up to 15 minutes. Failures against one account from all
+  addresses together lock it after 50, except from addresses that signed in to it successfully
+  before, so guessing spread over many addresses is throttled while the owner keeps access.
 - Session cookies are `httpOnly`, `sameSite=lax`, and `secure` over HTTPS.
 - Password reset links and invite tokens are single-use secrets. Reset links expire after 24 hours.
   Invite tokens are stored hashed and shown once. Invites default to 7 days.

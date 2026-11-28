@@ -222,7 +222,8 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/sign-in/email") {
           const email = emailOf(ctx.body)
-          if (email !== null && signInLockout.lockedFor(email) !== null) {
+          const ip = requestMeta(ctx.request, options.clientIpHeader).ip
+          if (email !== null && signInLockout.lockedFor(email, ip) !== null) {
             throw new APIError("TOO_MANY_REQUESTS", {
               message: "Too many failed sign-in attempts. Try again later.",
             })
@@ -250,15 +251,16 @@ export const makeAuth = (options: AuthOptions): AuthHandle => {
         const failed = returned instanceof APIError
         if (ctx.path === "/sign-in/email") {
           const email = emailOf(ctx.body)
+          const ip = requestMeta(ctx.request, options.clientIpHeader).ip
           if (failed) {
-            if (email !== null) signInLockout.recordFailure(email)
+            if (email !== null) signInLockout.recordFailure(email, ip)
             await options.trail({
               actor: null,
               action: "auth.sign_in_failed",
               meta: { ...requestMeta(ctx.request, options.clientIpHeader), details: { email } },
             })
           } else if (email !== null) {
-            signInLockout.reset(email)
+            signInLockout.recordSuccess(email, ip)
           }
           return
         }
