@@ -3,6 +3,7 @@ import { chatTurn } from "@audit/application/ai/assistant"
 import { createConversation, updatePreferences } from "@audit/application/ai/conversations"
 import { approveProposal, rejectProposal } from "@audit/application/ai/proposals"
 import { AiModels, type AiModelsShape } from "@audit/application/ai/models"
+import { AiConversationStore } from "@audit/application/ai/ports"
 import {
   grantProjectAccess,
   revokeProjectAccess,
@@ -629,6 +630,47 @@ describe("budget and interruption", () => {
     } finally {
       await setBudget(null)
     }
+  })
+})
+
+describe("stored history", () => {
+  test("a turn's tool calls are stored only together with their results", async () => {
+    const conversation = await newConversation(member.actor)
+    // The tool-result row fails to store, after the tool-call row was written.
+    const failingResults = Effect.gen(function* () {
+      const real = yield* AiConversationStore
+      return AiConversationStore.of({
+        ...real,
+        insertMessage: (message) =>
+          message.role === "tool" ? Effect.die("storage failed") : real.insertMessage(message),
+      })
+    })
+    await database.runtime.runPromiseExit(
+      chatTurn({ conversationId: conversation.id as never, text: "search" }).pipe(
+        Stream.runCollect,
+        Effect.provideServiceEffect(AiConversationStore, failingResults),
+        Effect.provideService(CurrentActor, member.actor),
+        Effect.provideService(
+          AiModels,
+          modelsWith([callTool("search_workspace", { query: "x" }), sayText("done")]),
+        ),
+      ),
+    )
+    const roles = await runAs(
+      database,
+      owner.actor,
+    )(
+      Effect.gen(function* () {
+        const db = yield* Db
+        const rows = yield* db
+          .select({ role: aiMessages.role })
+          .from(aiMessages)
+          .where(eq(aiMessages.conversationId, conversation.id))
+          .pipe(Effect.orDie)
+        return rows.map((row) => row.role)
+      }),
+    )
+    expect(roles).toEqual(["user"])
   })
 })
 

@@ -19,6 +19,7 @@ import { AiModels } from "./models.ts"
 import { AiConversationStore } from "./ports.ts"
 import type { ToolRequirements } from "./requirements.ts"
 import { findTool, toolkit } from "./tools.ts"
+import { Transactions } from "../shared/transactions.ts"
 import { estimateTokens, reportedTokens, reserveUsage, settleUsage, type Tokens } from "./usage.ts"
 import type { ProviderConfig } from "@audit/domain/ai/provider"
 
@@ -269,16 +270,23 @@ const steps = (
             assistantParts.push({ type: "proposal", proposalId })
           }
         }
-        yield* saveMessage(ctx.conversationId, "assistant", assistantParts)
-        yield* saveMessage(
-          ctx.conversationId,
-          "tool",
-          results.map((result) => ({
-            type: "tool-result" as const,
-            callId: result.callId,
-            name: result.name,
-            output: result.output,
-          })),
+        // The calls and their results are stored together: a call saved without its result
+        // would make the replayed history invalid for the provider.
+        const transactions = yield* Transactions
+        yield* transactions.withTransaction(
+          Effect.gen(function* () {
+            yield* saveMessage(ctx.conversationId, "assistant", assistantParts)
+            yield* saveMessage(
+              ctx.conversationId,
+              "tool",
+              results.map((result) => ({
+                type: "tool-result" as const,
+                callId: result.callId,
+                name: result.name,
+                output: result.output,
+              })),
+            )
+          }),
         )
         const nextMessages: Array<PromptMessage> = [
           ...messages,
