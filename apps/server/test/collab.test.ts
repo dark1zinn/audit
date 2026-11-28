@@ -322,19 +322,66 @@ describe("collab", () => {
     "edits the store refuses are not saved, and the socket is told so",
     async () => {
       const leaver = await addPerson(db, owner, "Lee", "member")
-      await db.superuser`insert into access_entries (resource_id, principal_type, principal_id, role, granted_by) values (${docId}, 'user', ${leaver.userId}, 'editor', ${owner.userId})`
-      const client = connect(await signIn(leaver.email))
+      const id = await docHolding("Left alone", Y.encodeStateAsUpdate(new Y.Doc()))
+      await db.superuser`insert into access_entries (resource_id, principal_type, principal_id, role, granted_by) values (${id}, 'user', ${leaver.userId}, 'editor', ${owner.userId})`
+      await db.superuser`update entities set restricted = true where id = ${id}`
+      const client = connect(await signIn(leaver.email), new Y.Doc(), id)
       expect((await client.outcome).ok).toBe(true)
       const closed = Promise.withResolvers<number>()
       client.provider.on("close", ({ event }: { event: { code: number } }) =>
         closed.resolve(event.code),
       )
 
-      await db.superuser`delete from access_entries where resource_id = ${docId} and principal_id = ${leaver.userId}`
+      await db.superuser`delete from access_entries where resource_id = ${id} and principal_id = ${leaver.userId}`
       append(client.doc, "refused paragraph")
       expect(await closed.promise).toBe(CHANGES_NOT_SAVED)
       client.socket.destroy()
-      expect(await stored()).not.toContain("refused paragraph")
+      const [row] = await db.superuser<{ content_text: string }[]>`
+        select content_text from docs where id = ${id}`
+      expect(row?.content_text).not.toContain("refused paragraph")
+    },
+    TIMEOUT,
+  )
+
+  test(
+    "a store refused for one editor is saved by another and closes only the refused sockets",
+    async () => {
+      const demoted = await addPerson(db, owner, "Dee", "member")
+      const id = await docHolding("Shared by two", Y.encodeStateAsUpdate(new Y.Doc()))
+      await db.superuser`insert into access_entries (resource_id, principal_type, principal_id, role, granted_by) values (${id}, 'user', ${demoted.userId}, 'editor', ${owner.userId})`
+      await db.superuser`update entities set restricted = true where id = ${id}`
+      const kept = connect(editorCookie, new Y.Doc(), id)
+      const refused = connect(await signIn(demoted.email), new Y.Doc(), id)
+      expect((await kept.outcome).ok).toBe(true)
+      expect((await refused.outcome).ok).toBe(true)
+      let keptClosed = false
+      kept.provider.on("close", () => {
+        keptClosed = true
+      })
+      const refusedClosed = Promise.withResolvers<number>()
+      refused.provider.on("close", ({ event }: { event: { code: number } }) =>
+        refusedClosed.resolve(event.code),
+      )
+
+      append(kept.doc, "edna's paragraph")
+      await waitFor(() => text(refused.doc).includes("edna's paragraph"), "the edit to sync")
+      await db.superuser`delete from access_entries where resource_id = ${id} and principal_id = ${demoted.userId}`
+      append(refused.doc, "dee's late paragraph")
+
+      expect(await refusedClosed.promise).toBe(CHANGES_NOT_SAVED)
+      refused.socket.destroy()
+      await waitFor(async () => {
+        const [row] = await db.superuser<{ content_text: string }[]>`
+          select content_text from docs where id = ${id}`
+        return row?.content_text.includes("edna's paragraph") === true
+      }, "the other editor's edits to be stored")
+      append(kept.doc, "edna keeps typing")
+      await waitFor(async () => {
+        const [row] = await db.superuser<{ content_text: string }[]>`
+          select content_text from docs where id = ${id}`
+        return row?.content_text.includes("edna keeps typing") === true
+      }, "the remaining session to keep saving")
+      expect(keptClosed).toBe(false)
     },
     TIMEOUT,
   )

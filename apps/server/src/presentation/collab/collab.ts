@@ -49,6 +49,8 @@ export interface CollabSocketData {
   ws?: ServerWebSocket<CollabSocketData> | undefined
   /** Removes this socket from the access sweep. Set once authenticated. */
   untrack?: (() => void) | undefined
+  /** The user who authenticated this socket. */
+  userId?: UserId | undefined
   closed?: boolean
 }
 
@@ -84,10 +86,11 @@ const REFUSAL_TAGS: Record<string, true> = {
   NotFound: true,
   ValidationError: true,
 }
-const isRefusal = (error: unknown): boolean => {
-  if (typeof error !== "object" || error === null || !("_tag" in error)) return false
-  return typeof error._tag === "string" && REFUSAL_TAGS[error._tag] === true
-}
+const tagOf = (error: unknown): string | undefined =>
+  typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
+    ? error._tag
+    : undefined
+const isRefusal = (error: unknown): boolean => REFUSAL_TAGS[tagOf(error) ?? ""] === true
 
 const rejected = (reason: string): Error => Object.assign(new Error(reason), { reason })
 
@@ -209,6 +212,7 @@ export const createCollab = (options: CollabOptions): Collab => {
       const socket = socketsByRequest.get(data.request)
       if (socket !== undefined && socket.closed !== true) {
         socket.grants.set(docId, access.readOnly)
+        socket.userId = actor.userId
         socket.untrack ??= tracker.track({
           userId: actor.userId,
           close: (code, reason) => socket.ws?.close(code, reason),
@@ -234,17 +238,36 @@ export const createCollab = (options: CollabOptions): Collab => {
 
     async onStoreDocument(data: onStoreDocumentPayload) {
       const docId = docIdOf(data.documentName)
-      const actor = actorOf(data.lastContext)
       const state = Y.encodeStateAsUpdate(data.document)
-      const store = runtime
-        .runPromiseExit(
-          Effect.provideService(
-            saveDocContent.execute({ docId, ydocState: state }),
-            CurrentActor,
-            actor,
-          ),
-        )
-        .then((exit) => {
+      // The last editor saves. If they may no longer write the doc, another editor still
+      // connected saves instead, so one person losing access does not discard everyone's edits.
+      const editors = new Map<UserId, UserActor>()
+      for (const context of [
+        data.lastContext,
+        ...data.document
+          .getConnections()
+          .filter((connection) => !connection.readOnly)
+          .map((connection) => connection.context),
+      ]) {
+        const actor = actorOf(context)
+        if (!editors.has(actor.userId)) editors.set(actor.userId, actor)
+      }
+      const closeSockets = (userId: UserId | undefined) => {
+        for (const socket of sockets) {
+          if (!socket.grants.has(docId)) continue
+          if (userId !== undefined && socket.userId !== userId) continue
+          socket.ws?.close(CHANGES_NOT_SAVED, "changes-not-saved")
+        }
+      }
+      const save = async () => {
+        for (const actor of editors.values()) {
+          const exit = await runtime.runPromiseExit(
+            Effect.provideService(
+              saveDocContent.execute({ docId, ydocState: state }),
+              CurrentActor,
+              actor,
+            ),
+          )
           if (Exit.isSuccess(exit)) {
             refusedDocs.delete(docId)
             return
@@ -252,14 +275,18 @@ export const createCollab = (options: CollabOptions): Collab => {
           const error = Cause.squash(exit.cause)
           // Transient failures keep the document in memory so the next store retries it.
           if (!isRefusal(error)) throw error
-          // These edits can never be saved for this user. Closing their sockets with a dedicated
-          // code tells the client, and the document unloads once its last socket has closed.
-          refusedDocs.add(docId)
-          for (const socket of sockets) {
-            if (socket.grants.has(docId)) socket.ws?.close(CHANGES_NOT_SAVED, "changes-not-saved")
-          }
-          throw new Error(`edits to ${docId} were refused and not saved`)
-        })
+          // Invalid content is refused whoever saves it.
+          if (tagOf(error) === "ValidationError") break
+          // This user may no longer write the doc: only their sockets are told so.
+          closeSockets(actor.userId)
+        }
+        // These edits can never be saved. Closing the sockets with a dedicated code tells the
+        // clients, and the document unloads once its last socket has closed.
+        refusedDocs.add(docId)
+        closeSockets(undefined)
+        throw new Error(`edits to ${docId} were refused and not saved`)
+      }
+      const store = save()
       pendingStores.add(store)
       try {
         await store
