@@ -148,7 +148,11 @@ export const aiConversations = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("ai_conversations_user_idx").on(t.userId, t.updatedAt.desc())],
+  (t) => [
+    index("ai_conversations_user_idx").on(t.userId, t.updatedAt.desc()),
+    // Retention deletes conversations idle past a cutoff, across all users.
+    index("ai_conversations_updated_idx").on(t.updatedAt),
+  ],
 )
 
 export const aiMessages = pgTable(
@@ -197,6 +201,10 @@ export const aiProposals = pgTable(
   (t) => [
     check("ai_proposals_status_check", inList(t.status, aiProposalStatuses)),
     index("ai_proposals_user_idx").on(t.userId, t.status, t.createdAt.desc()),
+    // The hourly expiry scans only pending proposals by deadline.
+    index("ai_proposals_pending_expires_idx")
+      .on(t.expiresAt)
+      .where(sql`${t.status} = 'pending'`),
   ],
 )
 
