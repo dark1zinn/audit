@@ -47,6 +47,17 @@ export interface AuthzShape {
    * it before it was deleted. Only for telling people about a deletion.
    */
   readonly couldRead: (entityId: EntityId) => Effect.Effect<boolean, never, CurrentActor>
+  /**
+   * `can(action, entityId)` for many users, as event fan-out needs it (with `includeDeleted`,
+   * `couldRead`). The returned check looks the entity up at most once and each user's role at most
+   * once, however often it runs, so keep it only as long as its answers may be reused (one event).
+   * `null` (a non-user actor) checks existence alone, as `can` does.
+   */
+  readonly readersOf: (
+    action: ResourceAction,
+    entityId: EntityId,
+    options: { readonly includeDeleted: boolean },
+  ) => Effect.Effect<(userId: UserId | null) => Effect.Effect<boolean>>
   /** Rebuilds materialised container access; run in the transaction that changed grants. */
   readonly rebuild: (scope: RebuildScope) => Effect.Effect<void>
 }
@@ -139,6 +150,27 @@ export const authzLayer: Layer.Layer<Authz, never, AccessStore> = Layer.effect(
           const userId = actorUserId(yield* CurrentActor)
           if (userId !== null && (yield* store.roleOn(userId, entityId)) === null) return false
           return yield* store.entityExists(entityId, { includeDeleted: true })
+        }),
+      readersOf: (action, entityId, { includeDeleted }) =>
+        Effect.gen(function* () {
+          const exists = yield* Effect.cached(store.entityExists(entityId, { includeDeleted }))
+          const byUser = new Map<UserId, Effect.Effect<boolean>>()
+          return (userId: UserId | null) =>
+            Effect.gen(function* () {
+              if (userId === null) return yield* exists
+              let check = byUser.get(userId)
+              if (check === undefined) {
+                check = yield* Effect.cached(
+                  Effect.gen(function* () {
+                    const role = yield* store.roleOn(userId, entityId)
+                    if (role === null || !roleAtLeast(role, minimumRole(action))) return false
+                    return yield* exists
+                  }),
+                )
+                byUser.set(userId, check)
+              }
+              return yield* check
+            })
         }),
       rebuild: store.rebuild,
     })

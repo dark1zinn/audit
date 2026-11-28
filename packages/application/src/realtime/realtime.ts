@@ -8,6 +8,7 @@ import { EventBus } from "../shared/event-bus.ts"
 import { IdGenerator } from "../shared/ids.ts"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
+import type { UserId } from "@audit/domain/ids"
 import type { Hello, RealtimeMessage, SubscribeInput } from "@audit/domain/realtime"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
 import { RealtimeReads } from "./ports.ts"
@@ -18,6 +19,14 @@ interface Sequenced {
   readonly seq: number
   readonly at: number
   readonly event: DomainEvent
+}
+
+/** Whether a subscriber may see an event, once it is in their scopes. */
+type Readers = (userId: UserId | null) => Effect.Effect<boolean, never, CurrentActor>
+
+/** A live event with its readers check, shared by every subscriber it reaches. */
+interface Live extends Sequenced {
+  readonly readers: Readers
 }
 
 /** Events about the workspace itself go to every `workspace` subscriber. */
@@ -33,10 +42,25 @@ const workspaceEvents: Partial<Record<DomainEvent["_tag"], true>> = {
 /** Event kinds announcing a soft deletion, after which `entity.read` fails for everyone. */
 const deletionKinds: Partial<Record<string, true>> = { deleted: true, comment_deleted: true }
 
+/**
+ * Doc kinds about a doc's content, versions and comments. `edited` comes with every collaborative
+ * save, and only someone with the doc open needs them, so they go to `entity:<docId>` subscribers
+ * only, not to the whole workspace or project.
+ */
+const docContentKinds: Partial<Record<string, true>> = {
+  edited: true,
+  repaired: true,
+  version_created: true,
+  version_restored: true,
+  comment_created: true,
+  comment_updated: true,
+  comment_deleted: true,
+}
+
 interface Subscription {
   readonly workspace: boolean
   /** The subscriber's user id, used for `inbox` routing. */
-  readonly userId: string | null
+  readonly userId: UserId | null
   readonly inbox: boolean
   readonly projectIds: ReadonlySet<string>
   readonly entityIds: ReadonlySet<string>
@@ -46,6 +70,11 @@ const inScope = (subscription: Subscription, event: DomainEvent): boolean => {
   // Notifications and per-user read state go only to their recipient, whichever scopes they hold.
   if (event._tag === "NotificationChanged" || event._tag === "ReadStateChanged") {
     return subscription.inbox && subscription.userId === event.userId
+  }
+  if (event._tag === "DocChanged") {
+    // `entityId` is the comment for comment kinds; `entity:<docId>` subscribers get them all.
+    if (subscription.entityIds.has(event.docId)) return true
+    if (docContentKinds[event.kind] === true) return false
   }
   if (subscription.workspace && workspaceEvents[event._tag] === true) return true
   if (event.projectId !== null && subscription.projectIds.has(event.projectId)) return true
@@ -76,24 +105,51 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
       /** A fresh id per process start: resuming across restarts always resyncs. */
       const bootId = (yield* IdGenerator).uuidV7()
       const buffer: Array<Sequenced> = []
-      const live = yield* Effect.acquireRelease(PubSub.unbounded<Sequenced>(), PubSub.shutdown)
+      const live = yield* Effect.acquireRelease(PubSub.unbounded<Live>(), PubSub.shutdown)
       let seq = 0
+
+      const inviteManagers: Readers = () =>
+        authz.requireCapability("invites.manage").pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        )
+      const everyone: Readers = () => Effect.succeed(true)
+
+      /**
+       * Who may see an event. Notifications are already restricted to their recipient by `inScope`.
+       * Invite changes go only to those who may manage invites. A deletion goes to those who could
+       * read the entity before it was deleted. Built once per live event, so its subscribers share
+       * the lookups; a replay builds a fresh one, since access may have changed since.
+       */
+      const readersFor = (event: DomainEvent): Effect.Effect<Readers> =>
+        event._tag === "NotificationChanged" || event._tag === "ReadStateChanged"
+          ? Effect.succeed(everyone)
+          : event._tag === "InvitesChanged"
+            ? Effect.succeed(inviteManagers)
+            : "channelId" in event
+              ? authz.readersOf("channel.read", event.channelId, { includeDeleted: false })
+              : event.entityId === null
+                ? Effect.succeed(everyone)
+                : authz.readersOf("entity.read", event.entityId, {
+                    includeDeleted: "kind" in event && deletionKinds[event.kind] === true,
+                  })
 
       const events = yield* bus.subscribe
       yield* events.pipe(
         Stream.runForEach((event) =>
-          Effect.suspend(() => {
+          Effect.gen(function* () {
             const now = Date.now()
             const item = { seq: ++seq, at: now, event }
             buffer.push(item)
             while (buffer.length > 0 && buffer[0]!.at < now - BUFFER_MS) buffer.shift()
-            return PubSub.publish(live, item)
+            const readers = yield* readersFor(event)
+            return yield* PubSub.publish(live, { ...item, readers })
           }),
         ),
         Effect.forkScoped,
       )
 
-      const resolveScopes = (scopes: ReadonlyArray<string>, userId: string | null) =>
+      const resolveScopes = (scopes: ReadonlyArray<string>, userId: UserId | null) =>
         Effect.gen(function* () {
           const keys = scopes.filter((s) => s.startsWith("project:")).map((s) => s.slice(8))
           const projectIds = keys.length === 0 ? [] : yield* reads.listProjectIdsByKeys(keys)
@@ -110,30 +166,9 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
           } satisfies Subscription
         })
 
-      /**
-       * Notifications are already restricted to their recipient by `inScope`. Invite changes go only
-       * to those who may manage invites. A deletion goes to those who could read the entity before
-       * it was deleted.
-       */
-      const visible = (event: DomainEvent) =>
-        event._tag === "NotificationChanged" || event._tag === "ReadStateChanged"
-          ? Effect.succeed(true)
-          : event._tag === "InvitesChanged"
-            ? authz.requireCapability("invites.manage").pipe(
-                Effect.as(true),
-                Effect.orElseSucceed(() => false),
-              )
-            : "channelId" in event
-              ? authz.can("channel.read", event.channelId)
-              : event.entityId === null
-                ? Effect.succeed(true)
-                : "kind" in event && deletionKinds[event.kind] === true
-                  ? authz.couldRead(event.entityId)
-                  : authz.can("entity.read", event.entityId)
-
-      const deliver = (subscription: Subscription) => (item: Sequenced) =>
+      const deliver = (subscription: Subscription) => (item: Sequenced, readers: Readers) =>
         inScope(subscription, item.event)
-          ? Effect.map(visible(item.event), (ok) =>
+          ? Effect.map(readers(subscription.userId), (ok) =>
               ok ? [{ _tag: "Event" as const, seq: item.seq, event: item.event }] : [],
             )
           : Effect.succeed([])
@@ -159,12 +194,16 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
                   ? Stream.empty
                   : Stream.make({ _tag: "Resync" as const, reason: "missed events" })
               const replay = Stream.fromIterable(replayed).pipe(
-                Stream.mapEffect(deliver(subscription)),
+                Stream.mapEffect((item) =>
+                  Effect.flatMap(readersFor(item.event), (readers) =>
+                    deliver(subscription)(item, readers),
+                  ),
+                ),
                 Stream.flatMap(Stream.fromIterable),
               )
               const tail = Stream.fromSubscription(queue).pipe(
                 Stream.filter((item) => item.seq > lastReplayed),
-                Stream.mapEffect(deliver(subscription)),
+                Stream.mapEffect((item) => deliver(subscription)(item, item.readers)),
                 Stream.flatMap(Stream.fromIterable),
               )
               return Stream.concat(hello, Stream.concat(head, Stream.concat(replay, tail)))
