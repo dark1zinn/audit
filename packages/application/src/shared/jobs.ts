@@ -18,6 +18,7 @@ export type JobData<J extends JobDefinition> = J["schema"]["Type"]
 
 export interface EnqueueOptions {
   readonly startAfter?: Date | number
+  /** Alone: at most one job per key waiting to run; enqueuing again while one waits does nothing. */
   readonly singletonKey?: string
   /** Debounce: at most one job per key within this many seconds. */
   readonly singletonSeconds?: number

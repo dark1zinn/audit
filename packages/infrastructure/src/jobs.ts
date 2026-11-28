@@ -76,21 +76,46 @@ export const pgBossLayer = (options: {
         (boss) => Effect.promise(() => boss.stop({ graceful: true, timeout: 30_000, close: true })),
       )
 
+      const send = <J extends JobDefinition>(
+        job: J,
+        data: JobData<J>,
+        enqueueOptions: EnqueueOptions | undefined,
+      ) =>
+        Effect.gen(function* () {
+          // The caller's fiber context carries its transaction connection, if any.
+          const context = yield* Effect.context<never>()
+          const sendOptions: SendOptions = { db: transactionDb(sql, context) }
+          if (enqueueOptions?.startAfter !== undefined)
+            sendOptions.startAfter = enqueueOptions.startAfter
+          if (enqueueOptions?.singletonKey !== undefined)
+            sendOptions.singletonKey = enqueueOptions.singletonKey
+          if (enqueueOptions?.singletonSeconds !== undefined) {
+            sendOptions.singletonSeconds = enqueueOptions.singletonSeconds
+          }
+          yield* Effect.promise(() => boss.send(job.name, encode(job, data), sendOptions))
+        })
+
       return Jobs.of({
-        enqueue: (job, data, enqueueOptions) =>
-          Effect.gen(function* () {
-            // The caller's fiber context carries its transaction connection, if any.
-            const context = yield* Effect.context<never>()
-            const send: SendOptions = { db: transactionDb(sql, context) }
-            if (enqueueOptions?.startAfter !== undefined)
-              send.startAfter = enqueueOptions.startAfter
-            if (enqueueOptions?.singletonKey !== undefined)
-              send.singletonKey = enqueueOptions.singletonKey
-            if (enqueueOptions?.singletonSeconds !== undefined) {
-              send.singletonSeconds = enqueueOptions.singletonSeconds
-            }
-            yield* Effect.promise(() => boss.send(job.name, encode(job, data), send))
-          }),
+        enqueue: (job, data, enqueueOptions) => {
+          const key = enqueueOptions?.singletonKey
+          if (key === undefined || enqueueOptions?.singletonSeconds !== undefined)
+            return send(job, data, enqueueOptions)
+          // pg-boss enforces a key alone only on queues created with a policy, and ours are
+          // standard queues: a job still waiting under the key is looked for here instead, under a
+          // transaction lock on the key so concurrent callers queue one job between them.
+          return sql
+            .withTransaction(
+              Effect.gen(function* () {
+                yield* sql`select pg_advisory_xact_lock(hashtext(${job.name}), hashtext(${key}))`
+                const waiting = yield* sql`
+                  select 1 from pgboss.job
+                  where name = ${job.name} and singleton_key = ${key} and state < 'active'
+                  limit 1`
+                if (waiting.length === 0) yield* send(job, data, enqueueOptions)
+              }),
+            )
+            .pipe(Effect.orDie)
+        },
         work: <J extends JobDefinition, R>(
           job: J,
           handler: (data: JobData<J>) => Effect.Effect<void, unknown, R>,
