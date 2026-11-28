@@ -5,7 +5,8 @@ import type { BoardId, ColumnId, LabelId, TaskId, UserId } from "@audit/domain/i
 import type { BoardView, ListTasksQuery, Priority, TaskCard } from "@audit/domain/tasks/schema"
 import { callApi } from "../../lib/api.ts"
 import { errorKind } from "../../lib/errors.ts"
-import { fetchColumnPage, keys, withColumnPage } from "../../lib/queries.ts"
+import { appendColumnPage } from "../../lib/board-view.ts"
+import { fetchColumnPage, keys } from "../../lib/queries.ts"
 import { optimisticMove, placeCard, type MoveRequest } from "./board-model.ts"
 
 /** Prefix matching every cached board view of one board (all query variants). */
@@ -183,14 +184,7 @@ export const useLoadMoreColumn = (boardId: BoardId, query: ListTasksQuery) => {
       fetchColumnPage(boardId, columnId, query, cursor),
     onSuccess: (page, { columnId }) => {
       queryClient.setQueryData<BoardView>(keys.boardView(boardId, query), (view) =>
-        view === undefined
-          ? view
-          : {
-              ...view,
-              columns: view.columns.map((column) =>
-                column.id === columnId ? withColumnPage(column, page) : column,
-              ),
-            },
+        view === undefined ? view : appendColumnPage(view, columnId, page),
       )
     },
     onError: () => {

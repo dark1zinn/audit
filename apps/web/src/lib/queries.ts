@@ -1,13 +1,13 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
 import type { BoardId, ColumnId, ProjectId, TaskId, TeamId } from "@audit/domain/ids"
 import type {
-  BoardColumnPage,
   BoardView,
   CalendarQuery,
   ListTasksQuery,
   TaskFilter,
 } from "@audit/domain/tasks/schema"
 import { callApi } from "./api.ts"
+import { appendColumnPage } from "./board-view.ts"
 import { errorKind } from "./errors.ts"
 
 /**
@@ -164,7 +164,9 @@ export const savedFiltersQuery = (projectId: ProjectId) =>
 
 // --- Tasks ------------------------------------------------------------------
 
-type BoardColumnView = BoardView["columns"][number]
+/** The column of `view` with this id; columns never leave a view while merging pages. */
+const columnOf = (view: BoardView, columnId: string) =>
+  view.columns.find((column) => column.id === columnId)
 
 /** The filters of a list or board query, without its sort and grouping. */
 const filtersOf = ({
@@ -189,22 +191,6 @@ export const fetchColumnPage = (
   )
 
 /**
- * Appends a further page to a column. Cards already shown (placed there by a move or an update
- * after the first page loaded) are not repeated.
- */
-export const withColumnPage = (column: BoardColumnView, page: BoardColumnPage): BoardColumnView => {
-  const shown = new Set(column.tasks.map((task) => task.id))
-  const tasks = [...column.tasks, ...page.tasks.filter((task) => !shown.has(task.id))]
-  return {
-    ...column,
-    tasks: tasks.toSorted((a, b) =>
-      a.position < b.position ? -1 : a.position > b.position ? 1 : 0,
-    ),
-    nextCursor: page.nextCursor,
-  }
-}
-
-/**
  * The board with the first page of each column. A refetch (a realtime event, a retry) loads again
  * the pages a column had already loaded, so columns the user expanded stay expanded.
  */
@@ -212,21 +198,20 @@ export const boardViewQuery = (boardId: BoardId, query: ListTasksQuery) =>
   queryOptions({
     queryKey: keys.boardView(boardId, query),
     queryFn: async ({ client, queryKey }): Promise<BoardView> => {
-      const view = await callApi((api) => api.tasks.board({ params: { boardId }, query }))
+      let view = await callApi((api) => api.tasks.board({ params: { boardId }, query }))
       const previous = client.getQueryData<BoardView>(queryKey)
       if (previous === undefined) return view
-      const columns = await Promise.all(
-        view.columns.map(async (column) => {
-          const loaded = previous.columns.find((old) => old.id === column.id)?.tasks.length ?? 0
-          let current = column
-          while (current.nextCursor !== null && current.tasks.length < loaded) {
-            const page = await fetchColumnPage(boardId, column.id, query, current.nextCursor)
-            current = withColumnPage(current, page)
-          }
-          return current
-        }),
-      )
-      return { ...view, columns }
+      // Column by column, so a card that moved between columns is merged only once.
+      for (const { id } of view.columns) {
+        const loaded = columnOf(previous, id)?.tasks.length ?? 0
+        let column = columnOf(view, id)
+        while (column?.nextCursor != null && column.tasks.length < loaded) {
+          const page = await fetchColumnPage(boardId, id, query, column.nextCursor)
+          view = appendColumnPage(view, id, page)
+          column = columnOf(view, id)
+        }
+      }
+      return view
     },
   })
 
