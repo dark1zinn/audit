@@ -37,7 +37,8 @@ export const listTrail = (filter: TrailFilter) =>
  * HMAC after). The first remaining row is trusted as the start (retention purges remove older rows).
  * With `expectedHead`, the chain must still contain that entry, so a truncated or rewritten tail is
  * detected. Entries not yet chained are counted; an entry left unchained past the grace period means
- * the chainer is not running, which fails the check.
+ * the chainer is not running, which fails the check. Only the owner and the operator CLI get the
+ * counts, broken position and head (see `TrailVerification`); other readers get the verdict.
  */
 export const verifyTrail = (options: { readonly expectedHead?: TrailHead } = {}) =>
   Effect.gen(function* () {
@@ -62,8 +63,23 @@ export const verifyTrail = (options: { readonly expectedHead?: TrailHead } = {})
         : first.chainPos === anchored.keptPos && first.prevHash === anchored.keptPrevHash)
     const firstBrokenPos = startValid ? row.firstBrokenPos : (first?.chainPos ?? null)
     const overdue = counted.overdue
+    const ok = firstBrokenPos === null && expectedHeadFound !== false && overdue === 0
+    const viewer = yield* CurrentActor
+    const seesWholeTrail =
+      viewer._tag === "system" || (viewer._tag === "user" && viewer.role === "owner")
+    if (!seesWholeTrail) {
+      return {
+        ok,
+        checked: null,
+        pending: null,
+        overdue: null,
+        firstBrokenPos: null,
+        head: null,
+        expectedHeadFound,
+      } satisfies TrailVerification
+    }
     return {
-      ok: firstBrokenPos === null && expectedHeadFound !== false && overdue === 0,
+      ok,
       checked: row.checked,
       pending: counted.pending,
       overdue,

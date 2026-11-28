@@ -965,6 +965,7 @@ msgid "Chain broken at sequence {0}"
 msgstr "Cadena interrumpida en la secuencia {0}"
 
 #: ../../apps/web/src/routes/_app.admin.audit.tsx
+#: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "Chain intact"
 msgstr "Cadena íntegra"
 

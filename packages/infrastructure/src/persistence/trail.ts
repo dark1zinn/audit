@@ -44,6 +44,8 @@ const toEvent = (
  * Rows `viewer` may read (see `TrailStoreShape.listEvents`): the subject entity is visible, deleted
  * or not; a purged subject falls back to its channel or to owner/admin management of its kind; a
  * channel named in `details.channelId` must be visible too.
+ * A row naming nothing at all (the command pipeline's row for a command that recorded no entry:
+ * read state, saved messages, preferences) is its actor's own activity, readable only by them.
  */
 const readableBy = (viewer: Actor): SQL | undefined => {
   const userId = actorUserId(viewer)
@@ -57,7 +59,10 @@ const readableBy = (viewer: Actor): SQL | undefined => {
         and (${channelId} is not null
           or ${adminManagedKind(viewerId, sql`${trailEvents.entityType}`, sql`${trailEvents.projectId}`)})))
     and (${channelId} is null
-      or ${visibleTo(userId, sql`${channelId}::uuid`, { includeDeleted: true })}))`
+      or ${visibleTo(userId, sql`${channelId}::uuid`, { includeDeleted: true })})
+    and not (${entityId} is null and ${trailEvents.projectId} is null and ${trailEvents.diff} is null
+      and (${trailEvents.meta} -> 'details') is null and ${trailEvents.actorType} <> 'system'
+      and coalesce(${trailEvents.actorId}, ${trailEvents.onBehalfOf}) is distinct from ${viewerId}::uuid))`
 }
 
 export const TrailStoreLive = Layer.effect(
