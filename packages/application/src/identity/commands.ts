@@ -523,15 +523,17 @@ export const updateWorkspace = Command.make("workspace.updated", {
 
 // --- Teams ------------------------------------------------------------------
 
-const teamsEvent = Effect.gen(function* () {
-  yield* emit({
-    _tag: "TeamsChanged",
-    entityId: null,
-    projectId: null,
-    actorId: actorUserId(yield* CurrentActor),
-    version: null,
+const teamsEvent = (kind: "created" | "updated" | "membership_changed") =>
+  Effect.gen(function* () {
+    yield* emit({
+      _tag: "TeamsChanged",
+      entityId: null,
+      kind,
+      projectId: null,
+      actorId: actorUserId(yield* CurrentActor),
+      version: null,
+    })
   })
-})
 
 const slugClash = () =>
   Effect.fail(new Conflict({ message: "Another team already uses this slug" }))
@@ -554,7 +556,7 @@ export const createTeam = Command.make("team.created", {
         entityType: "team",
         details: input,
       })
-      yield* teamsEvent
+      yield* teamsEvent("created")
       return teamId
     }),
 })
@@ -576,7 +578,7 @@ export const updateTeam = Command.make("team.updated", {
         yield* store.renameTeamEntity(teamId, changes.name)
       }
       yield* record({ action: "team.updated", entityId: teamId, entityType: "team", diff: changed })
-      yield* teamsEvent
+      yield* teamsEvent("updated")
     }),
 })
 
@@ -639,7 +641,7 @@ export const setTeamMember = Command.make("team.member_set", {
         entityType: "team",
         diff: { [input.userId]: [before ?? null, input.role] },
       })
-      yield* teamsEvent
+      yield* teamsEvent("membership_changed")
     }),
 })
 
@@ -662,6 +664,6 @@ export const removeTeamMember = Command.make("team.member_removed", {
         entityType: "team",
         diff: { [input.userId]: [removed, null] },
       })
-      yield* teamsEvent
+      yield* teamsEvent("membership_changed")
     }),
 })

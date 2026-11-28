@@ -13,7 +13,7 @@ import { loadDocState, saveDocContent } from "@audit/application/docs/content"
 import { DocsReads } from "@audit/application/docs/ports"
 import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@audit/domain/actor"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
-import { DocChanged } from "@audit/domain/events"
+import { type DomainEvent, DocChanged } from "@audit/domain/events"
 import type { DocId, UserId } from "@audit/domain/ids"
 import {
   Hocuspocus,
@@ -27,6 +27,7 @@ import type { ServerWebSocket } from "bun"
 import { Cause, Effect, Exit, Fiber, type ManagedRuntime, Schema, Stream } from "effect"
 import * as Y from "yjs"
 import { Sessions } from "@audit/application/identity/sessions"
+import { isAccessChange } from "@audit/application/realtime/access-changes"
 import { type SocketTracker, recheckSession, resolveSession } from "../realtime/socket-tracker.ts"
 
 const DOC_NAME = /^doc:([0-9a-f-]{36})$/
@@ -171,6 +172,13 @@ const replaceFragment = (live: Y.Doc, restored: Uint8Array) => {
   )
 }
 
+/**
+ * The access changes that can change a collab socket's session or doc grants: board and channel
+ * changes never touch docs.
+ */
+const docAccessChange = (event: DomainEvent): boolean =>
+  isAccessChange(event) && event._tag !== "BoardChanged" && event._tag !== "ChannelChanged"
+
 export const createCollab = (options: CollabOptions): Collab => {
   const { runtime, tracker } = options
   const pendingStores = new Set<Promise<void>>()
@@ -217,6 +225,7 @@ export const createCollab = (options: CollabOptions): Collab => {
           userId: actor.userId,
           close: (code, reason) => socket.ws?.close(code, reason),
           stillAllowed: () => socketStillAllowed(socket),
+          recheckOn: docAccessChange,
         })
       }
       return { actor }

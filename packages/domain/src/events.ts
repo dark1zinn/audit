@@ -35,7 +35,11 @@ export const MembersChanged = Schema.TaggedStruct("MembersChanged", {
   userId: UserId,
 })
 export const InvitesChanged = Schema.TaggedStruct("InvitesChanged", base)
-export const TeamsChanged = Schema.TaggedStruct("TeamsChanged", base)
+/** `membership_changed` is the only kind that changes anyone's access. */
+export const TeamsChanged = Schema.TaggedStruct("TeamsChanged", {
+  ...base,
+  kind: Schema.Literals(["created", "updated", "membership_changed"]),
+})
 export const WorkspaceUpdated = Schema.TaggedStruct("WorkspaceUpdated", base)
 export const ProfileUpdated = Schema.TaggedStruct("ProfileUpdated", { ...base, userId: UserId })
 

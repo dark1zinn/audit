@@ -3,13 +3,13 @@
  *
  * Sockets authenticate once at upgrade. Changes after that (deactivation, role or 2FA changes,
  * project archive, team or channel membership changes, revoked sessions) must not leave the socket
- * open. Membership changes close the affected user's sockets. Access-shaped changes re-check every
- * socket. A periodic sweep covers session revocation, which emits no domain event. Clients
- * reconnect and re-authorise.
+ * open. Membership changes close the affected user's sockets. Other access changes re-check the
+ * sockets whose `recheckOn` says the change can affect them. A periodic sweep re-checks every socket
+ * and covers session revocation, which emits no domain event. Clients reconnect and re-authorise.
  */
 import { EventBus } from "@audit/application/shared/event-bus"
 import { isAccessChange } from "@audit/application/realtime/access-changes"
-import { MembersChanged } from "@audit/domain/events"
+import { type DomainEvent, MembersChanged } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
 import { Effect, Fiber, type ManagedRuntime, Schema, Stream } from "effect"
 import type { CollabServices } from "../collab/collab.ts"
@@ -25,7 +25,16 @@ export interface TrackedSocket {
   readonly close: (code: number, reason: string) => void
   /** False when the session or access no longer allows the socket. Errors count as false. */
   readonly stillAllowed: () => Promise<boolean>
+  /** Whether an access change (`isAccessChange`) can change what `stillAllowed` answers. */
+  readonly recheckOn: (event: DomainEvent) => boolean
 }
+
+/**
+ * For sockets that hold only a session: a session's validity changes with the member (handled by
+ * `MembersChanged`) and with the workspace's security settings.
+ */
+export const sessionAccessChange = (event: DomainEvent): boolean =>
+  event._tag === "WorkspaceUpdated"
 
 export interface SocketTracker {
   /** Registers a socket. The returned function untracks it. */
@@ -79,9 +88,9 @@ export const createSocketTracker = (
     for (const socket of sockets) if (socket.userId === userId) closeSocket(socket)
   }
 
-  const recheckAll = async () => {
+  const recheck = async (affected: (socket: TrackedSocket) => boolean) => {
     await Promise.all(
-      [...sockets].map(async (socket) => {
+      [...sockets].filter(affected).map(async (socket) => {
         const allowed = await socket.stillAllowed().catch(() => false)
         if (!allowed && sockets.has(socket)) closeSocket(socket)
       }),
@@ -97,7 +106,7 @@ export const createSocketTracker = (
         Stream.runForEach((event) =>
           Effect.promise(async () => {
             if (Schema.is(MembersChanged)(event)) closeUser(event.userId)
-            else if (isAccessChange(event)) await recheckAll()
+            else if (isAccessChange(event)) await recheck((socket) => socket.recheckOn(event))
           }),
         ),
       )
@@ -115,7 +124,7 @@ export const createSocketTracker = (
       const ready = Promise.withResolvers<void>()
       fiber = runtime.runFork(watch(ready))
       await ready.promise
-      sweeper = setInterval(() => void recheckAll(), sweepMs)
+      sweeper = setInterval(() => void recheck(() => true), sweepMs)
       sweeper.unref()
     },
 

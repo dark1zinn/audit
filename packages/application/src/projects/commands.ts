@@ -424,7 +424,8 @@ export const updateProject = Command.make("project.update", {
         searchText: projectSearchText(before.key, after.name),
         restricted: after.visibility === "restricted",
       })
-      if (visibilityChanged || after.memberRole !== before.memberRole) {
+      const accessChanged = visibilityChanged || after.memberRole !== before.memberRole
+      if (accessChanged) {
         yield* syncWorkspaceRoleAccess(input.projectId, after.visibility, after.memberRole)
         yield* authz.rebuild({ containerId: input.projectId })
       }
@@ -446,7 +447,8 @@ export const updateProject = Command.make("project.update", {
       })
       yield* emit({
         _tag: "ProjectChanged",
-        kind: "updated",
+        // A rename or lead change re-checks nobody's live connections; an access change does.
+        kind: accessChanged ? "access_changed" : "updated",
         entityId: input.projectId,
         projectId: input.projectId,
         actorId: userId,

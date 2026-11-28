@@ -34,6 +34,7 @@ import { SetupToken } from "@audit/application/identity/setup-token"
 import {
   createSocketTracker,
   recheckSession,
+  sessionAccessChange,
   resolveSession,
 } from "./presentation/realtime/socket-tracker.ts"
 import { makeTrailWriter } from "./composition/trail-writer.ts"
@@ -156,6 +157,7 @@ export const startServer = async (
         const current = await recheckSession(collabRuntime, ws.data.headers)
         return current._tag === "Some" && !current.value.twoFactorRequired
       },
+      recheckOn: sessionAccessChange,
     })
   }
 

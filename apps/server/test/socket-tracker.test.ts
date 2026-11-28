@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { EventBus } from "@audit/application/shared/event-bus"
 import { inProcessEventBusLayer } from "@audit/infrastructure/events/in-process-event-bus"
 import type { DomainEvent } from "@audit/domain/events"
-import type { ChannelId, UserId } from "@audit/domain/ids"
+import type { ChannelId, ProjectId, UserId } from "@audit/domain/ids"
 import { Effect, ManagedRuntime } from "effect"
 import type { CollabServices } from "../src/presentation/collab/collab.ts"
 import {
@@ -35,7 +35,11 @@ const startTracker = async (sweepMs?: number) => {
   return tracker
 }
 
-const fakeSocket = (userId: UserId, stillAllowed: () => Promise<boolean>) => {
+const fakeSocket = (
+  userId: UserId,
+  stillAllowed: () => Promise<boolean>,
+  recheckOn: (event: DomainEvent) => boolean = () => true,
+) => {
   const closes: Array<{ code: number; reason: string }> = []
   const socket: TrackedSocket = {
     userId,
@@ -43,6 +47,7 @@ const fakeSocket = (userId: UserId, stillAllowed: () => Promise<boolean>) => {
       closes.push({ code, reason })
     },
     stillAllowed,
+    recheckOn,
   }
   return { socket, closes }
 }
@@ -71,6 +76,28 @@ const workspaceUpdated: DomainEvent = {
   actorId: null,
   version: null,
 }
+
+const teamsChanged = (kind: "updated" | "membership_changed"): DomainEvent => ({
+  _tag: "TeamsChanged",
+  kind,
+  entityId: null,
+  projectId: null,
+  actorId: null,
+  version: null,
+})
+
+const PROJECT = "00000000-0000-4000-8000-0000000000f1" as ProjectId
+
+const projectChanged = (kind: "updated" | "access_changed"): DomainEvent => ({
+  _tag: "ProjectChanged",
+  kind,
+  entityId: PROJECT,
+  projectId: PROJECT,
+  actorId: null,
+  version: null,
+  key: "P",
+  visibility: "workspace",
+})
 
 /**
  * Event delivery runs on the bus's fiber and the tracker exposes no completion signal, so the test
@@ -126,13 +153,6 @@ describe("socket tracker", () => {
       channelId,
       kind,
     })
-    const teamsChanged: DomainEvent = {
-      _tag: "TeamsChanged",
-      entityId: null,
-      projectId: null,
-      actorId: null,
-      version: null,
-    }
     let allowedChecks = 0
     const allowed = fakeSocket(USER_A, async () => {
       allowedChecks += 1
@@ -143,7 +163,8 @@ describe("socket tracker", () => {
     tracker.track(teamMember.socket)
 
     await publish(channelChanged("updated"))
-    await publish(teamsChanged)
+    await publish(teamsChanged("updated"))
+    await publish(teamsChanged("membership_changed"))
     await eventually(() => teamMember.closes.length > 0)
 
     const channelMember = fakeSocket(USER_C, async () => false)
@@ -154,9 +175,48 @@ describe("socket tracker", () => {
     expect(teamMember.closes).toHaveLength(1)
     expect(channelMember.closes).toHaveLength(1)
     // Events are handled in order and each re-check calls every socket at once, so by now the
-    // allowed socket was checked for the team and the membership change, not for the rename.
+    // allowed socket was checked for the team and the membership change, not for the renames.
     expect(allowedChecks).toBe(2)
     expect(allowed.closes).toEqual([])
+  })
+
+  test("renames re-check no socket, and an access change only the sockets it can affect", async () => {
+    const tracker = await startTracker()
+    let docChecks = 0
+    let sessionChecks = 0
+    const docSocket = fakeSocket(
+      USER_A,
+      async () => {
+        docChecks += 1
+        return true
+      },
+      (event) => event._tag === "ProjectChanged",
+    )
+    const sessionSocket = fakeSocket(
+      USER_B,
+      async () => {
+        sessionChecks += 1
+        return true
+      },
+      (event) => event._tag === "WorkspaceUpdated",
+    )
+    // Closed by the last event only: once it is closed, every event before it was handled.
+    const sentinel = fakeSocket(
+      USER_C,
+      async () => false,
+      (event) => event._tag === "WorkspaceUpdated",
+    )
+    tracker.track(docSocket.socket)
+    tracker.track(sessionSocket.socket)
+    tracker.track(sentinel.socket)
+
+    await publish(projectChanged("updated"))
+    await publish(projectChanged("access_changed"))
+    await publish(workspaceUpdated)
+    await eventually(() => sentinel.closes.length > 0)
+
+    expect(docChecks).toBe(1)
+    expect(sessionChecks).toBe(1)
   })
 
   test("an untracked socket is not closed by a later membership change", async () => {
