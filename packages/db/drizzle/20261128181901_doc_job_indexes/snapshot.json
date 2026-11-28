@@ -1,0 +1,100 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0de8ac00-918c-465b-af26-3c8f823446f9",
+  "prevIds": [
+    "6093f6eb-ab42-4c32-947b-d2b97ead0d42"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "docs",
+        "docs_ydoc_bytes_idx"
+      ],
+      "writes": [
+        "s|idx|public.docs_ydoc_bytes_idx",
+        "n|idx|public.docs_ydoc_bytes_idx",
+        "e|idx|public.docs_ydoc_bytes_idx",
+        "n|rel|public.docs_ydoc_bytes_idx"
+      ],
+      "reads": [
+        "n|tbl|public.docs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "docs",
+        "docs_review_idx"
+      ],
+      "writes": [
+        "s|idx|public.docs_review_idx",
+        "n|idx|public.docs_review_idx",
+        "e|idx|public.docs_review_idx",
+        "n|rel|public.docs_review_idx"
+      ],
+      "reads": [
+        "n|tbl|public.docs",
+        "n|sch|public",
+        "n|col|public.docs.review_every_days"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "docs",
+        "name": "docs_ydoc_bytes_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "octet_length(\"ydoc\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "docs",
+        "name": "docs_review_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "review_every_days",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"review_every_days\" is not null and \"owner_user_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
