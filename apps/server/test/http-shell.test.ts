@@ -193,6 +193,31 @@ describe("HTTP shell", () => {
     expect(response.headers.get("cache-control")).toBe("no-store")
   })
 
+  test("a known API path called with the wrong method is a 405 naming the allowed methods", async () => {
+    const response = await fetch(`${origin}/api/chat/channels`, {
+      method: "DELETE",
+      headers: { cookie, origin },
+    })
+    expect(response.status).toBe(405)
+    expect(response.headers.get("allow")).toBe("GET, HEAD, POST")
+    expect(response.headers.get("cache-control")).toBe("no-store")
+  })
+
+  test("an unsupported request content type is refused without echoing it", async () => {
+    const response = await fetch(`${origin}/api/docs/import`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "text/x-reflected-marker" },
+      body: "{}",
+    })
+    expect(response.status).toBe(415)
+    expect(await response.text()).not.toContain("x-reflected-marker")
+  })
+
+  test("a path with a NUL byte is a 400, not a crash", async () => {
+    const response = await fetch(`${origin}/%00`)
+    expect(response.status).toBe(400)
+  })
+
   test("hashed assets are cached for good, other paths get index.html revalidated", async () => {
     const asset = await fetch(`${origin}/assets/app-abc123.js`)
     expect(asset.status).toBe(200)

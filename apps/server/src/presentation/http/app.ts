@@ -8,8 +8,9 @@
  *   /files/*, /ical/*, /healthz, /readyz
  *   /*           → the built SPA
  */
-import type { ManagedRuntime } from "effect"
+import { Cause, Effect, type ManagedRuntime } from "effect"
 import { Hono } from "hono"
+import { TrieRouter } from "hono/router/trie-router"
 import { type RpcUpgrade, rpcRoute } from "../realtime/rpc.ts"
 import { apiHandlers } from "./api/index.ts"
 import { mountApi } from "./contract/mount.ts"
@@ -67,7 +68,39 @@ export const createHttpApp = (deps: HttpAppDeps): Hono<AppEnv> => {
   mountApi<ServerServices>(app, deps.runtime, apiHandlers)
   icalRoutes(app, deps.runtime)
   healthRoutes(app, deps.checkReady)
-  app.all("/api/*", () => new Response(null, { status: 404 }))
+  const allowed = allowedMethods(app)
+  app.all("/api/*", (c) => {
+    const methods = allowed(c.req.path)
+    return methods.length === 0
+      ? new Response(null, { status: 404 })
+      : new Response(null, { status: 405, headers: { allow: methods.join(", ") } })
+  })
   staticRoutes(app, deps.config.webDist)
+  app.onError((error, c) => {
+    deps.runtime.runFork(
+      Effect.logError("Unhandled HTTP failure", Cause.pretty(Cause.die(error))).pipe(
+        Effect.annotateLogs({ requestId: c.var.requestId }),
+      ),
+    )
+    return new Response(null, { status: 500 })
+  })
   return app
+}
+
+/**
+ * The methods the `/api` routes registered so far answer for a path, for the 405 a known path
+ * called with another method gets. A GET route also answers HEAD.
+ */
+const allowedMethods = (app: Hono<AppEnv>): ((path: string) => ReadonlyArray<string>) => {
+  const router = new TrieRouter<string>()
+  for (const route of app.routes) {
+    if (route.method !== "ALL" && route.path.startsWith("/api/")) {
+      router.add("PROBE", route.path, route.method)
+    }
+  }
+  return (path) => {
+    const methods = new Set(router.match("PROBE", path)[0].map(([method]) => method))
+    if (methods.has("GET")) methods.add("HEAD")
+    return [...methods].toSorted()
+  }
 }

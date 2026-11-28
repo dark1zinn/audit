@@ -99,7 +99,11 @@ export const makeRequestDecoder = (row: RouteRow) => {
         const contentType = mediaType(c.req.header("content-type"))
         const decodePayload = payloads.get(contentType)
         if (decodePayload === undefined) {
-          return yield* rejected(415, `Unsupported content-type: ${contentType}`)
+          // Names what is accepted; the request's own header is never reflected back.
+          return yield* rejected(
+            415,
+            `Unsupported content-type; expected ${[...payloads.keys()].join(", ")}`,
+          )
         }
         const bytes = yield* Effect.promise(() => readLimited(c, JSON_BODY_LIMIT))
         if (bytes === "too-large") return yield* rejected(413)
