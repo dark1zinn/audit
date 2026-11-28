@@ -161,13 +161,25 @@ export const make = <
         return output
       }
 
+      // The work stays interruptible (an interrupted transaction rolls back), but once it has
+      // committed, a caller going away (a client disconnect) can't drop the change's events.
+      const commitThenPublish = <A, E2, R2>(
+        work: Effect.Effect<A, E2, R2>,
+        published: (result: A) => boolean,
+      ) =>
+        Effect.uninterruptibleMask((restore) =>
+          transactions
+            .withTransaction(restore(work))
+            .pipe(
+              Effect.tap((result) => (published(result) ? bus.publish(scope.events) : Effect.void)),
+            ),
+        )
+
       const userId = actorUserId(actor)
       const requested = options?.idempotencyKey ?? (yield* RequestIdempotencyKey).take()
       const key = spec.idempotent === false ? undefined : requested
       if (key === undefined || userId === null) {
-        const output = yield* transactions.withTransaction(body)
-        yield* bus.publish(scope.events)
-        return output
+        return yield* commitThenPublish(body, () => true)
       }
 
       const encodedInput = yield* Schema.encodeEffect(inputJson)(input).pipe(Effect.orDie)
@@ -176,7 +188,7 @@ export const make = <
         .digest("hex")
       // The claim is the transaction's first write: a concurrent call with the same key waits on
       // it, then sees the committed result, and a rollback releases the key for a retry.
-      const outcome = yield* transactions.withTransaction(
+      const outcome = yield* commitThenPublish(
         Effect.gen(function* () {
           const now = new Date()
           const claim = yield* idempotency.claim({
@@ -204,8 +216,8 @@ export const make = <
           yield* idempotency.complete(userId, key, encoded)
           return { replayed: false, output } as const
         }),
+        (result) => !result.replayed,
       )
-      if (!outcome.replayed) yield* bus.publish(scope.events)
       return outcome.output
     }).pipe(Effect.withSpan(`command ${name}`))
 

@@ -6,7 +6,8 @@ import { emit, TrailStore, type TrailStoreShape } from "@audit/application/trail
 import { CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
 import type { UserId } from "@audit/domain/ids"
-import { Effect, Exit, Schema } from "effect"
+import { Forbidden } from "@audit/domain/errors"
+import { Deferred, Effect, Exit, Fiber, Schema } from "effect"
 
 /** Command pipeline services backed by in-memory stubs that log what happens in order. */
 const harness = () => {
@@ -135,5 +136,57 @@ describe("prepare", () => {
     )
     expect(output).toBe("MD")
     expect(steps).toEqual(["authorize", "prepare", "begin", "run"])
+  })
+})
+
+/** A command whose permission is a flag a concurrent "revocation" can clear. */
+const guarded = (access: { allowed: boolean }, prepare: boolean) =>
+  Command.make("test.guarded", {
+    input: Schema.Struct({}),
+    output: Schema.Void,
+    authorize: () =>
+      Effect.suspend(() =>
+        access.allowed
+          ? Effect.void
+          : Effect.fail(new Forbidden({ action: "test.guarded", message: "revoked" })),
+      ),
+    ...(prepare
+      ? {
+          prepare: () =>
+            Effect.sync(() => {
+              access.allowed = false
+            }),
+        }
+      : {}),
+    run: () => emit(event("guarded")),
+  })
+
+describe("commit and publish", () => {
+  test("a caller interrupted after the commit still publishes the change's events", async () => {
+    const { published, provide } = harness()
+    const committed = Effect.runSync(Deferred.make<void>())
+    const program = guarded({ allowed: true }, false)
+      .execute({})
+      .pipe(
+        Effect.provideService(
+          Transactions,
+          Transactions.of({
+            // The COMMIT round trip: the work is done, the transaction is not yet reported back.
+            withTransaction: (work) =>
+              work.pipe(
+                Effect.tap(() => Deferred.succeed(committed, undefined)),
+                Effect.tap(() => Effect.sleep("20 millis")),
+              ),
+          }),
+        ),
+      )
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(provide(program))
+        yield* Deferred.await(committed)
+        yield* Fiber.interrupt(fiber)
+      }),
+    )
+    expect(published).toEqual([event("guarded")])
   })
 })
