@@ -5,7 +5,11 @@
  * `saveDocContent`, a Command, so the collab server writes the same way every other feature does.
  */
 import type { DocChanged } from "@audit/domain/events"
-import type { ExportFormat, ImportMarkdownInput } from "@audit/domain/docs/schema"
+import {
+  DOC_TITLE_MAX_LENGTH,
+  type ExportFormat,
+  type ImportMarkdownInput,
+} from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import { jsonToHtml } from "@audit/editor/html"
@@ -264,15 +268,25 @@ const placementUnder = (parentId: EntityId) =>
   })
 
 /**
+ * The title of an imported doc without one: its first heading, cut to the doc title limit (without
+ * splitting a surrogate pair), or "Untitled".
+ */
+const headingTitle = (json: JsonNode) => {
+  const firstHeading = json.content?.find((node) => node.type === "heading")
+  const heading = jsonToText({ type: "doc", content: firstHeading ? [firstHeading] : [] }).trim()
+  const cut = heading.slice(0, DOC_TITLE_MAX_LENGTH)
+  const title = (/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut).trim()
+  return title.length > 0 ? title : "Untitled"
+}
+
+/**
  * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
- * the transaction). Returns the new doc id.
+ * the transaction), owned by its importer like a created doc. Returns the new doc id.
  */
 export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, createdBy: UserId) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
-    const firstHeading = json.content?.find((node) => node.type === "heading")
-    const headingText = jsonToText({ type: "doc", content: firstHeading ? [firstHeading] : [] })
-    const title = input.title ?? (headingText.length > 0 ? headingText : "Untitled")
+    const title = input.title ?? headingTitle(json)
     const text = jsonToText(json)
     const placement = yield* placementUnder(input.parentId as EntityId)
     const id = yield* createEntity<DocId>({
@@ -292,6 +306,7 @@ export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, creat
       contentText: text,
       lastEditedBy: createdBy,
       lastEditedAt: new Date(),
+      ownerUserId: createdBy,
     })
     yield* syncMentions(id, json)
     return id

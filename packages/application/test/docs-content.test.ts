@@ -202,6 +202,17 @@ describe("doc content", () => {
     expect(exported.body).toContain("**world**")
   })
 
+  test("an imported doc takes a title within the limit from its heading and is owned by its importer", async () => {
+    const doc = await runAs(
+      database,
+      member.actor,
+    )(importDoc.execute({ parentId: spaceId, markdown: `# ${"Long ".repeat(1000)}\n\nBody` }))
+    expect(doc.title.length).toBeLessThanOrEqual(300)
+    expect(doc.title.startsWith("Long Long")).toBe(true)
+    expect(doc.title).toBe(doc.title.trim())
+    expect(doc.ownerUserId).toBe(member.userId)
+  })
+
   test("markdown longer than a stored doc may be is refused before it is parsed", async () => {
     const exit = await exitAs(
       database,
