@@ -89,7 +89,16 @@ export const startServer = async (
         ),
       ),
     trail: makeTrailWriter(runtime),
-    sendResetPassword: (input) => runtime.runPromise(sendResetPasswordEmail(input)),
+    // Sent in the background: a mail failure (or the time the mail server takes) must not change
+    // the answer, which would tell which addresses have accounts. Not queued as a job, so the
+    // reset link (a bearer token) is never stored in plain text.
+    sendResetPassword: async (input) => {
+      runtime.runFork(
+        sendResetPasswordEmail(input).pipe(
+          Effect.catchCause((cause) => Effect.logError("Password reset mail failed", cause)),
+        ),
+      )
+    },
   })
 
   const sessions = sessionsLayer.pipe(Layer.provide(authSessionLookupLayer(auth)))
