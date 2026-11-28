@@ -339,41 +339,77 @@ describe("deleting a task with subtasks", () => {
     expect(failureTag(gone)).toBe("NotFound")
   })
 
-  test("a hidden subtask refuses the delete exactly like a visible one", async () => {
-    const visibleParent = await create(people.editor, "Parent of a visible blocker")
+  /** A task the owner creates under `parentId` and restricts, so the editor cannot see it. */
+  const hiddenUnder = async (parentId: TaskId, title: string) => {
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title, parentId }))
+    await database.superuser`update entities set restricted = true where id = ${task.id}`
+    const probe = await exitAs(database, people.editor.actor)(taskDetail(task.id as TaskId))
+    expect(failureTag(probe)).toBe("NotFound")
+    return task.id as TaskId
+  }
+
+  const parentOf = async (taskId: TaskId) =>
+    (await runAs(database, owner.actor)(taskDetail(taskId))).parentId as string | null
+
+  test("a hidden subtask is kept and moves to the nearest surviving ancestor", async () => {
+    const outer = await create(people.editor, "Surviving ancestor")
+    const doomed = await runAs(
+      database,
+      people.editor.actor,
+    )(createTask.execute({ boardId, title: "Doomed parent", parentId: outer.id as TaskId }))
+    const visibleChild = await runAs(
+      database,
+      people.editor.actor,
+    )(createTask.execute({ boardId, title: "Doomed child", parentId: doomed.id as TaskId }))
+    const hiddenDirect = await hiddenUnder(doomed.id as TaskId, "Hidden direct subtask")
+    const hiddenDeep = await hiddenUnder(visibleChild.id as TaskId, "Hidden deep subtask")
+    const grandchild = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Below the hidden one", parentId: hiddenDirect }))
+
+    await runAs(database, people.editor.actor)(deleteTask.execute({ taskId: doomed.id as TaskId }))
+
+    for (const gone of [doomed.id, visibleChild.id]) {
+      const exit = await exitAs(database, owner.actor)(taskDetail(gone as TaskId))
+      expect(failureTag(exit)).toBe("NotFound")
+    }
+    expect(await parentOf(hiddenDirect)).toBe(outer.id)
+    expect(await parentOf(hiddenDeep)).toBe(outer.id)
+    expect(await parentOf(grandchild.id as TaskId)).toBe(hiddenDirect)
+    const stillHidden = await exitAs(database, people.editor.actor)(taskDetail(hiddenDirect))
+    expect(failureTag(stillHidden)).toBe("NotFound")
+    const [trail] = await database.superuser<
+      Array<{ diff: Record<string, unknown> }>
+    >`select diff from trail_events where entity_id = ${hiddenDirect} and action = 'task.updated'
+      order by seq desc limit 1`
+    expect(trail?.diff).toEqual({ parentId: [doomed.id, outer.id] })
+  })
+
+  test("bulk delete keeps hidden subtasks at the nearest surviving ancestor", async () => {
+    const first = await create(people.editor, "Bulk first")
+    const hiddenA = await hiddenUnder(first.id as TaskId, "Hidden under bulk first")
+    const second = await create(people.editor, "Bulk second")
+    const nested = await runAs(
+      database,
+      people.editor.actor,
+    )(createTask.execute({ boardId, title: "Bulk nested", parentId: second.id as TaskId }))
+    const hiddenB = await hiddenUnder(nested.id as TaskId, "Hidden under bulk nested")
+
     await runAs(
       database,
-      owner.actor,
+      people.editor.actor,
     )(
-      createTask.execute({
-        boardId,
-        title: "Visible blocker",
-        parentId: visibleParent.id as TaskId,
+      bulkDeleteTasks.execute({
+        taskIds: [nested.id as TaskId, second.id as TaskId, first.id as TaskId],
       }),
     )
-    const hiddenParent = await create(people.editor, "Parent of a hidden blocker")
-    const hidden = await runAs(
-      database,
-      owner.actor,
-    )(createTask.execute({ boardId, title: "Hidden blocker", parentId: hiddenParent.id as TaskId }))
-    await database.superuser`update entities set restricted = true where id = ${hidden.id}`
-    const probe = await exitAs(database, people.editor.actor)(taskDetail(hidden.id as TaskId))
-    expect(failureTag(probe)).toBe("NotFound")
 
-    const visibleRefusal = await exitAs(
-      database,
-      people.editor.actor,
-    )(deleteTask.execute({ taskId: visibleParent.id as TaskId }))
-    const hiddenRefusal = await exitAs(
-      database,
-      people.editor.actor,
-    )(deleteTask.execute({ taskId: hiddenParent.id as TaskId }))
-    expect(failureTag(hiddenRefusal)).toBe("Forbidden")
-    expect(Exit.isFailure(hiddenRefusal) && JSON.stringify(Cause.squash(hiddenRefusal.cause))).toBe(
-      Exit.isFailure(visibleRefusal) && JSON.stringify(Cause.squash(visibleRefusal.cause)),
-    )
-    const kept = await runAs(database, owner.actor)(taskDetail(hidden.id as TaskId))
-    expect(kept.parentId).toBe(hiddenParent.id)
+    expect(await parentOf(hiddenA)).toBe(boardId)
+    expect(await parentOf(hiddenB)).toBe(boardId)
   })
 
   test("an editor can delete their own task with their own subtasks", async () => {

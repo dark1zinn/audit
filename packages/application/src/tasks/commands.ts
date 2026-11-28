@@ -154,19 +154,6 @@ const taskSnapshot = (taskId: TaskId) =>
     return { card, description: rows[0]!.description }
   })
 
-/** Ids of live subtasks under `rootId`, all depths. */
-const liveDescendants = (rootId: TaskId) =>
-  Effect.gen(function* () {
-    const store = yield* TaskStore
-    const found: EntityId[] = []
-    let frontier: EntityId[] = [rootId]
-    while (frontier.length > 0) {
-      frontier = [...(yield* store.listLiveChildTaskIds(frontier))]
-      found.push(...frontier)
-    }
-    return found
-  })
-
 /**
  * Rejects a parent the caller cannot see (`NotFound`, as for a missing one) or may not `action`
  * on, one that is not a task on the same board, or one that would create a cycle.
@@ -338,23 +325,49 @@ const requireTaskDelete = (taskId: TaskId) =>
 
 /**
  * Soft-deletes a task with its subtasks, comments and attachments under one timestamp, emitting
- * one event per removed task. Every live subtask goes too, so the actor must be allowed to delete
- * each one. A blocking subtask, hidden or visible, refuses with the same error the manager rule
- * gives, so a hidden subtask does not leak.
+ * one event per removed task. Every visible live subtask goes too, so the actor must be allowed to
+ * delete each one. A subtask the actor cannot see is kept with everything below it: it moves to the
+ * deleted task's parent (a task or the board's top level), so its existence does not leak.
  */
 const softDeleteTask = (taskId: TaskId, actor: UserId) =>
   Effect.gen(function* () {
+    const store = yield* TaskStore
+    const authz = yield* Authz
     const state = yield* loadTaskState(taskId)
-    const descendants = yield* liveDescendants(taskId)
     const states = [state]
-    for (const id of descendants) {
-      if (!(yield* canDeleteTask(id as TaskId))) {
-        return yield* new Forbidden({
-          action: "task.delete",
-          message: "task.delete needs the manager role",
-        })
+    const hidden: TaskId[] = []
+    let frontier: EntityId[] = [taskId]
+    while (frontier.length > 0) {
+      const next: EntityId[] = []
+      for (const id of yield* store.listLiveChildTaskIds(frontier)) {
+        const childId = id as TaskId
+        if (!(yield* authz.can("task.read", childId))) {
+          hidden.push(childId)
+          continue
+        }
+        if (!(yield* canDeleteTask(childId))) {
+          return yield* new Forbidden({
+            action: "task.delete",
+            message: "task.delete needs the manager role",
+          })
+        }
+        states.push(yield* loadTaskState(childId))
+        next.push(id)
       }
-      states.push(yield* loadTaskState(id as TaskId))
+      frontier = next
+    }
+    for (const id of hidden) {
+      const kept = yield* loadTaskState(id)
+      const version = yield* touchEntity(id, { parentId: state.parentId })
+      yield* record({
+        action: "task.updated",
+        entityId: id,
+        entityType: "task",
+        projectId: kept.projectId,
+        diff: { parentId: [kept.parentId, state.parentId] },
+        details: { parentDeleted: true },
+      })
+      yield* taskEvent("updated", { ...kept, parentId: state.parentId }, version, actor)
     }
     yield* softDeleteTree(taskId, new Date())
     for (const current of states) {
