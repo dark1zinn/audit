@@ -1,22 +1,17 @@
 /**
  * Doc upkeep. When a task, message or event that a doc links to changes, the model reads the doc
- * against the changed sources and proposes exact-text fixes as AI-tagged comments on the doc. Nothing
- * edits a doc on its own: a person accepts a suggestion, which applies it as that person, or
- * dismisses it. Jobs are debounced per doc so a burst of source edits runs one review.
+ * against the changed sources and proposes exact-text fixes as AI-tagged comments on the doc.
+ * Nothing edits a doc on its own; the suggestions are comments people read, resolve or delete.
+ * Jobs are debounced per doc so a burst of source edits runs one review.
  */
 import type { DomainEvent } from "@audit/domain/events"
-import { Conflict, NotFound } from "@audit/domain/errors"
 import type { CommentId, DocId, UserId } from "@audit/domain/ids"
 import { defineJob, Jobs } from "../shared/jobs.ts"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { Effect, Schema, Stream } from "effect"
-import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
-import { currentUser } from "../current-user.ts"
 import { createEntity } from "../entities.ts"
 import { EventBus } from "../shared/event-bus.ts"
-import { replaceDocState } from "../docs/content.ts"
-import { assertWritable } from "../projects/read.ts"
 import { record } from "../trail.ts"
 import { generateStructured } from "./generate.ts"
 import { AiUpkeepStore } from "./ports.ts"
@@ -232,91 +227,3 @@ export const reviewDoc = (docId: DocId) =>
       yield* createSuggestion.execute({ docId, authorId, ...finding })
     }
   })
-
-/** Loads an AI suggestion comment on a doc, failing when it is missing or not a suggestion. */
-const loadSuggestion = (commentId: CommentId) =>
-  Effect.gen(function* () {
-    const store = yield* AiUpkeepStore
-    const row = yield* store.findSuggestion(commentId)
-    if (row === undefined || row.ai === null || row.ai["kind"] !== "doc_upkeep") {
-      return yield* new NotFound({ entity: "doc_suggestion", id: commentId })
-    }
-    return { docId: row.targetId as DocId, ai: row.ai }
-  })
-
-const openOnly = (ai: Record<string, unknown>) =>
-  ai["status"] === "open"
-    ? Effect.void
-    : Effect.fail(new Conflict({ message: "This suggestion is already resolved" }))
-
-/**
- * Applies a suggestion to the doc as the accepting person. The edit goes through the normal doc
- * save, so the person's permission, the trail and the live update all apply.
- */
-export const acceptDocSuggestion = Command.make("doc.upkeep.accept", {
-  input: Schema.Struct({ commentId: Schema.String }),
-  output: Schema.Void,
-  authorize: () => Effect.void,
-  run: ({ commentId }) =>
-    Effect.gen(function* () {
-      const userId = yield* currentUser("doc.upkeep.accept")
-      const authz = yield* Authz
-      const id = commentId as CommentId
-      const suggestion = yield* loadSuggestion(id)
-      yield* authz.requireOn("doc.update", suggestion.docId)
-      yield* openOnly(suggestion.ai)
-      const store = yield* AiUpkeepStore
-      const doc = yield* store.findDoc(suggestion.docId)
-      if (doc === undefined || !isJsonNode(doc.content)) {
-        return yield* new NotFound({ entity: "doc", id: suggestion.docId })
-      }
-      const quote = String(suggestion.ai["quote"])
-      const replacement = String(suggestion.ai["replacement"])
-      const updated = replaceFirst(doc.content, quote, replacement)
-      if (updated === null) {
-        return yield* new Conflict({
-          message: "The text has changed since this suggestion; dismiss it instead",
-        })
-      }
-      if (doc.projectId !== null) yield* assertWritable(doc.projectId)
-      // Through the doc's own history and pushed into live sessions, like any content replacement.
-      yield* replaceDocState(suggestion.docId, updated, userId, {
-        action: "doc.ai_edit_accepted",
-        details: { commentId: id, quote, replacement },
-        versionKind: "auto",
-      })
-      yield* store.resolveSuggestion(id, {
-        ...suggestion.ai,
-        status: "accepted",
-        acceptedBy: userId,
-      })
-    }),
-})
-
-/** Resolves a suggestion without touching the doc. */
-export const dismissDocSuggestion = Command.make("doc.upkeep.dismiss", {
-  input: Schema.Struct({ commentId: Schema.String }),
-  output: Schema.Void,
-  authorize: () => Effect.void,
-  run: ({ commentId }) =>
-    Effect.gen(function* () {
-      const userId = yield* currentUser("doc.upkeep.dismiss")
-      const authz = yield* Authz
-      const id = commentId as CommentId
-      const suggestion = yield* loadSuggestion(id)
-      yield* authz.requireOn("doc.comment", suggestion.docId)
-      yield* openOnly(suggestion.ai)
-      const store = yield* AiUpkeepStore
-      yield* store.resolveSuggestion(id, {
-        ...suggestion.ai,
-        status: "dismissed",
-        dismissedBy: userId,
-      })
-      yield* record({
-        action: "doc.ai_suggestion_dismissed",
-        entityId: suggestion.docId,
-        entityType: "doc",
-        details: { commentId: id },
-      })
-    }),
-})

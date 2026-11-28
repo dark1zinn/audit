@@ -239,21 +239,6 @@ export const AiUpkeepStoreLive = Layer.effect(
             ai: suggestion.ai,
           })
           .pipe(Effect.asVoid, Effect.orDie),
-      findSuggestion: (commentId) =>
-        db
-          .select({ targetId: comments.targetId, ai: comments.ai })
-          .from(comments)
-          .where(eq(comments.id, commentId))
-          .pipe(
-            Effect.map(([row]) => row),
-            Effect.orDie,
-          ),
-      resolveSuggestion: (commentId, ai) =>
-        db
-          .update(comments)
-          .set({ ai, resolvedAt: new Date() })
-          .where(eq(comments.id, commentId))
-          .pipe(Effect.asVoid, Effect.orDie),
     })
   }),
 )

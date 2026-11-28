@@ -500,19 +500,6 @@ export interface AiUpkeepStoreShape {
   /** Quotes of the doc's open upkeep suggestions. */
   readonly listOpenSuggestionQuotes: (docId: DocId) => Effect.Effect<ReadonlyArray<string>>
   readonly insertSuggestion: (suggestion: NewSuggestion) => Effect.Effect<void>
-  /** A comment's target and AI metadata. */
-  readonly findSuggestion: (commentId: CommentId) => Effect.Effect<
-    | {
-        readonly targetId: string
-        readonly ai: Record<string, unknown> | null
-      }
-    | undefined
-  >
-  /** Replaces the comment's AI metadata and marks it resolved now. */
-  readonly resolveSuggestion: (
-    commentId: CommentId,
-    ai: Record<string, unknown>,
-  ) => Effect.Effect<void>
 }
 
 export class AiUpkeepStore extends Context.Service<AiUpkeepStore, AiUpkeepStoreShape>()(

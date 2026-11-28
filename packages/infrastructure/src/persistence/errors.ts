@@ -24,10 +24,6 @@ const findUniqueViolation = (error: unknown): Record<string, unknown> | undefine
   return undefined
 }
 
-/** True when a database error is a unique-constraint violation (SQLSTATE 23505). */
-export const isUniqueViolation = (error: unknown): boolean =>
-  findUniqueViolation(error) !== undefined
-
 /**
  * Maps a failed write to `UniqueViolation` (with the constraint name when the driver reports it)
  * and dies on any other failure: `.pipe(Effect.catch(uniqueViolation))`.

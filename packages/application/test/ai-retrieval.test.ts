@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { rrf } from "@audit/application/ai/chunk"
 import { runAiDigests, setAiDigest } from "@audit/application/ai/digest"
-import { acceptDocSuggestion, reviewDoc } from "@audit/application/ai/doc-upkeep"
+import { reviewDoc } from "@audit/application/ai/doc-upkeep"
 import { AiModels, type AiModelsShape } from "@audit/application/ai/models"
 import { retrieveContext } from "@audit/application/ai/retrieval"
 import { syncEntity } from "@audit/application/ai/sync"
@@ -18,21 +18,13 @@ import { createTask } from "@audit/application/tasks/commands"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { BoardId, DocId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
-import {
-  aiProviders,
-  aiSettings,
-  channels,
-  comments,
-  messages,
-  references,
-  trailEvents,
-} from "@audit/db/schema"
+import { aiProviders, aiSettings, channels, comments, messages, references } from "@audit/db/schema"
 import { Db } from "@audit/infrastructure/database"
 import { type FakeReply, fakeLanguageModel, fakeVector } from "@audit/infrastructure/ai/fake"
 import { jsonToState } from "@audit/editor/ydoc"
 import { makeTestDatabase, type TestDatabase, type TestServices } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace, system } from "@audit/testkit/fixtures"
-import { and, eq } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { Effect, Layer, Stream } from "effect"
 import * as EmbeddingModel from "effect/ai/EmbeddingModel"
 import * as LanguageModel from "effect/ai/LanguageModel"
@@ -288,7 +280,7 @@ describe("reciprocal rank fusion", () => {
 })
 
 describe("doc upkeep", () => {
-  test("creates an AI-tagged comment and accepting records the trail as the accepting user", async () => {
+  test("creates an AI-tagged open suggestion comment on the doc", async () => {
     const doc = await runAs(
       database,
       owner.actor,
@@ -349,27 +341,6 @@ describe("doc upkeep", () => {
     expect(suggestions).toHaveLength(1)
     expect(suggestions[0]?.ai?.["kind"]).toBe("doc_upkeep")
     expect(suggestions[0]?.ai?.["status"]).toBe("open")
-
-    const commentId = suggestions[0]!.id as EntityId
-    await runWith(owner.actor, modelsWith(quiet), acceptDocSuggestion.execute({ commentId }))
-
-    const trail = await runAs(
-      database,
-      owner.actor,
-    )(
-      Effect.gen(function* () {
-        const db = yield* Db
-        return yield* db
-          .select({ actorId: trailEvents.actorId })
-          .from(trailEvents)
-          .where(
-            and(eq(trailEvents.action, "doc.ai_edit_accepted"), eq(trailEvents.entityId, docId)),
-          )
-          .pipe(Effect.orDie)
-      }),
-    )
-    expect(trail).toHaveLength(1)
-    expect(trail[0]?.actorId).toBe(owner.userId)
   })
 
   test("a source a reader of the doc cannot see is not cited", async () => {
