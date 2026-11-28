@@ -7,11 +7,17 @@ import { softDeleteEntity } from "@audit/application/entities"
 import { cleanupOrphanedFiles } from "@audit/application/files/cleanup"
 import { uploadFile } from "@audit/application/files/commands"
 import { openFile } from "@audit/application/files/queries"
-import { createProject } from "@audit/application/projects/commands"
+import {
+  createBoard,
+  createColumn,
+  createProject,
+  deleteBoard,
+  deleteColumn,
+} from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { resolveEntities } from "@audit/application/references"
 import { createComment, createTask, deleteTask } from "@audit/application/tasks/commands"
-import type { BoardId, DocId, EntityId, ProjectId } from "@audit/domain/ids"
+import type { BoardId, ColumnId, DocId, EntityId, ProjectId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import {
   addPerson,
@@ -128,6 +134,69 @@ describe("soft-deleting a task or doc", () => {
       const rows = await database.superuser`select id from entities where id = ${id}`
       expect(rows.length).toBe(0)
     }
+  })
+})
+
+describe("deleting a board or column", () => {
+  test("a deleted board takes its tasks' comments and their files with it", async () => {
+    const board = await runAs(
+      database,
+      owner.actor,
+    )(createBoard.execute({ projectId, name: "Doomed board" }))
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: board.id as BoardId, title: "On the doomed board" }))
+    const comment = await runAs(
+      database,
+      owner.actor,
+    )(createComment.execute({ taskId: task.id, body: body("Board note") }))
+    const file = await attach(comment.id, "board-note.pdf")
+
+    await runAs(database, owner.actor)(deleteBoard.execute({ boardId: board.id as BoardId }))
+
+    const [row] = await database.superuser`select deleted_at from entities where id = ${comment.id}`
+    expect(row.deleted_at).not.toBeNull()
+    const exit = await exitAs(database, member.actor)(openFile(file.id, "original"))
+    expect(failureTag(exit)).toBe("NotFound")
+  })
+
+  test("a deleted column keeps the rows of its soft-deleted tasks", async () => {
+    const column = await runAs(
+      database,
+      owner.actor,
+    )(createColumn.execute({ boardId, name: "Short-lived", category: "todo" }))
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Deleted first", columnId: column.id as ColumnId }))
+    await runAs(database, owner.actor)(deleteTask.execute({ taskId: task.id }))
+
+    await runAs(
+      database,
+      owner.actor,
+    )(deleteColumn.execute({ columnId: column.id as ColumnId, moveTasksTo: null }))
+
+    const rows = await database.superuser`select column_id from tasks where id = ${task.id}`
+    expect(rows.length).toBe(1)
+    expect(rows[0].column_id).not.toBe(column.id)
+  })
+
+  test("the last column of a board cannot be deleted", async () => {
+    const board = await runAs(
+      database,
+      owner.actor,
+    )(createBoard.execute({ projectId, name: "One column left" }))
+    const columns = await database.superuser<Array<{ id: ColumnId }>>`
+      select id from board_columns where board_id = ${board.id} order by position collate "C"`
+    for (const column of columns.slice(1)) {
+      await runAs(database, owner.actor)(deleteColumn.execute({ columnId: column.id }))
+    }
+    const last = await exitAs(
+      database,
+      owner.actor,
+    )(deleteColumn.execute({ columnId: columns[0]!.id }))
+    expect(failureTag(last)).toBe("ValidationError")
   })
 })
 

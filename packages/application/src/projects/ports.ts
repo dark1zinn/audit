@@ -250,8 +250,6 @@ export interface ProjectStoreShape {
   readonly findLastBoardPosition: (projectId: ProjectId) => Effect.Effect<string | undefined>
   readonly insertBoard: (board: NewBoard) => Effect.Effect<void>
   readonly updateBoardName: (boardId: BoardId, name: string) => Effect.Effect<void>
-  /** Soft-deletes the board and every live task on it, stamping `at` and bumping versions. */
-  readonly softDeleteBoard: (boardId: BoardId, at: Date) => Effect.Effect<void>
   /** Every board id, soft-deleted ones included. */
   readonly listAllBoardIds: () => Effect.Effect<ReadonlyArray<BoardId>>
   /**
@@ -264,6 +262,11 @@ export interface ProjectStoreShape {
   /** The board's column ids and positions in position order. */
   readonly listColumnPositions: (boardId: BoardId) => Effect.Effect<ReadonlyArray<ColumnPosition>>
   readonly findColumn: (columnId: ColumnId) => Effect.Effect<ColumnRecord | undefined>
+  /**
+   * The column, or `undefined`. Task moves and column deletes lock it before any task row. Must run
+   * inside `Transactions.withTransaction`; takes `FOR UPDATE`.
+   */
+  readonly lockColumn: (columnId: ColumnId) => Effect.Effect<ColumnRecord | undefined>
   readonly insertColumns: (columns: ReadonlyArray<NewColumn>) => Effect.Effect<void>
   /** Inserts one column and returns its id. */
   readonly insertColumn: (column: NewColumn) => Effect.Effect<ColumnId>
@@ -279,6 +282,11 @@ export interface ProjectStoreShape {
     columns: ReadonlyArray<ColumnPosition>,
   ) => Effect.Effect<void>
   readonly deleteColumn: (columnId: ColumnId) => Effect.Effect<void>
+  /**
+   * Moves every task row still in `from` to `to`, keeping positions. Used for the soft-deleted
+   * tasks of a column being deleted, so its delete does not cascade into their rows.
+   */
+  readonly moveColumnTaskRows: (from: ColumnId, to: ColumnId) => Effect.Effect<void>
   /** Live tasks in the column in position order. */
   readonly listColumnTasks: (columnId: ColumnId) => Effect.Effect<ReadonlyArray<ColumnTask>>
   /** Position of the column's last task, soft-deleted ones included. */

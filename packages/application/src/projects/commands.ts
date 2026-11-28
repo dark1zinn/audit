@@ -32,7 +32,14 @@ import {
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
-import { checkVersion, createEntity, EntityStore, lockEntity, touchEntity } from "../entities.ts"
+import {
+  checkVersion,
+  createEntity,
+  EntityStore,
+  lockEntity,
+  softDeleteTree,
+  touchEntity,
+} from "../entities.ts"
 import { diff, emit, record } from "../trail.ts"
 import { initialKeys, keyBetween, keysBetween } from "@audit/domain/ordering"
 import { insertProjectCalendar } from "../calendar/commands.ts"
@@ -42,7 +49,7 @@ import { boardColumnsWithCounts, loadBoard, boardRow } from "./board-read.ts"
 import { completedAtFor } from "../tasks/state.ts"
 import { projectSearchText } from "../search/text.ts"
 import { newId } from "../shared/ids.ts"
-import { type ColumnPosition, ProjectStore } from "./ports.ts"
+import { type ColumnPosition, type ColumnRecord, ProjectStore } from "./ports.ts"
 
 // --- Shared helpers ---------------------------------------------------------
 
@@ -721,13 +728,11 @@ export const deleteBoard = Command.make("board.delete", {
   authorize: (input) => requireOn("board.delete", input.boardId),
   run: (input) =>
     Effect.gen(function* () {
-      const store = yield* ProjectStore
       const authz = yield* Authz
       const userId = yield* currentUser("board.delete")
       const projectId = yield* requireBoardWritable(input.boardId)
-      const now = new Date()
-      // The board and its tasks go together; restoring the project brings them back.
-      yield* store.softDeleteBoard(input.boardId, now)
+      // The board goes with everything below it: tasks, subtasks, their comments and attachments.
+      yield* softDeleteTree(input.boardId, new Date())
       yield* authz.rebuild({ containerId: projectId })
       yield* record({
         action: "board.deleted",
@@ -1001,35 +1006,52 @@ export const deleteColumn = Command.make("column.delete", {
   run: (input) =>
     Effect.gen(function* () {
       const store = yield* ProjectStore
+      const entities = yield* EntityStore
       const userId = yield* currentUser("column.delete")
       const row = yield* columnRow(input.columnId)
       const projectId = yield* requireBoardWritable(row.boardId)
+      const targetId = input.moveTasksTo ?? undefined
+      if (targetId === input.columnId)
+        return yield* invalid("Pick a different column", "moveTasksTo")
+      // Both columns are locked (in id order, so two column deletes cannot deadlock) before any
+      // task: task moves lock their target column first, so no task enters either column meanwhile.
+      const locked = new Map<ColumnId, ColumnRecord>()
+      for (const id of [input.columnId, ...(targetId === undefined ? [] : [targetId])].toSorted()) {
+        const column = yield* store.lockColumn(id)
+        if (column === undefined) return yield* new NotFound({ entity: "column", id })
+        locked.set(id, column)
+      }
+      const target = targetId === undefined ? undefined : locked.get(targetId)
+      if (target !== undefined && target.boardId !== row.boardId) {
+        return yield* invalid("The target column must be on the same board", "moveTasksTo")
+      }
+      const others = (yield* store.listColumnPositions(row.boardId)).filter(
+        (column) => column.id !== input.columnId,
+      )
+      if (others.length === 0) {
+        return yield* invalid("A board needs at least one column", "columnId")
+      }
+      // A task can still leave the column until its row is locked; the list taken after locking
+      // every listed task is final.
+      for (const task of yield* store.listColumnTasks(input.columnId)) {
+        yield* entities.lock(task.id, "task")
+      }
       const moving = yield* store.listColumnTasks(input.columnId)
       if (moving.length > 0) {
-        if (input.moveTasksTo === undefined || input.moveTasksTo === null) {
+        if (target === undefined) {
           return yield* invalid("Move the tasks to another column first", "moveTasksTo")
         }
-        if (input.moveTasksTo === input.columnId) {
-          return yield* invalid("Pick a different column", "moveTasksTo")
-        }
-        const target = yield* columnRow(input.moveTasksTo)
-        if (target.boardId !== row.boardId) {
-          return yield* invalid("The target column must be on the same board", "moveTasksTo")
-        }
-        const lastTask = yield* store.findLastTaskPosition(input.moveTasksTo)
+        const lastTask = yield* store.findLastTaskPosition(target.id)
         const keys = keysBetween(lastTask ?? null, null, moving.length)
         const projectKey = (yield* projectRow(projectId)).key
         const now = new Date()
-        const entities = yield* EntityStore
         // Each task moves like `task.move` would: locked, versioned, trailed and announced, so a
-        // client holding the old version gets a Conflict and live boards follow. A task deleted
-        // meanwhile stays with the column.
+        // client holding the old version gets a Conflict and live boards follow.
         for (const [index, task] of moving.entries()) {
-          const lock = yield* entities.lock(task.id, "task")
-          if (lock === undefined) continue
+          const lock = yield* lockEntity(task.id, "task")
           const position = keys[index]!
           yield* store.updateTaskPlacement(task.id, {
-            columnId: input.moveTasksTo,
+            columnId: target.id,
             position,
             completedAt: completedAtFor(target.category, task.completedAt, now),
           })
@@ -1039,7 +1061,7 @@ export const deleteColumn = Command.make("column.delete", {
             entityId: task.id,
             entityType: "task",
             projectId,
-            details: { from: input.columnId, to: input.moveTasksTo },
+            details: { from: input.columnId, to: target.id },
           })
           yield* emit({
             _tag: "TaskChanged",
@@ -1049,7 +1071,7 @@ export const deleteColumn = Command.make("column.delete", {
             actorId: userId,
             version,
             boardId: row.boardId,
-            columnId: input.moveTasksTo,
+            columnId: target.id,
             columnCategory: target.category,
             position,
             title: lock.title,
@@ -1058,6 +1080,9 @@ export const deleteColumn = Command.make("column.delete", {
           })
         }
       }
+      // Soft-deleted tasks keep their rows until the purge: they follow the live ones, or go to
+      // the board's first other column, instead of cascading away with this column.
+      yield* store.moveColumnTaskRows(input.columnId, target?.id ?? others[0]!.id)
       yield* store.deleteColumn(input.columnId)
       yield* record({
         action: "column.deleted",

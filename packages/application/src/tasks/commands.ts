@@ -380,6 +380,7 @@ const softDeleteTask = (taskId: TaskId, actor: UserId) =>
       })
       yield* taskEvent("deleted", current, current.version + 1, actor)
     }
+    return states.map((current) => current.id)
   })
 
 /**
@@ -816,10 +817,13 @@ export const bulkDeleteTasks = Command.make("task.bulk_delete", {
   run: (input) =>
     Effect.gen(function* () {
       const userId = yield* currentUser("task.bulk_delete")
+      // A listed subtask of a listed parent goes with the parent; it is not looked up again.
+      const deleted = new Set<TaskId>()
       for (const taskId of input.taskIds) {
+        if (deleted.has(taskId)) continue
         const state = yield* loadTaskState(taskId)
         yield* assertWritable(state.projectId)
-        yield* softDeleteTask(taskId, userId)
+        for (const id of yield* softDeleteTask(taskId, userId)) deleted.add(id)
       }
     }),
 })

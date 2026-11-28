@@ -290,6 +290,27 @@ export const ProjectStoreLive = Layer.effect(
   ProjectStore,
   Effect.gen(function* () {
     const db = yield* Db
+    const columnRecord = (columnId: ColumnId, lock: boolean) => {
+      const query = db
+        .select({
+          id: boardColumns.id,
+          boardId: boardColumns.boardId,
+          name: boardColumns.name,
+          category: boardColumns.category,
+          position: boardColumns.position,
+          wipLimit: boardColumns.wipLimit,
+        })
+        .from(boardColumns)
+        .where(eq(boardColumns.id, columnId))
+      return (lock ? query.for("update") : query).pipe(
+        Effect.map(([row]) =>
+          row === undefined
+            ? undefined
+            : { ...row, id: row.id as ColumnId, boardId: row.boardId as BoardId },
+        ),
+        Effect.orDie,
+      )
+    }
     return ProjectStore.of({
       insertProject: (project) =>
         db
@@ -394,14 +415,6 @@ export const ProjectStoreLive = Layer.effect(
           .set({ name })
           .where(eq(boards.id, boardId))
           .pipe(Effect.asVoid, Effect.orDie),
-      softDeleteBoard: (boardId, at) =>
-        db
-          .update(entities)
-          .set({ deletedAt: at, updatedAt: at, version: sql`${entities.version} + 1` })
-          .where(
-            sql`(${entities.id} = ${boardId} or ${entities.id} in (select id from tasks where board_id = ${boardId})) and ${entities.deletedAt} is null`,
-          )
-          .pipe(Effect.asVoid, Effect.orDie),
       listAllBoardIds: () =>
         db
           .select({ id: boards.id })
@@ -454,26 +467,8 @@ export const ProjectStoreLive = Layer.effect(
             ),
             Effect.orDie,
           ),
-      findColumn: (columnId) =>
-        db
-          .select({
-            id: boardColumns.id,
-            boardId: boardColumns.boardId,
-            name: boardColumns.name,
-            category: boardColumns.category,
-            position: boardColumns.position,
-            wipLimit: boardColumns.wipLimit,
-          })
-          .from(boardColumns)
-          .where(eq(boardColumns.id, columnId))
-          .pipe(
-            Effect.map(([row]) =>
-              row === undefined
-                ? undefined
-                : { ...row, id: row.id as ColumnId, boardId: row.boardId as BoardId },
-            ),
-            Effect.orDie,
-          ),
+      findColumn: (columnId) => columnRecord(columnId, false),
+      lockColumn: (columnId) => columnRecord(columnId, true),
       insertColumns: (columns) =>
         db
           .insert(boardColumns)
@@ -527,6 +522,12 @@ export const ProjectStoreLive = Layer.effect(
         db
           .delete(boardColumns)
           .where(eq(boardColumns.id, columnId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      moveColumnTaskRows: (from, to) =>
+        db
+          .update(tasks)
+          .set({ columnId: to })
+          .where(eq(tasks.columnId, from))
           .pipe(Effect.asVoid, Effect.orDie),
       listColumnTasks: (columnId) =>
         db

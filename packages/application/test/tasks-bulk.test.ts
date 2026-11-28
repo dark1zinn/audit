@@ -145,6 +145,35 @@ describe("bulk commands with a task the actor cannot edit", () => {
   })
 })
 
+describe("bulk delete", () => {
+  test("deletes a parent listed before its own subtask", async () => {
+    const parent = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Bulk parent" }))
+    const child = await runAs(
+      database,
+      owner.actor,
+    )(
+      createTask.execute({
+        boardId: readable.boardId,
+        title: "Bulk child",
+        parentId: parent.id as TaskId,
+      }),
+    )
+
+    await runAs(
+      database,
+      owner.actor,
+    )(bulkDeleteTasks.execute({ taskIds: [parent.id as TaskId, child.id as TaskId] }))
+
+    for (const id of [parent.id, child.id]) {
+      const exit = await exitAs(database, owner.actor)(taskDetail(id as TaskId))
+      expect(failureTag(exit)).toBe("NotFound")
+    }
+  })
+})
+
 describe("what a user without access learns about restricted tasks", () => {
   test("relations to tasks they cannot see are left out", async () => {
     const source = await runAs(
