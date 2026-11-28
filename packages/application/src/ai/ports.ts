@@ -463,15 +463,15 @@ export interface AiUpkeepStoreShape {
   /** The project's oldest live public channel. */
   readonly findDigestChannel: (projectId: ProjectId) => Effect.Effect<ChannelId | undefined>
   /**
-   * Titles of the project's live tasks changed since `since` that `viewer` can see and that have
-   * nothing restricted between them and the project, newest first.
+   * The project's live tasks changed since `since` that `viewer` can see and that have nothing
+   * restricted between them and the project, newest first.
    */
-  readonly listDigestTaskTitles: (
+  readonly listDigestTasks: (
     viewer: UserId,
     projectId: ProjectId,
     since: Date,
     limit: number,
-  ) => Effect.Effect<ReadonlyArray<string>>
+  ) => Effect.Effect<ReadonlyArray<{ readonly id: EntityId; readonly title: string }>>
   readonly insertDigestMessage: (message: NewDigestMessage) => Effect.Effect<void>
   /** Docs whose content links to `entityId`. */
   readonly listDocsLinkingTo: (entityId: string) => Effect.Effect<ReadonlyArray<DocId>>
@@ -485,8 +485,8 @@ export interface AiUpkeepStoreShape {
   >
   /** The live doc with its text and possible suggestion authors. */
   readonly findUpkeepDoc: (docId: DocId) => Effect.Effect<UpkeepDoc | undefined>
-  /** People who can see the doc. */
-  readonly listDocReaders: (docId: DocId) => Effect.Effect<ReadonlyArray<UserId>>
+  /** People who can see the entity (a doc, a channel). */
+  readonly listReaders: (entityId: EntityId) => Effect.Effect<ReadonlyArray<UserId>>
   /** Live entities the doc links to that `viewer` can see. */
   readonly listLinkedSources: (
     viewer: UserId,

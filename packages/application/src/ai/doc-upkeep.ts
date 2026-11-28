@@ -20,6 +20,7 @@ import { assertWritable } from "../projects/read.ts"
 import { record } from "../trail.ts"
 import { generateStructured } from "./generate.ts"
 import { AiUpkeepStore } from "./ports.ts"
+import { visibleToEveryone } from "./audience.ts"
 
 /** Quiet period before a doc is reviewed after a linked source changed. */
 export const DOC_UPKEEP_DEBOUNCE_SECONDS = 60
@@ -166,15 +167,13 @@ const createSuggestion = Command.make("doc.upkeep.suggest", {
 const sourcesOf = (docId: DocId, authorId: UserId) =>
   Effect.gen(function* () {
     const store = yield* AiUpkeepStore
-    const readers = yield* store.listDocReaders(docId)
+    const readers = yield* store.listReaders(docId)
     const candidates = yield* store.listLinkedSources(authorId, docId)
     if (candidates.length === 0) return []
-    const ids = candidates.map((row) => row.id)
-    let allowed = new Set(ids)
-    for (const reader of readers) {
-      const readable = new Set(yield* store.listVisibleIds(reader, ids))
-      allowed = new Set([...allowed].filter((id) => readable.has(id)))
-    }
+    const allowed = yield* visibleToEveryone(
+      readers,
+      candidates.map((row) => row.id),
+    )
     return candidates
       .filter((row) => allowed.has(row.id))
       .slice(0, 10)

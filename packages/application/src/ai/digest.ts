@@ -14,6 +14,7 @@ import { emit, record } from "../trail.ts"
 import { generateStructured } from "./generate.ts"
 import { newId } from "../shared/ids.ts"
 import { AiUpkeepStore } from "./ports.ts"
+import { visibleToEveryone } from "./audience.ts"
 
 export const aiDigestJob = defineJob("ai.digest", Schema.Struct({}))
 
@@ -119,15 +120,23 @@ export const postDigest = (projectId: ProjectId) =>
     const channelId = yield* store.findDigestChannel(project.id)
     if (channelId === undefined) return
     const since = new Date(Date.now() - DIGEST_WINDOW_DAYS * 24 * 60 * 60 * 1000)
-    // Only tasks the author can see, with nothing restricted between them and the project: the
-    // public channel's readers may not see restricted items even when the author can.
-    const changed = yield* store.listDigestTaskTitles(enabledBy, project.id, since, MAX_ITEMS)
+    // Tasks the author can see, with nothing restricted between them and the project, and that
+    // every reader of the channel can see: guests and others added to the channel may lack
+    // access to the project's tasks.
+    const candidates = yield* store.listDigestTasks(enabledBy, project.id, since, MAX_ITEMS)
+    if (candidates.length === 0) return
+    const readers = yield* store.listReaders(channelId)
+    const allowed = yield* visibleToEveryone(
+      readers,
+      candidates.map((task) => task.id),
+    )
+    const changed = candidates.filter((task) => allowed.has(task.id))
     if (changed.length === 0) return
     const prompt = [
       "Summarize this project's activity for the week in at most six short bullet points.",
       "Use only the items below. Do not invent work.",
       "",
-      ...changed.map((title) => `- ${title}`),
+      ...changed.map((task) => `- ${task.title}`),
     ].join("\n")
     const digest = yield* generateStructured(enabledBy, "summaries", prompt, Digest).pipe(
       Effect.catch((error) => Effect.logInfo("ai digest skipped", error).pipe(Effect.as(null))),

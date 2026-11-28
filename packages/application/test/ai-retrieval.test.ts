@@ -7,7 +7,12 @@ import { retrieveContext } from "@audit/application/ai/retrieval"
 import { syncEntity } from "@audit/application/ai/sync"
 import { createDoc } from "@audit/application/docs/commands"
 import { saveDocContent } from "@audit/application/docs/content"
-import { createProject, setBoardRestricted } from "@audit/application/projects/commands"
+import { addMembers } from "@audit/application/chat/commands"
+import {
+  createProject,
+  grantProjectAccess,
+  setBoardRestricted,
+} from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { createTask } from "@audit/application/tasks/commands"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
@@ -509,5 +514,51 @@ describe("weekly digest", () => {
       runAiDigests,
     )
     expect(prompts.join("\n")).not.toContain("Secret acquisition plan")
+  })
+
+  test("leaves out tasks that someone added to the channel cannot see", async () => {
+    const project = await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "DGG", name: "Digest guests", visibility: "restricted" }))
+    const projectId = project.id as ProjectId
+    const boardId = (await runAs(database, owner.actor)(defaultBoardId(projectId)))!
+    await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Roadmap for insiders" }))
+    await runAs(database, owner.actor)(setAiDigest.execute({ projectId, enabled: true }))
+    const [channel] = await database.superuser`
+      select id from channels where project_id = ${projectId} and kind = 'public'`
+    const guest = await addPerson(database, owner, "Gus", "guest")
+    await runAs(
+      database,
+      owner.actor,
+    )(addMembers.execute({ channelId: channel.id, userIds: [guest.userId] }))
+    const digestPrompts = async () => {
+      const prompts: Array<string> = []
+      await runWith(
+        system,
+        modelsWith((prompt) => {
+          prompts.push(prompt)
+          return digestReply()
+        }),
+        runAiDigests,
+      )
+      return prompts.join("\n")
+    }
+    expect(await digestPrompts()).not.toContain("Roadmap for insiders")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      grantProjectAccess.execute({
+        projectId,
+        principalType: "user",
+        principalId: guest.userId,
+        role: "viewer",
+      }),
+    )
+    expect(await digestPrompts()).toContain("Roadmap for insiders")
   })
 })

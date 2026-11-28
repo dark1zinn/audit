@@ -92,9 +92,9 @@ export const AiUpkeepStoreLive = Layer.effect(
             Effect.map(([row]) => row?.id as ChannelId | undefined),
             Effect.orDie,
           ),
-      listDigestTaskTitles: (viewer, projectId, since, limit) =>
+      listDigestTasks: (viewer, projectId, since, limit) =>
         db
-          .select({ title: entities.title })
+          .select({ id: entities.id, title: entities.title })
           .from(tasks)
           .innerJoin(entities, eq(entities.id, tasks.id))
           .where(
@@ -109,7 +109,7 @@ export const AiUpkeepStoreLive = Layer.effect(
           .orderBy(desc(entities.updatedAt))
           .limit(limit)
           .pipe(
-            Effect.map((rows) => rows.map((row) => row.title)),
+            Effect.map((rows) => rows.map((row) => ({ id: row.id as EntityId, title: row.title }))),
             Effect.orDie,
           ),
       insertDigestMessage: (message) =>
@@ -171,11 +171,11 @@ export const AiUpkeepStoreLive = Layer.effect(
             ),
             Effect.orDie,
           ),
-      listDocReaders: (docId) =>
+      listReaders: (entityId) =>
         db
           .select({ id: user.id })
           .from(user)
-          .where(visibleTo(sql`${user.id}`, sql`${docId}`))
+          .where(visibleTo(sql`${user.id}`, sql`${entityId}`))
           .pipe(
             Effect.map((rows) => rows.map((row) => row.id as UserId)),
             Effect.orDie,
