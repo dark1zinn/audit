@@ -1,14 +1,19 @@
 /**
  * Realtime fan-out over `/rpc`. Every committed domain event gets a server-wide sequence number and
  * stays in a five-minute replay buffer; subscribers get the events in their scopes that they may
- * see, checked per event, and replay missed events after a reconnect.
+ * see, checked per event, and replay missed events after a reconnect. A subscription ends with
+ * `Unauthorized` once an access change leaves the subscriber unable to read one of its scopes; the
+ * client reconnects with the scopes it still shows.
  */
 import { Authz } from "../authz.ts"
 import { EventBus } from "../shared/event-bus.ts"
 import { IdGenerator } from "../shared/ids.ts"
+import { isAccessChange } from "./access-changes.ts"
 import { CurrentActor, actorUserId } from "@audit/domain/actor"
+import { Unauthorized } from "@audit/domain/errors"
 import type { DomainEvent } from "@audit/domain/events"
-import type { UserId } from "@audit/domain/ids"
+import type { EntityId, UserId } from "@audit/domain/ids"
+import type { ResourceAction } from "@audit/domain/permissions"
 import type { Hello, RealtimeMessage, SubscribeInput } from "@audit/domain/realtime"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
 import { RealtimeReads } from "./ports.ts"
@@ -23,6 +28,8 @@ interface Sequenced {
 
 /** Whether a subscriber may see an event, once it is in their scopes. */
 type Readers = (userId: UserId | null) => Effect.Effect<boolean, never, CurrentActor>
+
+const everyone: Readers = () => Effect.succeed(true)
 
 /** A live event with its readers check, shared by every subscriber it reaches. */
 interface Live extends Sequenced {
@@ -90,7 +97,7 @@ const inScope = (subscription: Subscription, event: DomainEvent): boolean => {
 export interface RealtimeShape {
   readonly subscribe: (
     input: SubscribeInput,
-  ) => Stream.Stream<Hello | RealtimeMessage, never, CurrentActor>
+  ) => Stream.Stream<Hello | RealtimeMessage, Unauthorized, CurrentActor>
 }
 
 export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
@@ -113,7 +120,6 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
           Effect.as(true),
           Effect.orElseSucceed(() => false),
         )
-      const everyone: Readers = () => Effect.succeed(true)
 
       /**
        * Who may see an event. Notifications are already restricted to their recipient by `inScope`.
@@ -173,11 +179,38 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
             )
           : Effect.succeed([])
 
+      /**
+       * Fails with `Unauthorized` when the subscriber can no longer read a scope the access change
+       * `event` can affect: a channel change only its own channel, anything else every scope.
+       */
+      const recheckScopes = (
+        scopes: ReadonlyArray<string>,
+        subscription: Subscription,
+        event: DomainEvent,
+      ) =>
+        Effect.gen(function* () {
+          const checks: Array<readonly [ResourceAction, string]> = [...subscription.projectIds].map(
+            (id) => ["project.read", id] as const,
+          )
+          for (const scope of scopes) {
+            if (scope.startsWith("entity:")) checks.push(["entity.read", scope.slice(7)])
+            if (scope.startsWith("channel:")) checks.push(["channel.read", scope.slice(8)])
+          }
+          for (const [action, id] of checks) {
+            if (event._tag === "ChannelChanged" && id !== event.channelId) continue
+            if (!(yield* authz.can(action, id as EntityId))) {
+              return yield* new Unauthorized({ message: "Access to a subscribed scope changed" })
+            }
+          }
+        })
+
       return Realtime.of({
         subscribe: (input) =>
           Stream.unwrap(
             Effect.gen(function* () {
               const userId = actorUserId(yield* CurrentActor)
+              // Subscribed first, so a revocation that commits while this one starts is not missed.
+              const changes = yield* bus.subscribe
               const subscription = yield* resolveScopes(input.scopes, userId)
               const queue = yield* PubSub.subscribe(live)
               const resume = input.resume
@@ -206,7 +239,18 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
                 Stream.mapEffect((item) => deliver(subscription)(item, item.readers)),
                 Stream.flatMap(Stream.fromIterable),
               )
-              return Stream.concat(hello, Stream.concat(head, Stream.concat(replay, tail)))
+              const revoked = changes.pipe(
+                Stream.filter(
+                  (event) =>
+                    (event._tag === "MembersChanged" && event.userId === userId) ||
+                    isAccessChange(event),
+                ),
+                Stream.mapEffect((event) => recheckScopes(input.scopes, subscription, event)),
+                Stream.drain,
+              )
+              return Stream.concat(hello, Stream.concat(head, Stream.concat(replay, tail))).pipe(
+                Stream.merge(revoked),
+              )
             }),
           ),
       })
