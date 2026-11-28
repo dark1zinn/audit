@@ -3,9 +3,9 @@
  * rotation, and the admin console's read models (overview, access review, export, job status).
  */
 import type { Actor } from "@audit/domain/actor"
-import type { FileId, UserId } from "@audit/domain/ids"
+import type { EntityId, FileId, UserId } from "@audit/domain/ids"
 import type { SignupPolicy, WorkspaceSettings } from "@audit/domain/identity/schema"
-import type { WorkspaceRole } from "@audit/domain/roles"
+import type { ResourceRole, WorkspaceRole } from "@audit/domain/roles"
 import { Context, type Effect } from "effect"
 import type { Sealed } from "../shared/secrets.ts"
 
@@ -191,6 +191,19 @@ export interface AdminReadsShape {
     readonly softDeleted: number
   }>
   readonly listMemberIds: () => Effect.Effect<ReadonlyArray<UserId>>
+  /** Workspace roles of these people who are active members; others are absent. */
+  readonly listActiveMemberRoles: (
+    userIds: ReadonlyArray<UserId>,
+  ) => Effect.Effect<ReadonlyArray<{ readonly userId: UserId; readonly role: WorkspaceRole }>>
+  /** Team memberships of these people. */
+  readonly listTeamMemberships: (
+    userIds: ReadonlyArray<UserId>,
+  ) => Effect.Effect<ReadonlyArray<{ readonly userId: UserId; readonly teamId: string }>>
+  /** Each person's effective role on the entity; people without one are absent. */
+  readonly listRolesOn: (
+    userIds: ReadonlyArray<UserId>,
+    entityId: EntityId,
+  ) => Effect.Effect<ReadonlyArray<{ readonly userId: UserId; readonly role: ResourceRole }>>
   /** Invites neither revoked, expired at `now`, nor used up. */
   readonly countPendingInvites: (now: Date) => Effect.Effect<number>
   readonly countTrailEvents: () => Effect.Effect<number>

@@ -21,15 +21,18 @@ import {
   trailKey,
   twoFactor,
   user,
+  userProfiles,
   workspace,
   workspaceMembers,
 } from "@audit/db/schema"
 import type { UserId } from "@audit/domain/ids"
+import type { ResourceRole } from "@audit/domain/roles"
 import type { SignupPolicy } from "@audit/domain/identity/schema"
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { Db } from "../database.ts"
+import { rolesOnEntities } from "./access.ts"
 import { visibilityCondition } from "./authz.ts"
 import { mergedSettings } from "./workspace-settings.ts"
 
@@ -303,6 +306,41 @@ export const AdminReadsLive = Layer.effect(
           .from(workspaceMembers)
           .pipe(
             Effect.map((rows) => rows.map((row) => row.userId as UserId)),
+            Effect.orDie,
+          ),
+      // Same rule as `AccessStore.workspaceRole`: deactivated people hold no role.
+      listActiveMemberRoles: (userIds) =>
+        db
+          .select({ userId: workspaceMembers.userId, role: workspaceMembers.role })
+          .from(workspaceMembers)
+          .innerJoin(userProfiles, eq(userProfiles.userId, workspaceMembers.userId))
+          .where(
+            and(inArray(workspaceMembers.userId, [...userIds]), isNull(userProfiles.deactivatedAt)),
+          )
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ userId: row.userId as UserId, role: row.role })),
+            ),
+            Effect.orDie,
+          ),
+      listTeamMemberships: (userIds) =>
+        db
+          .select({ userId: teamMembers.userId, teamId: teamMembers.teamId })
+          .from(teamMembers)
+          .where(inArray(teamMembers.userId, [...userIds]))
+          .pipe(
+            Effect.map((rows) =>
+              rows.map((row) => ({ userId: row.userId as UserId, teamId: row.teamId })),
+            ),
+            Effect.orDie,
+          ),
+      listRolesOn: (userIds, entityId) =>
+        db
+          .execute<{ user_id: string; role: ResourceRole }>(rolesOnEntities(userIds, [entityId]))
+          .pipe(
+            Effect.map((result) =>
+              result.rows.map((row) => ({ userId: row.user_id as UserId, role: row.role })),
+            ),
             Effect.orDie,
           ),
       countPendingInvites: (now) =>

@@ -58,8 +58,10 @@ export const overview = Effect.gen(function* () {
   }
 
   const memberIds = yield* reads.listMemberIds()
-  const roles = yield* Effect.forEach(memberIds, (userId) => authz.workspaceRole(userId))
-  const active = roles.filter((role) => role !== null)
+  const active =
+    memberIds.length === 0
+      ? []
+      : (yield* reads.listActiveMemberRoles(memberIds)).map((row) => row.role)
 
   const pendingInvites = yield* reads.countPendingInvites(new Date())
   const trailEvents = yield* reads.countTrailEvents()
@@ -91,13 +93,17 @@ const toGrant = (row: GrantRow, source: "direct" | "team" | "role" | "inherited"
 /** Members the listed grants reach, each with the highest role among them. */
 const reachedBy = (grants: ReadonlyArray<GrantRow>, members: ReadonlyArray<UserId>) =>
   Effect.gen(function* () {
-    const authz = yield* Authz
     const reads = yield* AdminReads
+    if (members.length === 0) return []
+    const workspaceRoles = new Map(
+      (yield* reads.listActiveMemberRoles(members)).map((row) => [row.userId, row.role]),
+    )
+    const teamsOf = Map.groupBy(yield* reads.listTeamMemberships(members), (row) => row.userId)
     const reached: Array<{ userId: UserId; role: ResourceRole }> = []
     for (const userId of members) {
-      const workspaceRole = yield* authz.workspaceRole(userId)
-      if (workspaceRole === null) continue
-      const teamIds = new Set((yield* reads.listTeamsOf(userId)).map((team) => team.teamId))
+      const workspaceRole = workspaceRoles.get(userId)
+      if (workspaceRole === undefined) continue
+      const teamIds = new Set((teamsOf.get(userId) ?? []).map((team) => team.teamId))
       let role: ResourceRole | null = null
       for (const grant of grants) {
         const reaches =
@@ -156,11 +162,15 @@ export const accessItem = (entityId: EntityId) =>
     const members = yield* reads.listMemberIds()
     const effective: Array<{ userId: UserId; role: ResourceRole }> = []
     if (hiddenAncestor) effective.push(...(yield* reachedBy(grants, members)))
-    else
+    else if (members.length > 0) {
+      const roles = new Map(
+        (yield* reads.listRolesOn(members, entityId)).map((row) => [row.userId, row.role]),
+      )
       for (const userId of members) {
-        const role = yield* authz.roleOn(userId, entityId)
-        if (role !== null) effective.push({ userId, role })
+        const role = roles.get(userId)
+        if (role !== undefined) effective.push({ userId, role })
       }
+    }
 
     return {
       entityId,
