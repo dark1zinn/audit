@@ -22,6 +22,7 @@ import { Mailer } from "../notifications/mail.ts"
 import { cleanupOrphanedFiles } from "../files/cleanup.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity } from "../entities.ts"
+import { FileContent } from "../files/commands.ts"
 import { cleanFileName } from "../files/media.ts"
 import { MediaProcessor } from "../files/ports.ts"
 import { fileLimits } from "../files/queries.ts"
@@ -227,7 +228,7 @@ const LOGO_MIMES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/web
  * Only PNG, JPEG and WebP are accepted; the MIME type is sniffed from the bytes.
  */
 export const uploadLogo = Command.make("admin.uploadLogo", {
-  input: Schema.Struct({ name: Schema.String, bytes: Schema.Uint8Array }),
+  input: Schema.Struct({ name: Schema.String, content: FileContent }),
   output: FileRef,
   authorize: () => requireSettings(),
   run: (input) =>
@@ -235,7 +236,7 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
       const store = yield* AdminStore
       const blobs = yield* BlobStore
       const userId = yield* currentUser("admin.uploadLogo")
-      const size = input.bytes.byteLength
+      const size = input.content.size
       if (size === 0) {
         return yield* new ValidationError({ message: "The logo is empty", field: "file" })
       }
@@ -253,7 +254,7 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
         })
       }
       const media = yield* MediaProcessor
-      const mime = yield* media.sniffMime(input.bytes)
+      const mime = yield* media.sniffMime(input.content)
       if (!LOGO_MIMES.includes(mime)) {
         return yield* new ValidationError({
           message: "The logo must be a PNG, JPEG or WebP image",
@@ -262,12 +263,12 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
       }
 
       const name = cleanFileName(input.name)
-      const sha256 = yield* media.sha256Hex(input.bytes)
+      const sha256 = yield* media.sha256Hex(input.content)
       const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
 
       // Blob first, as uploadFile does: a failed insert leaves an unreferenced blob, not a dangling row.
-      yield* blobs.put(storageKey, input.bytes).pipe(Effect.orDie)
+      yield* blobs.put(storageKey, input.content).pipe(Effect.orDie)
       yield* createEntity({
         id,
         type: "file",

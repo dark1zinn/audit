@@ -58,7 +58,7 @@ const attach = (parentId: string, name: string) =>
   runAs(
     database,
     owner.actor,
-  )(uploadFile.execute({ parentId: parentId as EntityId, name, bytes: PDF_BYTES }))
+  )(uploadFile.execute({ parentId: parentId as EntityId, name, content: new Blob([PDF_BYTES]) }))
 
 /** A task with a comment, and a file attached to that comment. */
 const taskWithCommentFile = async (title: string) => {

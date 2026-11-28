@@ -28,7 +28,10 @@ const body = (text: string) => ({
 })
 
 const upload = (name: string) =>
-  runAs(database, owner.actor)(uploadFile.execute({ parentId: projectId, name, bytes: PDF_BYTES }))
+  runAs(
+    database,
+    owner.actor,
+  )(uploadFile.execute({ parentId: projectId, name, content: new Blob([PDF_BYTES]) }))
 
 const blobAt = (key: string) =>
   database.runtime.runPromise(

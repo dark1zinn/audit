@@ -51,7 +51,13 @@ describe("moving a doc out of a project", () => {
     const docFile = await runAs(
       database,
       owner.actor,
-    )(uploadFile.execute({ parentId: docId as EntityId, name: "doc.pdf", bytes: PDF_BYTES }))
+    )(
+      uploadFile.execute({
+        parentId: docId as EntityId,
+        name: "doc.pdf",
+        content: new Blob([PDF_BYTES]),
+      }),
+    )
     const commentFile = await runAs(
       database,
       owner.actor,
@@ -59,7 +65,7 @@ describe("moving a doc out of a project", () => {
       uploadFile.execute({
         parentId: comment.id as EntityId,
         name: "comment.pdf",
-        bytes: PDF_BYTES,
+        content: new Blob([PDF_BYTES]),
       }),
     )
 

@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_LIMIT_MB } from "@audit/domain/identity/schema"
 import type { Context } from "hono"
 import type { AppEnv } from "./env.ts"
 
@@ -6,6 +7,18 @@ import type { AppEnv } from "./env.ts"
  * strings (doc import, calendar import); escaped as `\uXXXX` that is up to 12 MB.
  */
 export const JSON_BODY_LIMIT = 16 * 1024 * 1024
+
+/** Allowance for multipart framing on top of an uploaded file. */
+export const MULTIPART_OVERHEAD_BYTES = 1024 * 1024
+
+/**
+ * The server-wide request body cap (Bun's `maxRequestBodySize`): the largest upload any workspace
+ * setting allows. Each route enforces its own, usually smaller, limit while it streams the body.
+ */
+export const MAX_REQUEST_BODY_BYTES = Math.max(
+  JSON_BODY_LIMIT,
+  MAX_UPLOAD_LIMIT_MB * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES,
+)
 
 /**
  * Reads the request body, giving up as soon as it grows past `maxBytes`. The count is of bytes

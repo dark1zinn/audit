@@ -36,27 +36,37 @@ const requireSystem = (action: string) =>
     }
   })
 
+/**
+ * Uploaded content as a `Blob`, typically a file staged on disk, so it is read as a stream and
+ * never held in memory whole. It has no JSON form: upload routes carry no idempotency key.
+ */
+export const FileContent = Schema.instanceOf(Blob)
+
 export const UploadFileInput = Schema.Struct({
   parentId: EntityId,
   name: Schema.String,
-  bytes: Schema.Uint8Array,
+  content: FileContent,
 })
 
 /**
- * Stores an uploaded file. Editors upload onto documents, tasks and the like; commenters may
- * attach to comments and messages. The MIME type is sniffed from the bytes.
+ * Whether the actor may upload onto `parentId`: editors upload onto documents, tasks and the like;
+ * commenters may attach to comments and messages. Needs no upload content, so routes check it
+ * before they read the request body.
  */
+export const authorizeUpload = (parentId: EntityId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    const parent = yield* parentRow(parentId)
+    const commentable = parent.type === "comment" || parent.type === "message"
+    yield* authz.requireOn(commentable ? "file.comment" : "file.create", parentId)
+    if (parent.projectId !== null) yield* assertWritable(parent.projectId)
+  })
+
+/** Stores an uploaded file (see `authorizeUpload`). The MIME type is sniffed from the content. */
 export const uploadFile = Command.make("file.upload", {
   input: UploadFileInput,
   output: FileRef,
-  authorize: (input) =>
-    Effect.gen(function* () {
-      const authz = yield* Authz
-      const parent = yield* parentRow(input.parentId)
-      const commentable = parent.type === "comment" || parent.type === "message"
-      yield* authz.requireOn(commentable ? "file.comment" : "file.create", input.parentId)
-      if (parent.projectId !== null) yield* assertWritable(parent.projectId)
-    }),
+  authorize: (input) => authorizeUpload(input.parentId),
   run: (input) =>
     Effect.gen(function* () {
       const store = yield* FileStore
@@ -64,7 +74,7 @@ export const uploadFile = Command.make("file.upload", {
       const userId = yield* currentUser("file.upload")
       const parent = yield* parentRow(input.parentId)
       const limits = yield* fileLimits
-      const size = input.bytes.byteLength
+      const size = input.content.size
       if (size === 0) {
         return yield* new ValidationError({ message: "The file is empty", field: "file" })
       }
@@ -84,15 +94,15 @@ export const uploadFile = Command.make("file.upload", {
 
       const name = cleanFileName(input.name)
       const media = yield* MediaProcessor
-      const mime = yield* media.sniffMime(input.bytes)
-      const sha256 = yield* media.sha256Hex(input.bytes)
-      const thumbnail = yield* media.thumbnail(input.bytes, mime)
+      const mime = yield* media.sniffMime(input.content)
+      const sha256 = yield* media.sha256Hex(input.content)
+      const thumbnail = yield* media.thumbnail(input.content, mime)
       const id = yield* newId<FileId>()
       const storageKey = `originals/${id}`
       const thumbnailKey = thumbnail === null ? null : `thumbnails/${id}.webp`
 
       // Blobs go first: a failed insert leaves an unreferenced blob, never a row without bytes.
-      yield* blobs.put(storageKey, input.bytes).pipe(Effect.orDie)
+      yield* blobs.put(storageKey, input.content).pipe(Effect.orDie)
       if (thumbnail !== null && thumbnailKey !== null) {
         yield* blobs.put(thumbnailKey, thumbnail).pipe(Effect.orDie)
       }

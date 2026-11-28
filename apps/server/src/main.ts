@@ -22,6 +22,7 @@ import { makeInfrastructureLayer } from "./composition/layers.ts"
 import { jobWorkersLayer } from "./presentation/jobs/workers.ts"
 import { Presence } from "@audit/application/realtime/presence"
 import { createHttpApp } from "./presentation/http/app.ts"
+import { MAX_REQUEST_BODY_BYTES } from "./presentation/http/body.ts"
 import { RpcUpgrade, rpcLayer } from "./presentation/realtime/rpc.ts"
 import { type RpcSocketData, rpcSocketHandlers } from "./presentation/realtime/websocket.ts"
 import type { SocketData } from "./presentation/socket-data.ts"
@@ -154,6 +155,9 @@ export const startServer = async (
     // idle timeouts (Traefik 90 s, nginx 60 s), so the proxy closes first; if the app closed first,
     // a request racing the close would fail (a POST becomes a 502 at the proxy).
     idleTimeout: 120,
+    // Bun's default (128 MiB) would refuse uploads a workspace may allow; routes stream the body
+    // and enforce their own limits, so this is only the outer bound.
+    maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
     fetch: (request, bunServer) => app.fetch(request, { server: bunServer }),
     websocket: {
       // One message carries at most a whole doc's Yjs state (a first sync) plus its framing; RPC

@@ -7,15 +7,15 @@ import type { EntityId, FileId, ProjectId, UserId } from "@audit/domain/ids"
 import { Context, type Effect } from "effect"
 
 export interface MediaProcessorShape {
-  /** Hex SHA-256 of the bytes. */
-  readonly sha256Hex: (bytes: Uint8Array) => Effect.Effect<string>
+  /** Hex SHA-256 of the content, read as a stream. */
+  readonly sha256Hex: (content: Blob) => Effect.Effect<string>
   /**
    * A WebP thumbnail of an image, or `null` when there is none: unsupported formats, undecodable
    * data and oversized images all go without one.
    */
-  readonly thumbnail: (bytes: Uint8Array, mime: string) => Effect.Effect<Uint8Array | null>
-  /** The type a file is served as: sniffed from its bytes, else plain text or opaque binary. */
-  readonly sniffMime: (bytes: Uint8Array) => Effect.Effect<string>
+  readonly thumbnail: (content: Blob, mime: string) => Effect.Effect<Uint8Array | null>
+  /** The type a file is served as: sniffed from its first bytes, else plain text or opaque binary. */
+  readonly sniffMime: (content: Blob) => Effect.Effect<string>
 }
 
 export class MediaProcessor extends Context.Service<MediaProcessor, MediaProcessorShape>()(

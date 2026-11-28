@@ -1,12 +1,16 @@
 /**
- * Uploaded-byte processing: MIME sniffing (file-type), SHA-256 and WebP thumbnails (Bun.Image).
+ * Uploaded-content processing: MIME sniffing (file-type), SHA-256 and WebP thumbnails (Bun.Image).
+ * Content arrives as a `Blob` (usually a file staged on disk) and is read as a stream or a prefix,
+ * never whole, except to decode an image of bounded size for its thumbnail.
  */
 import { MediaProcessor } from "@audit/application/files/ports"
 import { Effect, Layer } from "effect"
-import { fileTypeFromBuffer } from "file-type"
+import { fileTypeFromBlob } from "file-type"
 
 /** Images above this many pixels get no thumbnail (decoding them costs too much memory). */
 const THUMBNAIL_MAX_PIXELS = 40_000_000
+/** Image files above this size get no thumbnail: decoding reads the whole file into memory. */
+const THUMBNAIL_MAX_BYTES = 64 * 1024 * 1024
 const THUMBNAIL_SIZE = 512
 const THUMBNAIL_MIMES: Record<string, true> = {
   "image/png": true,
@@ -16,11 +20,11 @@ const THUMBNAIL_MIMES: Record<string, true> = {
   "image/bmp": true,
 }
 
-/** The type a file is served as: sniffed from its bytes, else plain text or opaque binary. */
-const sniffMime = async (bytes: Uint8Array): Promise<string> => {
-  const detected = await fileTypeFromBuffer(bytes)
+/** The type a file is served as: sniffed from its first bytes, else plain text or opaque binary. */
+const sniffMime = async (content: Blob): Promise<string> => {
+  const detected = await fileTypeFromBlob(content)
   if (detected !== undefined) return detected.mime
-  const sample = bytes.subarray(0, 8192)
+  const sample = await content.slice(0, 8192).bytes()
   if (sample.includes(0)) return "application/octet-stream"
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(sample)
@@ -30,17 +34,20 @@ const sniffMime = async (bytes: Uint8Array): Promise<string> => {
   }
 }
 
-const sha256Hex = (bytes: Uint8Array): string =>
-  new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+const sha256Hex = async (content: Blob): Promise<string> => {
+  const hasher = new Bun.CryptoHasher("sha256")
+  for await (const chunk of content.stream()) hasher.update(chunk)
+  return hasher.digest("hex")
+}
 
 /**
  * A WebP thumbnail of an image, or `null` when there is none: unsupported formats, undecodable
- * data and images over the pixel cap all just go without one.
+ * data and images over the size or pixel cap all just go without one.
  */
-const makeThumbnail = async (bytes: Uint8Array, mime: string): Promise<Uint8Array | null> => {
-  if (THUMBNAIL_MIMES[mime] !== true) return null
+const makeThumbnail = async (content: Blob, mime: string): Promise<Uint8Array | null> => {
+  if (THUMBNAIL_MIMES[mime] !== true || content.size > THUMBNAIL_MAX_BYTES) return null
   try {
-    return await new Bun.Image(bytes, { maxPixels: THUMBNAIL_MAX_PIXELS })
+    return await new Bun.Image(content, { maxPixels: THUMBNAIL_MAX_PIXELS })
       .resize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 80 })
       .bytes()
@@ -50,7 +57,7 @@ const makeThumbnail = async (bytes: Uint8Array, mime: string): Promise<Uint8Arra
 }
 
 export const mediaProcessorLayer = Layer.succeed(MediaProcessor, {
-  sha256Hex: (bytes) => Effect.sync(() => sha256Hex(bytes)),
-  thumbnail: (bytes, mime) => Effect.promise(() => makeThumbnail(bytes, mime)),
-  sniffMime: (bytes) => Effect.promise(() => sniffMime(bytes)),
+  sha256Hex: (content) => Effect.promise(() => sha256Hex(content)),
+  thumbnail: (content, mime) => Effect.promise(() => makeThumbnail(content, mime)),
+  sniffMime: (content) => Effect.promise(() => sniffMime(content)),
 })

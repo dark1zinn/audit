@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createProject } from "@audit/application/projects/commands"
 import { defaultWorkspaceSettings } from "@audit/domain/identity/schema"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
-import { PASSWORD, setupWorkspace } from "@audit/testkit/fixtures"
+import { addPerson, PASSWORD, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { type RunningServer, startServer } from "../src/main.ts"
 
 let db: TestDatabase
@@ -13,6 +14,10 @@ let origin: string
 let webDist: string
 /** The owner's session cookie. */
 let cookie: string
+/** A plain member's session cookie. */
+let memberCookie: string
+/** A project the owner may upload onto. */
+let projectId: string
 
 const freePort = (): number => {
   const probe = Bun.serve({ port: 0, fetch: () => new Response() })
@@ -36,17 +41,28 @@ beforeAll(async () => {
     { gracefulStopMs: 500 },
   )
   const owner = await setupWorkspace(db)
-  const signIn = await fetch(`${origin}/api/auth/sign-in/email`, {
+  const member = await addPerson(db, owner, "Shell Member", "member")
+  cookie = await signIn(owner.email)
+  memberCookie = await signIn(member.email)
+  const project = await runAs(
+    db,
+    owner.actor,
+  )(createProject.execute({ key: "SHELL", name: "Shell", visibility: "workspace" }))
+  projectId = project.id
+}, 60_000)
+
+const signIn = async (email: string): Promise<string> => {
+  const response = await fetch(`${origin}/api/auth/sign-in/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin },
-    body: JSON.stringify({ email: owner.email, password: PASSWORD }),
+    body: JSON.stringify({ email, password: PASSWORD }),
   })
-  expect(signIn.status).toBe(200)
-  cookie = signIn.headers
+  expect(response.status).toBe(200)
+  return response.headers
     .getSetCookie()
     .map((value) => value.split(";")[0])
     .join("; ")
-}, 60_000)
+}
 
 afterAll(async () => {
   await running?.stop()
@@ -65,6 +81,58 @@ const chunked = (bytes: Uint8Array) => {
       offset += size
     },
   })
+}
+
+const BOUNDARY = "audit-test-boundary"
+const CHUNK = 1024 * 1024
+
+/** A multipart body whose `file` part is `size` zero bytes, generated as it is sent. */
+const multipartOf = (name: string, size: number) => {
+  const encoder = new TextEncoder()
+  const head = encoder.encode(
+    `--${BOUNDARY}\r\ncontent-disposition: form-data; name="file"; filename="${name}"\r\n` +
+      "content-type: application/octet-stream\r\n\r\n",
+  )
+  const tail = encoder.encode(`\r\n--${BOUNDARY}--\r\n`)
+  const zeros = new Uint8Array(CHUNK)
+  let sent = -1
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent === -1) {
+        controller.enqueue(head)
+        sent = 0
+      } else if (sent < size) {
+        const length = Math.min(CHUNK, size - sent)
+        controller.enqueue(zeros.subarray(0, length))
+        sent += length
+      } else {
+        controller.enqueue(tail)
+        controller.close()
+      }
+    },
+  })
+}
+
+/** A multipart body that starts and never ends: only a route that answers first can reply. */
+const endless = () =>
+  new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        new TextEncoder().encode(
+          `--${BOUNDARY}\r\ncontent-disposition: form-data; name="file"; filename="x.bin"\r\n\r\n`,
+        ),
+      )
+    },
+    pull: () => new Promise<void>(() => undefined),
+  })
+
+const setUploadLimitMb = async (uploadLimitMb: number) => {
+  const response = await fetch(`${origin}/api/workspace`, {
+    method: "PATCH",
+    headers: { cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ settings: { ...defaultWorkspaceSettings, uploadLimitMb } }),
+  })
+  expect(response.status).toBe(200)
 }
 
 const SECURITY_HEADERS = [
@@ -136,18 +204,12 @@ describe("HTTP shell", () => {
   })
 
   test("an upload over the limit is refused by its bytes, even chunked without a length", async () => {
-    const settings = await fetch(`${origin}/api/workspace`, {
-      method: "PATCH",
-      headers: { cookie, origin, "content-type": "application/json" },
-      body: JSON.stringify({ settings: { ...defaultWorkspaceSettings, uploadLimitMb: 1 } }),
-    })
-    expect(settings.status).toBe(200)
+    await setUploadLimitMb(1)
     // A well-formed form, so only the size can refuse it: 1 MB limit + 1 MB multipart allowance.
     const form = new FormData()
-    form.set("parentId", Bun.randomUUIDv7())
     form.set("file", new File([new Uint8Array(3 * 1024 * 1024)], "big.bin"))
     const encoded = new Response(form)
-    const response = await fetch(`${origin}/api/files`, {
+    const response = await fetch(`${origin}/api/files?parentId=${projectId}`, {
       method: "POST",
       headers: { cookie, origin, "content-type": encoded.headers.get("content-type") ?? "" },
       body: chunked(new Uint8Array(await encoded.arrayBuffer())),
@@ -158,6 +220,50 @@ describe("HTTP shell", () => {
       message: "The file is larger than the upload limit",
     })
   })
+
+  test("an upload onto a parent the user cannot see is refused before its body is read", async () => {
+    const response = await fetch(`${origin}/api/files?parentId=${Bun.randomUUIDv7()}`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
+      body: endless(),
+      signal: AbortSignal.timeout(5_000),
+    })
+    expect(response.status).toBe(404)
+  })
+
+  test("a logo from a member is refused before its body is read", async () => {
+    const response = await fetch(`${origin}/api/admin/branding/logo`, {
+      method: "POST",
+      headers: {
+        cookie: memberCookie,
+        origin,
+        "content-type": `multipart/form-data; boundary=${BOUNDARY}`,
+      },
+      body: endless(),
+      signal: AbortSignal.timeout(5_000),
+    })
+    expect(response.status).toBe(403)
+  })
+
+  test("an upload above Bun's default body cap streams to disk and is stored intact", async () => {
+    await setUploadLimitMb(200)
+    const size = 130 * 1024 * 1024
+    const response = await fetch(`${origin}/api/files?parentId=${projectId}`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
+      body: multipartOf("large.bin", size),
+    })
+    expect(response.status).toBe(201)
+    const ref = (await response.json()) as { id: string; size: number }
+    expect(ref.size).toBe(size)
+    const [row] = await db.superuser`select sha256 from files where id = ${ref.id}`
+    const expected = new Bun.CryptoHasher("sha256")
+    const zeros = new Uint8Array(CHUNK)
+    for (let sent = 0; sent < size; sent += CHUNK) {
+      expected.update(zeros.subarray(0, Math.min(CHUNK, size - sent)))
+    }
+    expect(row.sha256).toBe(expected.digest("hex"))
+  }, 60_000)
 
   test("a JSON body over 16 MiB is refused with 413", async () => {
     const response = await fetch(`${origin}/api/docs/import`, {

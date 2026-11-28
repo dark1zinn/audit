@@ -12,12 +12,14 @@ const tagByStatus: Record<number, string> = {
   429: "RateLimited",
 }
 
-/** Uploads a file attached to `parentId` (a doc). Multipart, so it sits outside the typed client. */
+/**
+ * Uploads a file attached to `parentId` (a doc). Multipart, so it sits outside the typed client.
+ * The parent goes in the query, so the server checks permission before it reads the file.
+ */
 export const uploadFile = async (file: File, parentId: EntityId): Promise<FileRef> => {
   const form = new FormData()
   form.append("file", file)
-  form.append("parentId", parentId)
-  return postFile("/api/files", form)
+  return postFile(`/api/files?${new URLSearchParams({ parentId })}`, form)
 }
 
 /** Uploads the workspace logo; the server stores it and points the workspace at the new file. */

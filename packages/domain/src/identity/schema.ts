@@ -55,6 +55,9 @@ export const SignupPolicy = Schema.Struct({
 })
 export type SignupPolicy = typeof SignupPolicy.Type
 
+/** The largest per-file upload limit a workspace may set, in MB. */
+export const MAX_UPLOAD_LIMIT_MB = 1024
+
 export const WorkspaceSettings = Schema.Struct({
   membersCanInvite: Schema.Boolean,
   twoFactorPolicy: TwoFactorPolicy,
@@ -68,7 +71,7 @@ export const WorkspaceSettings = Schema.Struct({
   messageRetentionDays: Schema.NullOr(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })),
   ),
-  uploadLimitMb: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1024 })),
+  uploadLimitMb: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_UPLOAD_LIMIT_MB })),
   storageQuotaGb: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
   /** Soft-deleted files are purged after this many days. */
   softDeleteRetentionDays: Schema.optionalKey(

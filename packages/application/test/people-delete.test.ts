@@ -97,7 +97,7 @@ describe("people.deleteMember", () => {
       uploadFile.execute({
         parentId: doc.id as EntityId,
         name: "gus.txt",
-        bytes: new TextEncoder().encode("Gus was here"),
+        content: new Blob([new TextEncoder().encode("Gus was here")]),
       }),
     )
     const [conversation] = await database.superuser`

@@ -59,7 +59,7 @@ describe("archived projects reject content writes", () => {
       uploadFile.execute({
         parentId: projectId,
         name: "late.pdf",
-        bytes: new TextEncoder().encode("%PDF-1.4\n"),
+        content: new Blob([new TextEncoder().encode("%PDF-1.4\n")]),
       }),
     )
     expect(Exit.isFailure(uploaded)).toBe(true)

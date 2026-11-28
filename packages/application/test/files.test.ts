@@ -31,7 +31,10 @@ const failureTag = (exit: Exit.Exit<unknown, unknown>) =>
     : "success"
 
 const upload = (by: Person, bytes: Uint8Array, name: string) =>
-  runAs(database, by.actor)(uploadFile.execute({ parentId: projectId as EntityId, name, bytes }))
+  runAs(
+    database,
+    by.actor,
+  )(uploadFile.execute({ parentId: projectId as EntityId, name, content: new Blob([bytes]) }))
 
 beforeAll(async () => {
   database = await makeTestDatabase()
@@ -71,7 +74,7 @@ describe("file upload", () => {
       uploadFile.execute({
         parentId: projectId as EntityId,
         name: "empty.txt",
-        bytes: new Uint8Array(),
+        content: new Blob([new Uint8Array()]),
       }),
     )
     expect(failureTag(exit)).toBe("ValidationError")
@@ -81,7 +84,13 @@ describe("file upload", () => {
     const exit = await exitAs(
       database,
       guest.actor,
-    )(uploadFile.execute({ parentId: projectId as EntityId, name: "x.txt", bytes: PDF_BYTES }))
+    )(
+      uploadFile.execute({
+        parentId: projectId as EntityId,
+        name: "x.txt",
+        content: new Blob([PDF_BYTES]),
+      }),
+    )
     expect(failureTag(exit)).not.toBe("success")
   })
 })
@@ -122,7 +131,13 @@ describe("file purge and orphan cleanup", () => {
     const ref = await runAs(
       database,
       owner.actor,
-    )(uploadFile.execute({ parentId: doomedId as EntityId, name: "doomed.pdf", bytes: PDF_BYTES }))
+    )(
+      uploadFile.execute({
+        parentId: doomedId as EntityId,
+        name: "doomed.pdf",
+        content: new Blob([PDF_BYTES]),
+      }),
+    )
     await runAs(database, system)(softDeleteEntity(doomedId as EntityId))
 
     // First pass only stamps the file; it is not yet past the retention window.
@@ -155,7 +170,13 @@ describe("file purge and orphan cleanup", () => {
     const ref = await runAs(
       database,
       owner.actor,
-    )(uploadFile.execute({ parentId: comebackId as EntityId, name: "kept.pdf", bytes: PDF_BYTES }))
+    )(
+      uploadFile.execute({
+        parentId: comebackId as EntityId,
+        name: "kept.pdf",
+        content: new Blob([PDF_BYTES]),
+      }),
+    )
     await runAs(
       database,
       owner.actor,

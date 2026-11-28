@@ -65,7 +65,7 @@ describe("people.exportMine", () => {
       uploadFile.execute({
         parentId: doc.id as EntityId,
         name: "fay.txt",
-        bytes: new TextEncoder().encode("Fay's file"),
+        content: new Blob([new TextEncoder().encode("Fay's file")]),
       }),
     )
     const [conversation] = await database.superuser`
