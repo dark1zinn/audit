@@ -169,8 +169,9 @@ export const PurgedFile = Schema.Struct({
 })
 
 /**
- * Deletes a file's row and tombstones its entity; the caller removes the blobs after commit.
- * System only: users cannot purge.
+ * Deletes an orphaned file's row and tombstones its entity; the caller removes the blobs after
+ * commit. The orphan condition is checked again under the file's row lock: a file whose parent
+ * came back since cleanup listed it is not found, and stays. System only: users cannot purge.
  */
 export const purgeFile = Command.make("file.purge", {
   input: PurgeFileInput,
@@ -179,8 +180,10 @@ export const purgeFile = Command.make("file.purge", {
   run: (input) =>
     Effect.gen(function* () {
       const store = yield* FileStore
-      const row = yield* store.findPurgeable(input.fileId)
-      if (row === undefined) return yield* new NotFound({ entity: "file", id: input.fileId })
+      const row = yield* store.lockForPurge(input.fileId)
+      if (row === undefined || !row.unreferenced || !row.orphaned) {
+        return yield* new NotFound({ entity: "file", id: input.fileId })
+      }
       yield* store.deleteFile(input.fileId)
       yield* softDeleteEntity(input.fileId)
       yield* record({

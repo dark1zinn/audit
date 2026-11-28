@@ -47,14 +47,22 @@ export interface PurgeableFile {
   readonly storageKey: string
   readonly thumbnailKey: string | null
   readonly projectId: ProjectId | null
+  /** Marked by the orphan job (`unreferenced_at` set). */
+  readonly unreferenced: boolean
+  /** The file's entity, or an entity above it, is soft-deleted. */
+  readonly orphaned: boolean
 }
 
 export interface FileStoreShape {
   /** The entity a file would hang off, deleted or not; `undefined` when there is no such entity. */
   readonly findParent: (id: EntityId) => Effect.Effect<FileParent | undefined>
   readonly insertFile: (file: NewFile) => Effect.Effect<void>
-  /** The file row joined to its entity (deleted entities included). */
-  readonly findPurgeable: (id: FileId) => Effect.Effect<PurgeableFile | undefined>
+  /**
+   * Locks the file row (`FOR UPDATE`), then reads it joined to its entity (deleted entities
+   * included), with whether it is still marked unreferenced and still orphaned as of after the
+   * lock. Must run inside `Transactions.withTransaction`.
+   */
+  readonly lockForPurge: (id: FileId) => Effect.Effect<PurgeableFile | undefined>
   readonly deleteFile: (id: FileId) => Effect.Effect<void>
   /**
    * Stamps `unreferenced_at = at` on unmarked files whose own entity, or any entity above it along

@@ -112,14 +112,47 @@ describe("file download", () => {
 describe("file purge and orphan cleanup", () => {
   test("only the system actor may purge, and purge removes the row", async () => {
     const ref = await upload(owner, PDF_BYTES, "purge-me.pdf")
+    await runAs(database, system)(softDeleteEntity(ref.id as EntityId))
+    await database.superuser`update files set unreferenced_at = now() where id = ${ref.id}`
     const denied = await exitAs(database, owner.actor)(purgeFile.execute({ fileId: ref.id }))
     expect(failureTag(denied)).toBe("Forbidden")
 
     const removed = await runAs(database, system)(purgeFile.execute({ fileId: ref.id }))
     expect(removed.storageKey).toBe(`originals/${ref.id}`)
     expect(removed.thumbnailKey).toBeNull()
-    const gone = await exitAs(database, owner.actor)(openFile(ref.id, "original"))
-    expect(failureTag(gone)).toBe("NotFound")
+    const [row] = await database.superuser`select id from files where id = ${ref.id}`
+    expect(row).toBeUndefined()
+  })
+
+  test("a file whose parent comes back after cleanup listed it is not purged", async () => {
+    const parent = await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "FILESC", name: "Racer", visibility: "workspace" }))
+    const parentId = parent.id as ProjectId
+    const ref = await runAs(
+      database,
+      owner.actor,
+    )(
+      uploadFile.execute({
+        parentId: parentId as EntityId,
+        name: "raced.pdf",
+        content: new Blob([PDF_BYTES]),
+      }),
+    )
+    await runAs(
+      database,
+      owner.actor,
+    )(deleteProject.execute({ projectId: parentId, confirm: "FILESC" }))
+    await runAs(database, system)(cleanupOrphanedFiles)
+    await database.superuser`
+      update files set unreferenced_at = now() - interval '8 days' where id = ${ref.id}`
+    // Cleanup has listed the file as due; the project is restored before the purge runs.
+    await runAs(database, owner.actor)(restoreProject.execute({ projectId: parentId }))
+    const exit = await exitAs(database, system)(purgeFile.execute({ fileId: ref.id }))
+    expect(failureTag(exit)).toBe("NotFound")
+    const [row] = await database.superuser`select id from files where id = ${ref.id}`
+    expect(row?.id).toBe(ref.id)
   })
 
   test("cleanup marks files of a deleted parent, and purges them past retention", async () => {

@@ -31,7 +31,11 @@ export const cleanupOrphanedFiles = Effect.gen(function* () {
   const due = yield* store.listUnreferencedBefore(cutoff)
   let purged = 0
   for (const id of due) {
-    const removed = yield* purgeFile.execute({ fileId: id })
+    // Not found: its parent came back (or it went) since the list was read; it is left alone.
+    const removed = yield* purgeFile
+      .execute({ fileId: id })
+      .pipe(Effect.catchTag("NotFound", () => Effect.succeed(null)))
+    if (removed === null) continue
     yield* deleteBlob(removed.storageKey)
     if (removed.thumbnailKey !== null) yield* deleteBlob(removed.thumbnailKey)
     purged += 1

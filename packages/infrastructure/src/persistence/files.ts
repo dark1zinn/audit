@@ -56,26 +56,32 @@ export const FileStoreLive = Layer.effect(
             scanStatus: file.scanStatus,
           })
           .pipe(Effect.asVoid, Effect.orDie),
-      findPurgeable: (id) =>
-        db
-          .select({
-            name: files.name,
-            storageKey: files.storageKey,
-            thumbnailKey: files.thumbnailKey,
-            projectId: entities.projectId,
-          })
-          .from(files)
-          .innerJoin(entities, eq(entities.id, files.id))
-          .where(eq(files.id, id))
-          .pipe(
-            Effect.map((rows) => {
-              const row = rows[0]
-              return row === undefined
-                ? undefined
-                : { ...row, projectId: row.projectId as ProjectId | null }
-            }),
-            Effect.orDie,
-          ),
+      lockForPurge: (id) =>
+        Effect.gen(function* () {
+          const locked = yield* db
+            .select({ id: files.id })
+            .from(files)
+            .where(eq(files.id, id))
+            .for("update")
+          if (locked.length === 0) return undefined
+          // A separate statement, so it reads what a concurrent restore committed before the lock.
+          const rows = yield* db
+            .select({
+              name: files.name,
+              storageKey: files.storageKey,
+              thumbnailKey: files.thumbnailKey,
+              projectId: entities.projectId,
+              unreferenced: sql<boolean>`${files.unreferencedAt} is not null`,
+              orphaned: sql<boolean>`${fileOrphaned}`,
+            })
+            .from(files)
+            .innerJoin(entities, eq(entities.id, files.id))
+            .where(eq(files.id, id))
+          const row = rows[0]
+          return row === undefined
+            ? undefined
+            : { ...row, projectId: row.projectId as ProjectId | null }
+        }).pipe(Effect.orDie),
       deleteFile: (id) =>
         db.delete(files).where(eq(files.id, id)).pipe(Effect.asVoid, Effect.orDie),
       markOrphaned: (at) =>
