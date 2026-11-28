@@ -66,6 +66,12 @@ export interface FileStoreShape {
    * entity and ancestors were restored since it was marked is left out.
    */
   readonly listUnreferencedBefore: (cutoff: Date) => Effect.Effect<ReadonlyArray<FileId>>
+  /**
+   * Serialises storage-quota checks across the workspace until the transaction ends, so two
+   * uploads cannot both fit under the quota against the same usage. Must run inside
+   * `Transactions.withTransaction`.
+   */
+  readonly lockStorageQuota: () => Effect.Effect<void>
 }
 
 export class FileStore extends Context.Service<FileStore, FileStoreShape>()(

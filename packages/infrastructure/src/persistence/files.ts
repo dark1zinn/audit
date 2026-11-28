@@ -99,6 +99,10 @@ export const FileStoreLive = Layer.effect(
             Effect.map((rows) => rows.map((row) => row.id as FileId)),
             Effect.orDie,
           ),
+      lockStorageQuota: () =>
+        db
+          .execute(sql`select pg_advisory_xact_lock(hashtext('audit:storage-quota'))`)
+          .pipe(Effect.asVoid, Effect.orDie),
     })
   }),
 )

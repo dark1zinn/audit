@@ -22,7 +22,7 @@ import { Mailer } from "../notifications/mail.ts"
 import { cleanupOrphanedFiles } from "../files/cleanup.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity } from "../entities.ts"
-import { FileContent } from "../files/commands.ts"
+import { FileContent, reserveStorage } from "../files/commands.ts"
 import { cleanFileName } from "../files/media.ts"
 import { MediaProcessor } from "../files/ports.ts"
 import { fileLimits } from "../files/queries.ts"
@@ -246,6 +246,7 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
           field: "file",
         })
       }
+      // A fast refusal before the logo is stored; `reserveStorage` decides under the lock.
       const limits = yield* fileLimits
       if (limits.usedBytes + size > limits.quotaBytes) {
         return yield* new ValidationError({
@@ -269,6 +270,7 @@ export const uploadLogo = Command.make("admin.uploadLogo", {
 
       // Blob first, as uploadFile does: a failed insert leaves an unreferenced blob, not a dangling row.
       yield* blobs.put(storageKey, input.content).pipe(Effect.orDie)
+      yield* reserveStorage(size, [storageKey])
       yield* createEntity({
         id,
         type: "file",

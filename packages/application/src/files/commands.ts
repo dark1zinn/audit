@@ -36,6 +36,27 @@ const requireSystem = (action: string) =>
     }
   })
 
+const quotaFull = () =>
+  new ValidationError({ message: "The workspace storage quota is full", field: "file" })
+
+/**
+ * Holds `size` more bytes of the storage quota until the transaction commits: takes the
+ * workspace's quota lock, then re-reads usage, so parallel uploads that each fit alone cannot
+ * together pass the quota. On refusal it removes the blobs the upload already stored.
+ */
+export const reserveStorage = (size: number, storedKeys: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const store = yield* FileStore
+    yield* store.lockStorageQuota()
+    const { usedBytes, quotaBytes } = yield* fileLimits
+    if (usedBytes + size <= quotaBytes) return
+    const blobs = yield* BlobStore
+    yield* Effect.forEach(storedKeys, (key) => Effect.ignore(blobs.delete(key)), {
+      discard: true,
+    })
+    return yield* quotaFull()
+  })
+
 /**
  * Uploaded content as a `Blob`, typically a file staged on disk, so it is read as a stream and
  * never held in memory whole. It has no JSON form: upload routes carry no idempotency key.
@@ -85,12 +106,8 @@ export const uploadFile = Command.make("file.upload", {
           field: "file",
         })
       }
-      if (limits.usedBytes + size > limits.quotaBytes) {
-        return yield* new ValidationError({
-          message: "The workspace storage quota is full",
-          field: "file",
-        })
-      }
+      // A fast refusal before any bytes are stored; `reserveStorage` decides under the lock.
+      if (limits.usedBytes + size > limits.quotaBytes) return yield* quotaFull()
 
       const name = cleanFileName(input.name)
       const media = yield* MediaProcessor
@@ -106,6 +123,7 @@ export const uploadFile = Command.make("file.upload", {
       if (thumbnail !== null && thumbnailKey !== null) {
         yield* blobs.put(thumbnailKey, thumbnail).pipe(Effect.orDie)
       }
+      yield* reserveStorage(size, thumbnailKey === null ? [storageKey] : [storageKey, thumbnailKey])
 
       yield* createEntity({
         id,
