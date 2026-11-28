@@ -12,7 +12,11 @@ import { Effect } from "effect"
 import { readAiSettings } from "./settings.ts"
 import { providerConfigFor } from "./providers.ts"
 
-export const loadAiContext = (userId: UserId, feature: keyof AiFeatureFlags) =>
+/**
+ * AI is on and the person's role may use it. Also guards acting on AI output without a model call,
+ * such as approving a proposal. Returns the settings.
+ */
+export const requireAiAccess = (userId: UserId) =>
   Effect.gen(function* () {
     const authz = yield* Authz
     const settings = yield* readAiSettings
@@ -26,6 +30,12 @@ export const loadAiContext = (userId: UserId, feature: keyof AiFeatureFlags) =>
         message: "Your role may not use AI in this workspace",
       })
     }
+    return settings
+  })
+
+export const loadAiContext = (userId: UserId, feature: keyof AiFeatureFlags) =>
+  Effect.gen(function* () {
+    const settings = yield* requireAiAccess(userId)
     if (!settings.features[feature]) {
       return yield* new Forbidden({ action: "ai.use", message: `AI feature ${feature} is off` })
     }

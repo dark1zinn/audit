@@ -16,6 +16,7 @@ import { record } from "../trail.ts"
 import { Authz } from "../authz.ts"
 import { AiConversationStore, AiProposalStore, type ProposalRecord } from "./ports.ts"
 import { proposalCommands } from "./proposal-commands.ts"
+import { requireAiAccess } from "./guard.ts"
 
 export const PROPOSAL_TTL_MS = 24 * 60 * 60 * 1000
 
@@ -227,7 +228,13 @@ const reload = (proposalId: string) =>
 export const approveProposal = Command.make("ai.proposal.approve", {
   input: Schema.Struct({ proposalId: ProposalId }),
   output: AiProposal,
-  authorize: ({ proposalId }) => ownProposal(proposalId, "ai.proposal.approve").pipe(Effect.asVoid),
+  // AI turned off, or the person's role no longer allowed, since the proposal was made: nothing
+  // the AI drafted runs.
+  authorize: ({ proposalId }) =>
+    Effect.gen(function* () {
+      const row = yield* ownProposal(proposalId, "ai.proposal.approve")
+      yield* requireAiAccess(row.userId as UserId)
+    }),
   run: ({ proposalId }) =>
     Effect.gen(function* () {
       const actor = yield* actingPerson("ai.proposal.approve")

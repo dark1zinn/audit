@@ -225,6 +225,17 @@ afterAll(async () => {
   await database?.drop()
 })
 
+const setEnabled = (enabled: boolean) =>
+  runAs(
+    database,
+    owner.actor,
+  )(
+    Effect.gen(function* () {
+      const db = yield* Db
+      yield* db.update(aiSettings).set({ enabled }).where(eq(aiSettings.id, 1)).pipe(Effect.orDie)
+    }),
+  )
+
 describe("assistant writes", () => {
   test("a write is a proposal; nothing is created until approval", async () => {
     const calls = { count: 0 }
@@ -280,6 +291,31 @@ describe("assistant writes", () => {
         role: "editor",
       }),
     )
+  })
+
+  test("approval after AI is turned off fails and writes nothing", async () => {
+    const conversation = await newConversation(member.actor)
+    const events = await collect(
+      member.actor,
+      modelsWith([callTool("create_task", { columnId, title: "Gated task" }), sayText("ok")]),
+      conversation.id,
+      "create a task Gated task",
+    )
+    const proposal = events.find((event) => event._tag === "ai.chat.proposal")
+    if (proposal === undefined || proposal._tag !== "ai.chat.proposal")
+      throw new Error("no proposal")
+    await setEnabled(false)
+    try {
+      const outcome = await runAsActor(
+        member.actor,
+        modelsWith([sayText("")]),
+        approveProposal.execute({ proposalId: proposal.proposalId }).pipe(Effect.result),
+      )
+      expect(outcome).toMatchObject({ _tag: "Failure", failure: { _tag: "AiUnavailable" } })
+      expect(await countTasks("Gated task")).toBe(0)
+    } finally {
+      await setEnabled(true)
+    }
   })
 
   test("approved write creates the task and the trail shows actor ai on behalf of the user", async () => {
