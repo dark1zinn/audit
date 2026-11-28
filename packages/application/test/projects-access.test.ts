@@ -7,7 +7,8 @@ import {
 import { projectAccess, sidebarProjects } from "@audit/application/projects/queries"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { listTasks } from "@audit/application/tasks/queries"
-import type { ProjectId } from "@audit/domain/ids"
+import { createDoc, grantDocAccess } from "@audit/application/docs/commands"
+import type { DocId, EntityId, ProjectId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Exit, Option } from "effect"
@@ -111,5 +112,51 @@ describe("visibility change removes member access", () => {
     expect(await visibleKeysFor(member)).not.toContain(projectId)
     const denied = await exitAs(database, member.actor)(listTasks(projectId, {}))
     expect(failureTag(denied)).toBe("NotFound")
+  })
+})
+
+describe("who can receive a grant", () => {
+  const grant = (projectId: ProjectId, principalType: "user" | "team", principalId: string) =>
+    exitAs(
+      database,
+      owner.actor,
+    )(grantProjectAccess.execute({ projectId, principalType, principalId, role: "viewer" }))
+
+  test("an unknown person or team is refused", async () => {
+    const { projectId } = await createAs(owner, "GRNTX", "restricted")
+    expect(failureTag(await grant(projectId, "user", crypto.randomUUID()))).toBe("ValidationError")
+    expect(failureTag(await grant(projectId, "team", crypto.randomUUID()))).toBe("ValidationError")
+    const doc = await runAs(
+      database,
+      owner.actor,
+    )(createDoc.execute({ parentId: projectId as string as EntityId, title: "Granted doc" }))
+    const docGrant = await exitAs(
+      database,
+      owner.actor,
+    )(
+      grantDocAccess.execute({
+        docId: doc.id as DocId,
+        principalType: "user",
+        principalId: crypto.randomUUID(),
+        role: "viewer",
+      }),
+    )
+    expect(failureTag(docGrant)).toBe("ValidationError")
+  })
+
+  test("another project's team is refused, the project's own team is accepted", async () => {
+    const { projectId } = await createAs(owner, "GRNTA", "restricted")
+    const other = await createAs(owner, "GRNTB", "restricted")
+    const teamOf = async (id: ProjectId) => {
+      const [row] = await database.superuser<
+        Array<{ id: string }>
+      >`select id from teams where project_id = ${id}`
+      return row!.id
+    }
+    expect(failureTag(await grant(projectId, "team", await teamOf(other.projectId)))).toBe(
+      "ValidationError",
+    )
+    expect(failureTag(await grant(projectId, "team", await teamOf(projectId)))).toBe("success")
+    expect(failureTag(await grant(projectId, "user", member.userId))).toBe("success")
   })
 })

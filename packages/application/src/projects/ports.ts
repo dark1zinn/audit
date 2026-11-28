@@ -246,6 +246,12 @@ export interface ProjectStoreShape {
   ) => Effect.Effect<void>
   /** Deletes every workspace-role grant on the project. */
   readonly deleteRoleGrants: (projectId: ProjectId) => Effect.Effect<void>
+  /** Kind and project of a live team, or `undefined` when there is none. */
+  readonly findLiveTeamScope: (
+    teamId: TeamId,
+  ) => Effect.Effect<
+    { readonly kind: "workspace" | "project"; readonly projectId: ProjectId | null } | undefined
+  >
   /** Position of the project's last board, soft-deleted ones included. */
   readonly findLastBoardPosition: (projectId: ProjectId) => Effect.Effect<string | undefined>
   readonly insertBoard: (board: NewBoard) => Effect.Effect<void>

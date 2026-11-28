@@ -27,7 +27,7 @@ import { Authz } from "../authz.ts"
 import { currentUser } from "../current-user.ts"
 import { checkVersion, createEntity, lockEntity, softDeleteTree, touchEntity } from "../entities.ts"
 import type { EntityChanges } from "../entities.ts"
-import { resolvePrincipal } from "../projects/commands.ts"
+import { resolveGrantee, resolvePrincipal } from "../projects/commands.ts"
 import { assertWritable } from "../projects/read.ts"
 import { diff, emit, record } from "../trail.ts"
 import { contentFingerprint, importMarkdown, replaceDocState, restoreVersion } from "./content.ts"
@@ -482,7 +482,7 @@ export const grantDocAccess = Command.make("doc.access.grant", {
       const userId = yield* currentUser("doc.access.grant")
       const doc = yield* loadDoc(input.docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
-      const principal = yield* resolvePrincipal(input)
+      const principal = yield* resolveGrantee(input, doc.projectId)
       yield* store.deleteAccess(input.docId, principal)
       yield* store.insertAccess({
         docId: input.docId,

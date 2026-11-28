@@ -170,13 +170,44 @@ export const resolvePrincipal = (principal: {
     return { principalType: principal.principalType, principalId: id, principalRole: null } as const
   })
 
+/**
+ * `resolvePrincipal` for a new grant: a person must be an active member, a team a live workspace
+ * team or a team of `projectId` (the project the resource belongs to, `null` outside projects).
+ * Anything else, including another project's team, is refused like an unknown id.
+ */
+export const resolveGrantee = (
+  principal: { readonly principalType: "user" | "team" | "role"; readonly principalId: string },
+  projectId: ProjectId | null,
+) =>
+  Effect.gen(function* () {
+    const resolved = yield* resolvePrincipal(principal)
+    if (resolved.principalType === "user") {
+      const authz = yield* Authz
+      if ((yield* authz.workspaceRole(resolved.principalId as UserId)) === null) {
+        return yield* invalid("Unknown person", "principalId")
+      }
+    }
+    if (resolved.principalType === "team") {
+      const store = yield* ProjectStore
+      const team = yield* store.findLiveTeamScope(resolved.principalId as TeamId)
+      if (team === undefined || (team.kind === "project" && team.projectId !== projectId)) {
+        return yield* invalid("Unknown team", "principalId")
+      }
+    }
+    return resolved
+  })
+
 /** Replaces the principal's grant on a container and rebuilds its materialised access. */
-const grantAccess = (resourceId: EntityId, input: typeof PrincipalInput.Type) =>
+const grantAccess = (
+  resourceId: EntityId,
+  projectId: ProjectId,
+  input: typeof PrincipalInput.Type,
+) =>
   Effect.gen(function* () {
     const store = yield* ProjectStore
     const authz = yield* Authz
     const userId = yield* currentUser("access.grant")
-    const principal = yield* resolvePrincipal(input)
+    const principal = yield* resolveGrantee(input, projectId)
     yield* store.deleteAccessGrant(resourceId, principal)
     yield* store.insertAccessGrants([
       {
@@ -593,7 +624,7 @@ export const grantProjectAccess = Command.make("project.grant", {
     Effect.gen(function* () {
       const userId = yield* currentUser("project.grant")
       const row = yield* projectRow(input.projectId)
-      yield* grantAccess(input.projectId, input)
+      yield* grantAccess(input.projectId, input.projectId, input)
       yield* record({
         action: "project.access_granted",
         entityId: input.projectId,
@@ -809,7 +840,7 @@ export const grantBoardAccess = Command.make("board.grant", {
     Effect.gen(function* () {
       const userId = yield* currentUser("board.grant")
       const projectId = yield* boardProject(input.boardId)
-      yield* grantAccess(input.boardId, input)
+      yield* grantAccess(input.boardId, projectId, input)
       yield* record({
         action: "board.access_granted",
         entityId: input.boardId,

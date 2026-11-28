@@ -397,6 +397,20 @@ export const ProjectStoreLive = Layer.effect(
             and(eq(accessEntries.resourceId, projectId), eq(accessEntries.principalType, "role")),
           )
           .pipe(Effect.asVoid, Effect.orDie),
+      findLiveTeamScope: (teamId) =>
+        db
+          .select({ kind: teams.kind, projectId: teams.projectId })
+          .from(teams)
+          .innerJoin(entities, eq(entities.id, teams.id))
+          .where(and(eq(teams.id, teamId), isNull(entities.deletedAt)))
+          .pipe(
+            Effect.map(([row]) =>
+              row === undefined
+                ? undefined
+                : { kind: row.kind, projectId: row.projectId as ProjectId | null },
+            ),
+            Effect.orDie,
+          ),
       findLastBoardPosition: (projectId) =>
         db
           .select({ position: boards.position })
