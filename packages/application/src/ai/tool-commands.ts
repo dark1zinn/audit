@@ -24,7 +24,7 @@ import { AiReads, type EntityLabel } from "./ports.ts"
 import type { ProposalDraft, ProposalPreview } from "./proposals.ts"
 import { richDocFromText } from "./text.ts"
 import { jsonToText } from "@audit/editor/text"
-import { markdownToJson } from "@audit/editor/markdown"
+import { markdownDoc } from "../rich-text.ts"
 
 // ---- read tools ----
 
@@ -275,6 +275,8 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
     const reads = yield* AiReads
     const doc = yield* reads.findDocForEdit(yield* CurrentActor, docId)
     if (doc === undefined) return yield* notFound
+    // Parsed with the import's limits: Markdown over the doc size cap is refused unparsed.
+    const after = yield* markdownDoc(input.markdown, "markdown")
     return yield* request({
       command: "doc.edit.apply",
       schema: applyDocEdit.input,
@@ -283,7 +285,7 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
       preview: {
         summary: `Replace the content of "${doc.title}"`,
         fields: [{ label: "Document", value: doc.title }],
-        diff: { before: doc.text, after: jsonToText(markdownToJson(input.markdown)) },
+        diff: { before: doc.text, after: jsonToText(after) },
       },
       target: input.docId,
     })

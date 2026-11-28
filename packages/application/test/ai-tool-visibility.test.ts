@@ -102,6 +102,15 @@ describe("propose_doc_edit", () => {
     )(docEditRequest({ docId: doc.id as DocId, markdown: "# Open plan\n\nNew." }))
     expect(JSON.stringify(draft.preview)).toContain("Secret body of Open plan.")
   })
+
+  test("refuses Markdown over the doc size limit before parsing it", async () => {
+    const doc = await importAs("Large plan")
+    const exit = await exitAs(
+      database,
+      memberAi,
+    )(docEditRequest({ docId: doc.id as DocId, markdown: "a".repeat(1024 * 1024 + 1) }))
+    expect(failureTag(exit)).toBe("ValidationError:document is too large")
+  })
 })
 
 describe("create_task", () => {
