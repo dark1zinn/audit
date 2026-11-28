@@ -3,6 +3,7 @@
  * permission and preferences at send time, so a revoked role or a turned-off channel never leaks
  * or sends late content.
  */
+import { CurrentActor } from "@audit/domain/actor"
 import type { NotificationId } from "@audit/domain/ids"
 import { translate } from "@audit/i18n/server"
 import { Effect } from "effect"
@@ -65,7 +66,13 @@ export const deliverNotification = (input: {
     if (!row || row.archivedAt !== null) return
     const userId = row.userId
     const entityId = row.entityId
-    if ((yield* authz.roleOn(userId, entityId)) === null) return
+    // As the recipient: they must still be an active member, and the entity live and readable.
+    const role = yield* authz.workspaceRole(userId)
+    if (role === null) return
+    const visible = yield* authz
+      .can("entity.read", entityId)
+      .pipe(Effect.provideService(CurrentActor, { _tag: "user", userId, role }))
+    if (!visible) return
     const enabled = yield* channelEnabled(userId, row.kind, input.channel)
     if (!enabled) return
     const locale = yield* recipientLocale(userId)

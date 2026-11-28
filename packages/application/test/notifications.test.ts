@@ -20,7 +20,7 @@ import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "@audit/application/projects/commands"
-import { createTask } from "@audit/application/tasks/commands"
+import { createTask, deleteTask } from "@audit/application/tasks/commands"
 import { EntityId, UserId } from "@audit/domain/ids"
 import type { BoardId, ProjectId } from "@audit/domain/ids"
 import { NotificationKind } from "@audit/domain/notifications/schema"
@@ -179,6 +179,49 @@ describe("no leaks after access is lost", () => {
       system,
     )(deliverNotification({ notificationId: assigned!.id, channel: "push" }))
     expect(database.push.requests.length).toBe(pushesBefore)
+  })
+
+  test("a deferred push or email for an item deleted since is not sent", async () => {
+    const person = await addPerson(database, owner, "Duda", "member")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      grantProjectAccess.execute({
+        projectId,
+        principalType: "user",
+        principalId: person.userId,
+        role: "editor",
+      }),
+    )
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(
+      createTask.execute({
+        boardId,
+        title: "Soon gone",
+        assignees: [person.userId as UserId],
+      }),
+    )
+    await subscribeAs(person, "https://push.example.test/dani")
+    const assigned = (await inboxOf(person)).find((item) => item.entityId === task.id)
+    expect(assigned).toBeDefined()
+
+    await runAs(database, owner.actor)(deleteTask.execute({ taskId: task.id }))
+
+    const pushesBefore = database.push.requests.length
+    const mailBefore = database.mail.length
+    await runAs(
+      database,
+      system,
+    )(deliverNotification({ notificationId: assigned!.id, channel: "push" }))
+    await runAs(
+      database,
+      system,
+    )(deliverNotification({ notificationId: assigned!.id, channel: "email" }))
+    expect(database.push.requests.length).toBe(pushesBefore)
+    expect(database.mail.length).toBe(mailBefore)
   })
 
   test("a restricted doc and a private channel never notify a stranger", async () => {
