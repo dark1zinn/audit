@@ -116,10 +116,7 @@
         "rrule-temporal": "2.3.0",
       },
       "devDependencies": {
-        "@audit/db": "workspace:*",
-        "@audit/infrastructure": "workspace:*",
         "@audit/testkit": "workspace:*",
-        "drizzle-orm": "1.0.0-rc.5",
       },
     },
     "packages/contracts": {
@@ -198,6 +195,7 @@
         "pg-boss": "12.38.2",
       },
       "devDependencies": {
+        "@audit/editor": "workspace:*",
         "@audit/testkit": "workspace:*",
       },
     },

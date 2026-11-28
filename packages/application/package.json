@@ -15,9 +15,6 @@
     "rrule-temporal": "2.3.0"
   },
   "devDependencies": {
-    "@audit/db": "workspace:*",
-    "@audit/infrastructure": "workspace:*",
-    "@audit/testkit": "workspace:*",
-    "drizzle-orm": "1.0.0-rc.5"
+    "@audit/testkit": "workspace:*"
   }
 }

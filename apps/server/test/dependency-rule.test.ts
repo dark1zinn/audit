@@ -3,6 +3,15 @@
  * Domain, contracts and application list what they may import; infrastructure and presentation
  * list what they must not. Relative imports must stay inside the file's package, and `Bun.` marks
  * runtime-specific code.
+ *
+ * Around the layers:
+ * - Composition roots (`apps/server/src` outside `presentation/`: `main.ts`, `cli.ts`,
+ *   `composition/`, …) wire every layer, so they may import any package. They reach presentation
+ *   only through its entry modules (the app, socket and job wiring), never its internals, and do
+ *   no HTTP routing themselves (no `hono`).
+ * - `packages/db` (schema and migrations) is a leaf: Drizzle only.
+ * - `packages/editor` and `packages/i18n` are libraries shared by the web and the server: no
+ *   `@audit/*` package and no runtime (`bun`, `node:*`, `Bun.`). Their own tests are not scanned.
  */
 import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -22,6 +31,8 @@ interface Scope {
    */
   readonly violates: (specifier: string, target: string | undefined) => string | undefined
   readonly forbidBun: boolean
+  /** Files under `dir` the scope does not cover. */
+  readonly excludes?: (path: string) => boolean
 }
 
 const matches = (specifier: string, rule: string): boolean =>
@@ -67,6 +78,30 @@ const PRESENTATION_FORBIDDEN = [
 
 const serverSrc = join(root, "apps/server/src")
 const presentation = join(serverSrc, "presentation")
+
+/** The presentation modules composition roots may import: what they wire, not how it works. */
+const PRESENTATION_ENTRIES = [
+  "collab/collab.ts",
+  "http/app.ts",
+  "http/body.ts",
+  "http/middleware/client-ip.ts",
+  "jobs/workers.ts",
+  "realtime/rpc.ts",
+  "realtime/socket-tracker.ts",
+  "realtime/websocket.ts",
+  "socket-data.ts",
+].map((entry) => join(presentation, entry))
+
+/** Shared web and server libraries: no workspace package, no runtime. */
+const sharedLibrary = allowOnly(
+  (specifier) =>
+    !specifier.startsWith("@audit/") &&
+    specifier !== "bun" &&
+    !specifier.startsWith("bun:") &&
+    !specifier.startsWith("node:"),
+)
+
+const isTestFile = (path: string): boolean => /\.test\.[cm]?[jt]sx?$/.test(path)
 
 const scopes: ReadonlyArray<Scope> = [
   {
@@ -117,6 +152,42 @@ const scopes: ReadonlyArray<Scope> = [
           ? relative(root, target)
           : undefined,
   },
+  {
+    name: "composition",
+    dir: "apps/server/src",
+    packageDir: "apps/server",
+    forbidBun: false,
+    excludes: (path) => isInside(path, presentation),
+    violates: (specifier, target) =>
+      target === undefined
+        ? firstMatch(specifier, ["hono", "@audit/web"])
+        : isInside(target, presentation) && !PRESENTATION_ENTRIES.includes(target)
+          ? relative(root, target)
+          : undefined,
+  },
+  {
+    name: "db",
+    dir: "packages/db/src",
+    packageDir: "packages/db",
+    forbidBun: true,
+    violates: allowOnly((specifier) => matches(specifier, "drizzle-orm")),
+  },
+  {
+    name: "editor",
+    dir: "packages/editor/src",
+    packageDir: "packages/editor",
+    forbidBun: true,
+    excludes: isTestFile,
+    violates: sharedLibrary,
+  },
+  {
+    name: "i18n",
+    dir: "packages/i18n/src",
+    packageDir: "packages/i18n",
+    forbidBun: true,
+    excludes: isTestFile,
+    violates: sharedLibrary,
+  },
 ]
 
 const SOURCE = /\.[cm]?[jt]sx?$/
@@ -161,7 +232,9 @@ const COMPUTED_IMPORT = /\b(?:import|require)\s*\(\s*(?!(["'`])[^"'`$\n]*\1\s*\)
 /** Every specifier `text` imports: static, side-effect, re-export, type-only, `require`, dynamic. */
 const specifiersOf = (text: string, file: string): ReadonlyArray<string> => {
   const transpiler = file.endsWith("x") ? transpilers.tsx : transpilers.ts
-  const scanned = transpiler.scanImports(withTypeImportsAsValues(text)).map((entry) => entry.path)
+  const scanned = transpiler
+    .scanImports(withTypeImportsAsValues(text.replace(/^#!.*/, "")))
+    .map((entry) => entry.path)
   const called = [...text.matchAll(IMPORT_CALL)].map((match) => match[2] ?? "")
   return [...new Set([...scanned, ...called])]
 }
@@ -192,6 +265,7 @@ describe("layer dependency rule", () => {
     const violations: Array<string> = []
     for (const scope of scopes) {
       for (const file of sourceFiles(join(root, scope.dir))) {
+        if (scope.excludes?.(file) === true) continue
         for (const rule of violationsIn(scope, file, readFileSync(file, "utf8")))
           violations.push(`${relative(root, file)}: ${rule}`)
       }
@@ -271,5 +345,37 @@ describe("layer dependency rule", () => {
       "apps/server/src/main.ts",
       "outside apps/server: packages/infrastructure/src/database.ts",
     ])
+  })
+
+  test("composition roots reach presentation only through its entry modules", () => {
+    const file = join(root, "apps/server/src/main.ts")
+    const source = [
+      `import { createHttpApp } from "./presentation/http/app.ts"`,
+      `import { codec } from "./presentation/http/contract/codec.ts"`,
+      `import { Hono } from "hono"`,
+      `import { makeAuth } from "@audit/infrastructure/auth/better-auth"`,
+    ].join("\n")
+    expect(violationsIn(scopeNamed("composition"), file, source)).toEqual([
+      "apps/server/src/presentation/http/contract/codec.ts",
+      "hono",
+    ])
+  })
+
+  test("shared libraries and the schema package stay leaves", () => {
+    const library = [
+      `import { Editor } from "@tiptap/core"`,
+      `import { Actor } from "@audit/domain/actor"`,
+      `import { readFile } from "node:fs"`,
+    ].join("\n")
+    expect(
+      violationsIn(scopeNamed("editor"), join(root, "packages/editor/src/probe.ts"), library),
+    ).toEqual(["@audit/domain/actor", "node:fs"])
+    const schema = [
+      `import { pgTable } from "drizzle-orm/pg-core"`,
+      `import { Effect } from "effect"`,
+    ]
+    expect(
+      violationsIn(scopeNamed("db"), join(root, "packages/db/src/probe.ts"), schema.join("\n")),
+    ).toEqual(["effect"])
   })
 })
