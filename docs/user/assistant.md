@@ -17,7 +17,8 @@ information through read tools:
 - list calendar events
 - say who you are
 
-Read tools return only what you could see yourself.
+Read tools return only what you could see yourself. If you later lose access to an item a past
+result was about, that result is hidden in the conversation and is no longer sent to the model.
 
 Each reply can use up to six model steps.
 

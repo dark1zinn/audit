@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chatTurn } from "@audit/application/ai/assistant"
-import { createConversation, updatePreferences } from "@audit/application/ai/conversations"
+import {
+  conversationDetail,
+  createConversation,
+  updatePreferences,
+} from "@audit/application/ai/conversations"
+import { REDACTED_OUTPUT } from "@audit/application/ai/history"
 import { approveProposal, rejectProposal } from "@audit/application/ai/proposals"
 import { AiModels, type AiModelsShape } from "@audit/application/ai/models"
 import { AiConversationStore } from "@audit/application/ai/ports"
@@ -707,6 +712,70 @@ describe("stored history", () => {
       }),
     )
     expect(roles).toEqual(["user"])
+  })
+
+  test("a tool result about an item the person lost access to is redacted when read back", async () => {
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId, title: "Quarterly secret numbers" }))
+    const conversation = await newConversation(member.actor)
+    await collect(
+      member.actor,
+      modelsWith([callTool("get_task", { taskId: task.id }), sayText("Read it.")]),
+      conversation.id,
+      "read the task",
+    )
+    const resultText = async () => {
+      const detail = await runAs(database, member.actor)(conversationDetail(conversation.id))
+      return JSON.stringify(
+        detail.messages.flatMap((message) =>
+          message.parts.filter((part) => part._tag === "tool-result"),
+        ),
+      )
+    }
+    expect(await resultText()).toContain("Quarterly secret numbers")
+
+    await runAs(
+      database,
+      owner.actor,
+    )(revokeProjectAccess.execute({ projectId, principalType: "user", principalId: member.userId }))
+    try {
+      const shown = await resultText()
+      expect(shown).not.toContain("Quarterly secret numbers")
+      expect(shown).toContain(REDACTED_OUTPUT.redacted)
+      const prompts: Array<string> = []
+      const capturing: AiModelsShape = {
+        language: () =>
+          Layer.effect(
+            LanguageModel.LanguageModel,
+            LanguageModel.make({
+              generateText: () => Effect.die("not used"),
+              streamText: (options) =>
+                Stream.suspend(() => {
+                  prompts.push(JSON.stringify(options.prompt))
+                  return Stream.fromIterable(sayText("ok"))
+                }),
+            }),
+          ),
+        embedding: () => fakeEmbeddingModel({ dimensions: DIMS }),
+      }
+      await collect(member.actor, capturing, conversation.id, "what did it say?")
+      expect(prompts.length).toBeGreaterThan(0)
+      expect(prompts.join("\n")).not.toContain("Quarterly secret numbers")
+    } finally {
+      await runAs(
+        database,
+        owner.actor,
+      )(
+        grantProjectAccess.execute({
+          projectId,
+          principalType: "user",
+          principalId: member.userId,
+          role: "editor",
+        }),
+      )
+    }
   })
 })
 

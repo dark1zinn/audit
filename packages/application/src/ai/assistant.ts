@@ -20,6 +20,7 @@ import { AiConversationStore } from "./ports.ts"
 import type { ToolRequirements } from "./requirements.ts"
 import { findTool, toolkit } from "./tools.ts"
 import { Transactions } from "../shared/transactions.ts"
+import { visibleHistory } from "./history.ts"
 import { estimateTokens, reportedTokens, reserveUsage, settleUsage, type Tokens } from "./usage.ts"
 import type { ProviderConfig } from "@audit/domain/ai/provider"
 
@@ -332,7 +333,8 @@ export const chatTurn = (input: {
         return yield* new Forbidden({ action: "ai.use", message: "No workspace role" })
       const locale = yield* recipientLocale(userId)
       yield* saveMessage(input.conversationId, "user", [{ type: "text", text: input.text }])
-      const history = yield* store.listMessages(input.conversationId)
+      // Results about items the person can no longer read are not replayed to the model.
+      const history = yield* visibleHistory(yield* store.listMessages(input.conversationId))
       const ctx: StepContext = {
         userId,
         conversationId: input.conversationId,

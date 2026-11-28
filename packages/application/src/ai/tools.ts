@@ -34,6 +34,11 @@ interface ToolBase {
 
 export interface ReadTool extends ToolBase {
   readonly kind: "read"
+  /**
+   * Ids of the entities a stored result shows, from the call's stored input and the result's
+   * stored output (JSON). The result is redacted from history once one of them is unreadable.
+   */
+  readonly subjects: (input: unknown, output: unknown) => ReadonlyArray<string>
 }
 
 export interface WriteTool extends ToolBase {
@@ -66,14 +71,31 @@ const readTool = <I, A>(spec: {
   readonly description: string
   readonly input: Schema.Codec<I, unknown>
   readonly run: (input: I) => Effect.Effect<A, unknown, ToolRequirements>
+  readonly subjects: (input: unknown, output: unknown) => ReadonlyArray<string>
 }): ReadTool => ({
   kind: "read",
   name: spec.name,
   description: spec.description,
   parameters: spec.input as Schema.Codec<unknown, unknown>,
+  subjects: spec.subjects,
   call: (raw) =>
     toOutput(Schema.decodeUnknownEffect(spec.input)(raw).pipe(Effect.flatMap(spec.run))),
 })
+
+/** The string `key` of each object in a stored list output. */
+const listIds = (output: unknown, key: string): ReadonlyArray<string> =>
+  Array.isArray(output)
+    ? output.flatMap((item: unknown) => {
+        const value = typeof item === "object" && item !== null ? Reflect.get(item, key) : null
+        return typeof value === "string" ? [value] : []
+      })
+    : []
+
+/** The string `key` of a stored tool-call input. */
+const inputId = (input: unknown, key: string): ReadonlyArray<string> => {
+  const value = typeof input === "object" && input !== null ? Reflect.get(input, key) : null
+  return typeof value === "string" ? [value] : []
+}
 
 const writeTool = <I>(spec: {
   readonly name: string
@@ -116,36 +138,42 @@ export const readTools: ReadonlyArray<ReadTool> = [
     description: "Search tasks, docs, events and channels the user can see.",
     input: Schema.Struct({ query: Schema.String.check(Schema.isMinLength(1)) }),
     run: Commands.searchWorkspace,
+    subjects: (_input, output) => listIds(output, "entityId"),
   }),
   readTool({
     name: "my_tasks",
     description: "List the tasks assigned to the user.",
     input: EmptyParams,
     run: () => Commands.myTasks(),
+    subjects: (_input, output) => listIds(output, "id"),
   }),
   readTool({
     name: "get_task",
     description: "Read one task with its description, status and links.",
     input: Schema.Struct({ taskId: TaskId }),
     run: Commands.getTask,
+    subjects: (input) => inputId(input, "taskId"),
   }),
   readTool({
     name: "get_doc",
     description: "Read a document's metadata and its current text.",
     input: Schema.Struct({ docId: DocId }),
     run: Commands.getDocById,
+    subjects: (input) => inputId(input, "docId"),
   }),
   readTool({
     name: "list_events",
     description: "List calendar events in a time range (ISO 8601 dates).",
     input: Schema.Struct({ from: Schema.String, to: Schema.String }),
     run: Commands.listEvents,
+    subjects: (_input, output) => listIds(output, "eventId"),
   }),
   readTool({
     name: "whoami",
     description: "Return the user's profile and workspace role.",
     input: EmptyParams,
     run: () => Commands.whoami(),
+    subjects: () => [],
   }),
 ]
 

@@ -23,6 +23,7 @@ import { readAiSettings } from "./settings.ts"
 import { loadAiContext } from "./guard.ts"
 import { AiConversationStore, AiUsageStore } from "./ports.ts"
 import { findTool } from "./tools.ts"
+import { visibleHistory } from "./history.ts"
 import { type AiPartRow, chatTurn } from "./assistant.ts"
 
 const LIST_LIMIT = 50
@@ -136,7 +137,7 @@ export const conversationDetail = (conversationId: AiConversationId) =>
     const userId = yield* currentUserId
     const conversation = yield* ownConversation(userId, conversationId)
     const store = yield* AiConversationStore
-    const rows = yield* store.listMessages(conversationId)
+    const rows = yield* visibleHistory(yield* store.listMessages(conversationId))
     // Parts are stored with a `type` key; the domain schema tags them with `_tag`.
     const messages = rows.map((row) =>
       Schema.decodeUnknownSync(AiMessage)({
