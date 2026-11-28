@@ -10,7 +10,7 @@ const notFound = () =>
 
 /**
  * Personal calendar feed. The token in the path is the only credential: `icalFeed` resolves the
- * owner from the token's hash.
+ * owner from the token's hash. The body is private to that person, so no cache may keep it.
  */
 export const icalRoutes = (
   app: Hono<AppEnv>,
@@ -26,7 +26,12 @@ export const icalRoutes = (
       icalFeed(file.slice(0, -".ics".length)).pipe(
         Effect.map(
           (body) =>
-            new Response(body, { headers: { "content-type": "text/calendar; charset=utf-8" } }),
+            new Response(body, {
+              headers: {
+                "content-type": "text/calendar; charset=utf-8",
+                "cache-control": "private, no-store",
+              },
+            }),
         ),
         Effect.catchTag("NotFound", () => Effect.succeed(notFound())),
       ),

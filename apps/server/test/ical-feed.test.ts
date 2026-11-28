@@ -65,4 +65,10 @@ describe("personal iCal feed", () => {
     expect((await fetch(`${origin}${after}`)).status).toBe(200)
     expect((await fetch(`${origin}${before}`)).status).toBe(404)
   })
+
+  test("a feed is never stored by a shared or browser cache", async () => {
+    const response = await fetch(`${origin}${await regenerate()}`)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toBe("private, no-store")
+  })
 })
