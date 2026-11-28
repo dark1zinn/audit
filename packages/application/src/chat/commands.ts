@@ -223,7 +223,8 @@ export const createChannel = Command.make("channel.create", {
 
 /**
  * Project channel `#<key>`: created inside `createProject`'s transaction. It inherits access from
- * the project, so only the creator gets a manager grant on it.
+ * the project, so only the creator gets a manager grant on it. Its name stays outside the public
+ * channel namespace, so a public channel's name never blocks a project key and vice versa.
  */
 export const insertProjectChannel = (projectId: ProjectId, key: string, userId: UserId) =>
   Effect.gen(function* () {
@@ -239,16 +240,16 @@ export const insertProjectChannel = (projectId: ProjectId, key: string, userId: 
       parentId: entityOf(projectId),
       projectId,
     })
-    yield* nameTaken(
-      channelStore.insertChannel({
+    yield* channelStore
+      .insertChannel({
         id: channelId,
         kind: "public",
         projectId,
         name,
         topic: "",
         createdBy: userId,
-      }),
-    )
+      })
+      .pipe(Effect.catchTag("UniqueViolation", Effect.die))
     yield* channelStore.insertMember(channelId, userId, "manager")
     yield* channelStore.setUserGrant(channelId, userId, "manager", userId)
     yield* authz.rebuild({ containerId: entityOf(channelId) })

@@ -178,6 +178,44 @@ describe("channels and unread state", () => {
     expect(own.channel.notifyLevel).toBe("none")
   })
 
+  test("public channel names and project keys never collide", async () => {
+    // A restricted project's key does not block a public channel name, so it never leaks.
+    await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "HUSH", name: "Hush", visibility: "restricted" }))
+    const created = await exitAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "hush", kind: "public" }))
+    expect(failureTag(created)).toBe("success")
+    const other = await runAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "hush-two", kind: "public" }))
+    const renamed = await exitAs(
+      database,
+      mia.actor,
+    )(chat.updateChannel.execute({ channelId: other.id, name: "hush" }))
+    expect(failureTag(renamed)).toBe("Conflict")
+    await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "HUSHB", name: "Hush B", visibility: "restricted" }))
+    const renamedToKey = await exitAs(
+      database,
+      mia.actor,
+    )(chat.updateChannel.execute({ channelId: other.id, name: "hushb" }))
+    expect(failureTag(renamedToKey)).toBe("success")
+    // A public channel's name does not block a new project's key.
+    await newChannel("loud", "public")
+    const project = await exitAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "LOUD", name: "Loud" }))
+    expect(failureTag(project)).toBe("success")
+  })
+
   test("group DM allows 8 people including self and rejects more", async () => {
     const eight = pool.slice(0, 7).map((person) => person.userId)
     const group = await runAs(database, owner.actor)(chat.openDm.execute({ userIds: eight }))
