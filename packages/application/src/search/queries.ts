@@ -87,6 +87,12 @@ const decodeCursor = (cursor: string | undefined): CursorState => {
 /** Candidate windows start at 200 rows and double, capped, until the page fills or runs out. */
 const WINDOW_START = 200
 const WINDOW_MAX = 3200
+/**
+ * Candidates one request reads at most, visible or not, so its cost and timing do not grow with
+ * the number of matches the actor cannot see. A page that reaches it may hold fewer hits than
+ * asked for; its cursor carries on where the scan stopped.
+ */
+export const SCAN_BUDGET = 1000
 
 /** Full-text search with filters. Title hits rank above body hits through the tsvector weights. */
 export const search = (query: SearchQuery) =>
@@ -115,23 +121,30 @@ export const search = (query: SearchQuery) =>
       ...(query.mentionsMe === "true" && userId !== null ? { mentionsUserId: userId } : {}),
     }
 
-    /** Walks windows until `need` visible rows are found or candidates run out. */
+    /**
+     * Walks windows until `need` visible rows are found, candidates run out, or `SCAN_BUDGET`
+     * candidates were read. `resume` is set when the budget stopped the walk: the keyset of the
+     * last candidate read, where the next page carries on.
+     */
     const collect = (match: SearchMatch, start: SearchKeyset | null, need: number) =>
       Effect.gen(function* () {
         const visibleRows: SearchWindowRow[] = []
         let keyset = start
         let size = WINDOW_START
+        let scanned = 0
         for (;;) {
           const window = yield* reads.listWindow(actor, { filter, match, q, after: keyset, size })
+          scanned += window.length
           for (const row of window) {
             if (!row.visible) continue
             visibleRows.push(row)
-            if (visibleRows.length >= need) return visibleRows
+            if (visibleRows.length >= need) return { rows: visibleRows, resume: null }
           }
           const last = window.at(-1)
-          if (window.length < size || last === undefined) return visibleRows
+          if (window.length < size || last === undefined) return { rows: visibleRows, resume: null }
           keyset = { rank: last.rankText, updated: last.updatedText, id: last.id }
-          size = Math.min(size * 2, WINDOW_MAX)
+          if (scanned >= SCAN_BUDGET) return { rows: visibleRows, resume: keyset }
+          size = Math.min(size * 2, WINDOW_MAX, SCAN_BUDGET - scanned)
         }
       })
 
@@ -153,7 +166,7 @@ export const search = (query: SearchQuery) =>
 
     if (q !== "" && (cursor.mode === "fused" || semanticIds.length > 0)) {
       // Lexical and semantic rankings fused by reciprocal rank; the page is cut from the fused list.
-      const lexical = yield* collect("fts", null, FUSED_POOL)
+      const lexical = (yield* collect("fts", null, FUSED_POOL)).rows
       const fused = rrf([lexical.map((row) => row.id), [...semanticIds]]).map((item) => item.key)
       const passing = new Set(yield* reads.listVisibleIds(actor, filter, fused))
       const ordered = fused.filter((id) => passing.has(id))
@@ -165,28 +178,35 @@ export const search = (query: SearchQuery) =>
     }
 
     let mode: "fts" | "trgm" = cursor.mode === "trgm" ? "trgm" : "fts"
-    let visibleRows: ReadonlyArray<SearchWindowRow>
+    let collected: {
+      readonly rows: ReadonlyArray<SearchWindowRow>
+      readonly resume: SearchKeyset | null
+    }
     if (q === "") {
-      visibleRows = yield* collect("all", cursor.keyset, need)
+      collected = yield* collect("all", cursor.keyset, need)
     } else if (mode === "fts") {
-      visibleRows = yield* collect("fts", cursor.keyset, need)
-      if (visibleRows.length === 0 && cursor.keyset === null) {
+      collected = yield* collect("fts", cursor.keyset, need)
+      if (collected.rows.length === 0 && collected.resume === null && cursor.keyset === null) {
         mode = "trgm"
-        visibleRows = yield* collect("trgm", null, need)
+        collected = yield* collect("trgm", null, need)
       }
     } else {
-      visibleRows = yield* collect("trgm", cursor.keyset, need)
+      collected = yield* collect("trgm", cursor.keyset, need)
     }
 
+    const visibleRows = collected.rows
     const pageRows = visibleRows.slice(0, limit)
     const hits = yield* hydrate(pageRows.map((row) => row.id))
     const last = visibleRows[limit - 1]
+    // A page cut short by the scan budget continues after the last candidate read, so later pages
+    // hold exactly the visible matches this one did not reach.
+    const next =
+      visibleRows.length > limit && last !== undefined
+        ? { rank: last.rankText, updated: last.updatedText, id: last.id }
+        : collected.resume
     return {
       hits,
-      nextCursor:
-        visibleRows.length > limit && last !== undefined
-          ? encodeCursor(mode, { rank: last.rankText, updated: last.updatedText, id: last.id })
-          : null,
+      nextCursor: next === null ? null : encodeCursor(mode, next),
     } satisfies SearchResults
   }).pipe(Effect.withSpan("search.query"))
 
