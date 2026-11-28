@@ -7,14 +7,16 @@ import { RpcAuthentication } from "@audit/contracts/http"
 import { RealtimeRpcs } from "@audit/contracts/realtime"
 import { CurrentActor } from "@audit/domain/actor"
 import { Unauthorized } from "@audit/domain/errors"
-import { Context, Effect, Layer, type ManagedRuntime, type Scope } from "effect"
-import { HttpServerRequest, type HttpServerResponse } from "effect/http"
+import { Context, Effect, Layer, type ManagedRuntime, Schema, type Scope } from "effect"
+import { Headers as HttpHeaders, HttpServerRequest, type HttpServerResponse } from "effect/http"
+import { RequestMeta, type RequestMetaShape } from "@audit/application/request"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import type { Hono } from "hono"
 import { AiRpcLive } from "./ai-rpc.ts"
 import { RealtimeRpcLive } from "./realtime-rpc.ts"
 import { Sessions } from "@audit/application/identity/sessions"
 import type { AppEnv } from "../http/env.ts"
+import { requestMeta } from "../http/contract/authenticate.ts"
 import { upgradeWaiters, withBunUpgrade } from "./websocket.ts"
 
 /** Upgrades the current request to an RPC socket and serves it until it closes. */
@@ -34,7 +36,45 @@ const rpcProtocolLayer = Layer.effectContext(
   ),
 ).pipe(Layer.provide(RpcSerialization.layerJson))
 
-const RpcAuthenticationLive = Layer.effect(
+/**
+ * Carries where the upgrade request came from (client IP, user agent, request id) to every RPC on
+ * the socket, for the audit trail. The RPC server joins a message's own headers after the
+ * upgrade's with ", ", and the value is URI-encoded (no commas), so its first entry is always the
+ * server's: a client cannot replace it.
+ */
+const REQUEST_META_HEADER = "x-audit-request-meta"
+
+const StoredRequestMeta = Schema.fromJsonString(
+  Schema.Struct({
+    ip: Schema.optionalKey(Schema.String),
+    userAgent: Schema.optionalKey(Schema.String),
+    requestId: Schema.optionalKey(Schema.String),
+  }),
+)
+
+/** The upgrade request with its origin attached for `RpcAuthenticationLive`. */
+export const withRequestMeta = (
+  request: HttpServerRequest.HttpServerRequest,
+  meta: RequestMetaShape,
+): HttpServerRequest.HttpServerRequest =>
+  request.modify({
+    headers: HttpHeaders.set(
+      request.headers,
+      REQUEST_META_HEADER,
+      encodeURIComponent(Schema.encodeSync(StoredRequestMeta)(meta)),
+    ),
+  })
+
+const requestMetaOf = (headers: HttpHeaders.Headers): RequestMetaShape => {
+  const first = headers[REQUEST_META_HEADER]?.split(",")[0] ?? ""
+  try {
+    return Schema.decodeSync(StoredRequestMeta)(decodeURIComponent(first))
+  } catch {
+    return {}
+  }
+}
+
+export const RpcAuthenticationLive = Layer.effect(
   RpcAuthentication,
   Effect.gen(function* () {
     const sessions = yield* Sessions
@@ -46,7 +86,10 @@ const RpcAuthenticationLive = Layer.effect(
         if (resolved.twoFactorRequired) {
           return yield* new Unauthorized({ message: "Two-factor authentication required" })
         }
-        return yield* Effect.provideService(effect, CurrentActor, resolved.actor)
+        return yield* effect.pipe(
+          Effect.provideService(CurrentActor, resolved.actor),
+          Effect.provideService(RequestMeta, requestMetaOf(headers)),
+        )
       }),
     )
   }),
@@ -68,7 +111,10 @@ export const rpcRoute = <R>(
   upgrade: RpcUpgrade["Service"],
 ): void => {
   app.get("/rpc", async (c) => {
-    const request = withBunUpgrade(HttpServerRequest.fromWeb(c.req.raw), c.env.server)
+    const request = withBunUpgrade(
+      withRequestMeta(HttpServerRequest.fromWeb(c.req.raw), requestMeta(c)),
+      c.env.server,
+    )
     const upgraded = new Promise<"upgraded">((resolve) => {
       upgradeWaiters.set(c.req.raw, () => resolve("upgraded"))
     })
