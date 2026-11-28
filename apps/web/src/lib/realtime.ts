@@ -170,6 +170,8 @@ export const invalidationsFor = (event: DomainEvent): ReadonlyArray<QueryKey> =>
       return [keys.workspace, keys.session]
     case "ProfileUpdated":
       return [keys.session, keys.members]
+    case "BacklinksChanged":
+      return event.entityId === null ? [] : [["backlinks", event.entityId]]
     case "ProjectChanged":
       return [["projects"], ["admin", "projects"], ["project"], ["access"]]
     case "BoardChanged":

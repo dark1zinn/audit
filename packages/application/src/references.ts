@@ -9,6 +9,7 @@ import type { BacklinkGroup, Backlink, EntityRef } from "@audit/domain/docs/sche
 import type { EntityType, ReferenceKind } from "@audit/domain/entity"
 import type { EntityId, UserId } from "@audit/domain/ids"
 import { Context, Effect } from "effect"
+import { emit } from "./trail.ts"
 
 export interface ReferenceTarget {
   readonly targetId: EntityId
@@ -105,8 +106,9 @@ export class ReferenceStore extends Context.Service<ReferenceStore, ReferenceSto
 /**
  * Makes the `kind` references from `sourceId` exactly `targets`. Unknown target IDs are ignored.
  * Targets the content no longer names are removed even when the actor cannot see them: the
- * content is the source of truth, and dropping a row reveals nothing. Returns the newly added
- * target IDs (for mention notifications).
+ * content is the source of truth, and dropping a row reveals nothing. Every target whose backlinks
+ * changed (added, removed or re-snippeted) gets a `BacklinksChanged` event, so open backlink panels
+ * refresh. Returns the newly added target IDs (for mention notifications).
  */
 export const syncReferences = (
   sourceId: EntityId,
@@ -140,10 +142,21 @@ export const syncReferences = (
       )
     }
 
+    const resnippeted: Array<EntityId> = []
     for (const [targetId, snippet] of wanted) {
       if (current.has(targetId) && current.get(targetId) !== snippet) {
         yield* store.updateSnippet(sourceId, targetId as EntityId, kind, snippet)
+        resnippeted.push(targetId as EntityId)
       }
+    }
+    for (const targetId of [...removed, ...added, ...resnippeted]) {
+      yield* emit({
+        _tag: "BacklinksChanged",
+        entityId: targetId,
+        projectId: null,
+        actorId: null,
+        version: null,
+      })
     }
     return added
   })

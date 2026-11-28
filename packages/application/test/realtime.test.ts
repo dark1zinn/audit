@@ -4,6 +4,8 @@ import { createProject } from "@audit/application/projects/commands"
 import { createInvite, updateProfile } from "@audit/application/identity/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { Realtime } from "@audit/application/realtime/realtime"
+import * as Command from "@audit/application/command"
+import { syncReferences } from "@audit/application/references"
 import { createTask, deleteTask } from "@audit/application/tasks/commands"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
@@ -11,7 +13,7 @@ import type { DomainEvent } from "@audit/domain/events"
 import type { BoardId, DocId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { Effect, Fiber, Stream } from "effect"
+import { Effect, Fiber, Schema, Stream } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -136,5 +138,48 @@ describe("workspace events", () => {
     expect(
       others.every((watcher) => watcher.received.some((event) => event._tag === "ProfileUpdated")),
     ).toBe(true)
+  })
+})
+
+describe("backlinks", () => {
+  test("a reference added or removed refreshes the backlinks of targets the subscriber may read", async () => {
+    const source = await createPage("Citing page")
+    const cited = await createPage("Cited page")
+    const secret = await createPage("Secret cited page")
+    await runAs(
+      database,
+      owner.actor,
+    )(setDocRestricted.execute({ docId: secret, restricted: true }))
+    const link = (targets: ReadonlyArray<DocId>) =>
+      Command.make("test.link", {
+        input: Schema.Struct({}),
+        output: Schema.Void,
+        authorize: () => Effect.void,
+        run: () =>
+          syncReferences(
+            source as EntityId,
+            "link",
+            targets.map((targetId) => ({ targetId: targetId as EntityId })),
+          ).pipe(Effect.asVoid),
+      })
+    const watcher = await subscribe(member.actor, [
+      "workspace",
+      `entity:${cited}`,
+      `entity:${secret}`,
+    ])
+    try {
+      await runAs(database, owner.actor)(link([cited, secret]).execute({}))
+      await runAs(database, owner.actor)(link([]).execute({}))
+      // A later event the member sees: once it arrived, every backlink event before it had.
+      await runAs(database, owner.actor)(renameDoc.execute({ docId: source, title: "Cited again" }))
+      await eventually(() => kinds(watcher.received, source).includes("DocChanged.renamed"))
+    } finally {
+      await watcher.stop()
+    }
+    const refreshed = watcher.received
+      .filter((event) => event._tag === "BacklinksChanged")
+      .map((event) => event.entityId)
+    // Added, then removed; the restricted target's changes never reach the member.
+    expect(refreshed).toEqual([cited, cited])
   })
 })

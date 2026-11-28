@@ -7,12 +7,13 @@ import {
 } from "@audit/application/docs/comments"
 import { getDoc, spaceTree } from "@audit/application/docs/queries"
 import { backlinks, resolveEntities, syncReferences } from "@audit/application/references"
+import { CommandScope } from "@audit/application/trail"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { CommentId, DocId, EntityId, ProjectId } from "@audit/domain/ids"
 import { NotFound } from "@audit/domain/errors"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
-import { Cause, Exit, Option } from "effect"
+import { Cause, Effect, Exit, Option } from "effect"
 import { createChannel, postMessage } from "@audit/application/chat/commands"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
@@ -64,6 +65,15 @@ beforeAll(async () => {
 })
 
 afterAll(() => database.drop())
+
+/** Reference sync as a command runs it: inside a command scope, which collects its events. */
+const sync = (...args: Parameters<typeof syncReferences>) =>
+  syncReferences(...args).pipe(
+    Effect.provideService(
+      CommandScope,
+      CommandScope.of({ name: "test.sync", events: [], trailEntries: 0 }),
+    ),
+  )
 
 describe("space docs", () => {
   test("members with editor on the space can create docs, guests cannot", async () => {
@@ -133,13 +143,13 @@ describe("space docs", () => {
     await runAs(
       database,
       owner.actor,
-    )(syncReferences(sourceId as EntityId, "link", [{ targetId: visibleId as EntityId }]))
+    )(sync(sourceId as EntityId, "link", [{ targetId: visibleId as EntityId }]))
     // The owner has no grant on the restricted target, so the link is written directly.
     await database.superuser`
       insert into "references" (source_id, target_id, kind)
       values (${sourceId}, ${hiddenId}, 'link')`
 
-    await runAs(database, member.actor)(syncReferences(sourceId as EntityId, "link", []))
+    await runAs(database, member.actor)(sync(sourceId as EntityId, "link", []))
 
     const rows = await database.superuser`
       select target_id from "references" where source_id = ${sourceId} and kind = 'link'`
@@ -153,7 +163,7 @@ describe("space docs", () => {
     await runAs(
       database,
       owner.actor,
-    )(syncReferences(sourceId as EntityId, "link", [{ targetId: hiddenId as EntityId }]))
+    )(sync(sourceId as EntityId, "link", [{ targetId: hiddenId as EntityId }]))
 
     expect(await runAs(database, member.actor)(backlinks(hiddenId as EntityId))).toEqual([])
   })

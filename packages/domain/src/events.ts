@@ -42,6 +42,12 @@ export const TeamsChanged = Schema.TaggedStruct("TeamsChanged", {
 })
 export const WorkspaceUpdated = Schema.TaggedStruct("WorkspaceUpdated", base)
 export const ProfileUpdated = Schema.TaggedStruct("ProfileUpdated", { ...base, userId: UserId })
+/**
+ * The references pointing at `entityId` changed (added, removed or re-snippeted), so its backlinks
+ * did. Sent to `entity:<entityId>` subscribers who may read it; it names neither the source nor the
+ * actor, which the reader may not be allowed to see.
+ */
+export const BacklinksChanged = Schema.TaggedStruct("BacklinksChanged", base)
 
 /** Project lifecycle, access and settings. `entityId` is the project id. */
 export const ProjectChanged = Schema.TaggedStruct("ProjectChanged", {
@@ -205,6 +211,7 @@ export const DomainEvent = Schema.Union([
   TeamsChanged,
   WorkspaceUpdated,
   ProfileUpdated,
+  BacklinksChanged,
   ProjectChanged,
   BoardChanged,
   TaskChanged,
