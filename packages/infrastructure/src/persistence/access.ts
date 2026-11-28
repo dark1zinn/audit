@@ -71,21 +71,32 @@ const grantedNodes = (userId: SQL) => sql`(
   ) g
 )`
 
+/** True when the user is a workspace owner or admin. */
+const workspaceAdmin = (userId: SQL) => sql`exists (select 1 from workspace_members adm_m
+    where adm_m.user_id = ${userId} and adm_m.role in ('owner', 'admin'))`
+
 /**
  * True when the user is a workspace owner or admin and an entity of `type` in project `projectId`
  * is project content (a project, or anything carrying `project_id`) or a doc, restricted or not.
  * DMs, non-project channels and personal calendars carry no `project_id` and are not docs, so they
- * stay private.
+ * stay private. For rows whose entity is gone (purged trail subjects): live entities use
+ * `adminManaged`, which also covers what sits under a doc.
  */
 export const adminManagedKind = (userId: SQL, type: SQL, projectId: SQL) => sql`(
-  exists (select 1 from workspace_members adm_m
-    where adm_m.user_id = ${userId} and adm_m.role in ('owner', 'admin'))
+  ${workspaceAdmin(userId)}
   and (${type} = 'project' or ${projectId} is not null or ${type} = 'doc')
 )`
 
-/** `adminManagedKind` for the entity under `alias`. */
-const adminManaged = (userId: SQL, alias: string) =>
-  adminManagedKind(userId, sql.raw(`${alias}.type`), sql.raw(`${alias}.project_id`))
+/**
+ * `adminManagedKind` for the entity under `alias`, where "a doc" is any entity whose access path
+ * holds one: the doc itself and its comments and files, under a restricted space doc too.
+ */
+const adminManaged = (userId: SQL, alias: string) => sql`(
+  ${workspaceAdmin(userId)}
+  and (${sql.raw(alias)}.type = 'project' or ${sql.raw(alias)}.project_id is not null
+    or exists (select 1 from entities adm_d
+      where adm_d.id = any(${sql.raw(alias)}.access_path) and adm_d.type = 'doc'))
+)`
 
 /** The user's role on one entity, or no row when they have none. */
 export const roleOnEntity = (userId: UserId, entityId: EntityId) => sql`
