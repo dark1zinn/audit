@@ -528,4 +528,30 @@ describe("turning talk into work", () => {
     const [task] = await database.superuser`select title from entities where id = ${created.taskId}`
     expect(task?.title).toBe("Fix the login timeout")
   })
+
+  test("turning a message into a second task keeps the link to the first", async () => {
+    const project = await runAs(
+      database,
+      owner.actor,
+    )(createProject.execute({ key: "CHU", name: "Chat work two" }))
+    const boardId = await runAs(database, owner.actor)(defaultBoardId(project.id as ProjectId))
+    const channel = await newChannel("work-talk-two", "public")
+    const message = await runAs(
+      database,
+      owner.actor,
+    )(chat.postMessage.execute({ channelId: channel.id, body: paragraph("Split this work") }))
+    const first = await runAs(
+      database,
+      owner.actor,
+    )(chat.messageToTask.execute({ messageId: message.id, boardId: boardId!, title: "Part one" }))
+    const second = await runAs(
+      database,
+      owner.actor,
+    )(chat.messageToTask.execute({ messageId: message.id, boardId: boardId!, title: "Part two" }))
+    const links = await database.superuser`select target_id from "references"
+      where source_id = ${message.id} and kind = 'link' order by target_id`
+    expect(links.map((row: { target_id: string }) => row.target_id)).toEqual(
+      [first.taskId, second.taskId].sort(),
+    )
+  })
 })

@@ -40,7 +40,7 @@ import type { UniqueViolation } from "../shared/persistence.ts"
 import { currentUser } from "../current-user.ts"
 import { checkVersion, createEntity, lockEntity, touchEntity } from "../entities.ts"
 import { assertWritable } from "../projects/read.ts"
-import { syncReferences } from "../references.ts"
+import { ReferenceStore, syncReferences } from "../references.ts"
 import { channelSearchText } from "../search/text.ts"
 import { createTask } from "../tasks/commands.ts"
 import { notify, plainText } from "../notifications/notify.ts"
@@ -1124,7 +1124,17 @@ export const messageToTask = Command.make("message.to_task", {
         description: source.body as never,
       })
       const taskId = task.id as string as TaskId
-      yield* syncReferences(entityOf(input.messageId), "link", [{ targetId: entityOf(taskId) }])
+      // Adds the new task to the message's links; the tasks made from it before stay linked.
+      const references = yield* ReferenceStore
+      const linked = yield* references.listTargets(entityOf(input.messageId), "link")
+      yield* syncReferences(entityOf(input.messageId), "link", [
+        ...linked.map((link) =>
+          link.snippet === null
+            ? { targetId: link.targetId }
+            : { targetId: link.targetId, snippet: link.snippet },
+        ),
+        { targetId: entityOf(taskId) },
+      ])
       yield* record({
         action: "message.to_task",
         entityId: entityOf(input.messageId),
