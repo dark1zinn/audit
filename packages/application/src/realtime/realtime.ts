@@ -111,19 +111,25 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
         })
 
       /**
-       * Notifications are already restricted to their recipient by `inScope`. A deletion goes to
-       * those who could read the entity before it was deleted.
+       * Notifications are already restricted to their recipient by `inScope`. Invite changes go only
+       * to those who may manage invites. A deletion goes to those who could read the entity before
+       * it was deleted.
        */
       const visible = (event: DomainEvent) =>
         event._tag === "NotificationChanged" || event._tag === "ReadStateChanged"
           ? Effect.succeed(true)
-          : "channelId" in event
-            ? authz.can("channel.read", event.channelId)
-            : event.entityId === null
-              ? Effect.succeed(true)
-              : "kind" in event && deletionKinds[event.kind] === true
-                ? authz.couldRead(event.entityId)
-                : authz.can("entity.read", event.entityId)
+          : event._tag === "InvitesChanged"
+            ? authz.requireCapability("invites.manage").pipe(
+                Effect.as(true),
+                Effect.orElseSucceed(() => false),
+              )
+            : "channelId" in event
+              ? authz.can("channel.read", event.channelId)
+              : event.entityId === null
+                ? Effect.succeed(true)
+                : "kind" in event && deletionKinds[event.kind] === true
+                  ? authz.couldRead(event.entityId)
+                  : authz.can("entity.read", event.entityId)
 
       const deliver = (subscription: Subscription) => (item: Sequenced) =>
         inScope(subscription, item.event)

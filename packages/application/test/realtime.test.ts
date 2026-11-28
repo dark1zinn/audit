@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createDoc, deleteDoc, renameDoc, setDocRestricted } from "@audit/application/docs/commands"
 import { createProject } from "@audit/application/projects/commands"
+import { createInvite, updateProfile } from "@audit/application/identity/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { Realtime } from "@audit/application/realtime/realtime"
 import { createTask, deleteTask } from "@audit/application/tasks/commands"
@@ -102,5 +103,38 @@ describe("realtime filtering", () => {
     expect(kinds(watcher.received, shared)).toEqual(["DocChanged.deleted"])
     // The member never could see the restricted doc, so its deletion does not reveal it.
     expect(kinds(watcher.received, secret)).toEqual([])
+  })
+})
+
+describe("workspace events", () => {
+  test("invite changes reach only those who may manage invites", async () => {
+    const guest = await addPerson(database, owner, "Gus", "guest")
+    const admin = await subscribe(owner.actor, ["workspace"])
+    const others = [
+      await subscribe(member.actor, ["workspace"]),
+      await subscribe(guest.actor, ["workspace"]),
+    ]
+    try {
+      await runAs(
+        database,
+        owner.actor,
+      )(createInvite.execute({ email: "invitee@example.test", role: "member" }))
+      // A later workspace event every subscriber sees: once it arrived, the invite event would have.
+      await runAs(database, owner.actor)(updateProfile.execute({ displayName: "Owner again" }))
+      await eventually(() =>
+        [admin, ...others].every((watcher) =>
+          watcher.received.some((event) => event._tag === "ProfileUpdated"),
+        ),
+      )
+    } finally {
+      for (const watcher of [admin, ...others]) await watcher.stop()
+    }
+    const invites = (received: ReadonlyArray<DomainEvent>) =>
+      received.filter((event) => event._tag === "InvitesChanged").length
+    expect(invites(admin.received)).toBe(1)
+    expect(others.map((watcher) => invites(watcher.received))).toEqual([0, 0])
+    expect(
+      others.every((watcher) => watcher.received.some((event) => event._tag === "ProfileUpdated")),
+    ).toBe(true)
   })
 })
