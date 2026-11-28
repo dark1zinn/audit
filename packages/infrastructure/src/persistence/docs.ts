@@ -74,7 +74,7 @@ export const DocsStoreLive = Layer.effect(
                 select id from entities where parent_id = ${docId}
                 union all
                 select e.id from entities e join subtree s on e.parent_id = s.id
-              ),
+              ) cycle id set is_cycle using visited,
               moved as (
                 update entities set project_id = ${projectId}
                 where id in (select id from subtree)
@@ -334,7 +334,7 @@ export const DocsReadsLive = Layer.effect(
                 select id from docs where id = ${docId}
                 union all
                 select d.id from docs d join subtree s on d.parent_doc_id = s.id
-              )
+              ) cycle id set is_cycle using visited
               select id from subtree
             )`,
           )

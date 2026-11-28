@@ -14,7 +14,7 @@ export const fileOrphaned = sql`exists (
     select e.id, e.parent_id, e.deleted_at from entities e where e.id = ${files.id}
     union all
     select p.id, p.parent_id, p.deleted_at from entities p join up on p.id = up.parent_id
-  )
+  ) cycle id set is_cycle using visited
   select 1 from up where up.deleted_at is not null
 )`
 

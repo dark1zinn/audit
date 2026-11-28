@@ -74,7 +74,7 @@ export const EntityStoreLive = Layer.effect(
                 union all
                 select e.id from entities e join tree t on e.parent_id = t.id
                 where e.deleted_at is null
-              )
+              ) cycle id set is_cycle using visited
               update entities
               set deleted_at = ${at}, updated_at = ${at}, version = entities.version + 1
               where id in (select id from tree)`,

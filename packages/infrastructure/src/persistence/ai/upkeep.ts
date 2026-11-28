@@ -30,7 +30,7 @@ const unrestrictedChain = (projectId: ProjectId) => sql`not exists (
     union all
     select p.id, p.parent_id, p.restricted
     from digest_chain c join entities p on p.id = c.parent_id
-  )
+  ) cycle id set is_cycle using visited
   select 1 from digest_chain c where c.restricted and c.id <> ${projectId}
 )`
 
