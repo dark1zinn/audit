@@ -114,3 +114,28 @@ describe("the entities parent trigger", () => {
     expect(await inCycle(top)).toBe(false)
   })
 })
+
+describe("lock order", () => {
+  test("creating a task while the project is being updated waits instead of deadlocking", async () => {
+    const [{ project_id: projectId }] = await database.superuser`
+      select project_id from boards where id = ${boardId}`
+    // Takes the project's locks in project.update's order: its entity row, then its project row.
+    const entityHeld = Promise.withResolvers<void>()
+    const proceed = Promise.withResolvers<void>()
+    const updater = database.superuser.begin(async (tx) => {
+      await tx`set local deadlock_timeout = '100ms'`
+      await tx`select 1 from entities where id = ${projectId} for update`
+      entityHeld.resolve()
+      await proceed.promise
+      await tx`update projects set name = name where id = ${projectId}`
+    })
+    await entityHeld.promise
+
+    const created = exitAs(database, owner.actor)(createTask.execute({ boardId, title: "Racer" }))
+    await until(async () => (await lockWaiters()) >= 1)
+    proceed.resolve()
+
+    await updater
+    expect(failureTag(await created)).toBe("success")
+  })
+})

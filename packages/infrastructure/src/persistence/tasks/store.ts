@@ -161,15 +161,21 @@ export const TaskStoreLive = Layer.effect(
           ),
 
       lockProjectTaskSeq: (projectId) =>
-        db
-          .select({ key: projects.key, taskSeq: projects.taskSeq })
-          .from(projects)
-          .where(eq(projects.id, projectId))
-          .for("update")
-          .pipe(
-            Effect.map(([row]) => row),
-            Effect.orDie,
-          ),
+        Effect.gen(function* () {
+          // The new task's entity row references the project's, which takes this lock anyway;
+          // taking it before the project row keeps the order `project.update` uses.
+          yield* db
+            .select({ id: entities.id })
+            .from(entities)
+            .where(eq(entities.id, projectId))
+            .for("key share")
+          const [row] = yield* db
+            .select({ key: projects.key, taskSeq: projects.taskSeq })
+            .from(projects)
+            .where(eq(projects.id, projectId))
+            .for("update")
+          return row
+        }).pipe(Effect.orDie),
 
       updateProjectTaskSeq: (projectId, taskSeq) =>
         db

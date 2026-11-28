@@ -291,7 +291,8 @@ export interface TaskStoreShape {
   readonly findFirstColumnId: (boardId: BoardId) => Effect.Effect<ColumnId | undefined>
   /**
    * The project's key and task sequence. Must run inside `Transactions.withTransaction`; takes
-   * `FOR UPDATE` on the project row.
+   * `FOR KEY SHARE` on the project's entity row, then `FOR UPDATE` on the project row: the order
+   * `project.update` takes them in, so the two cannot deadlock.
    */
   readonly lockProjectTaskSeq: (projectId: ProjectId) => Effect.Effect<ProjectTaskSeq | undefined>
   readonly updateProjectTaskSeq: (projectId: ProjectId, taskSeq: number) => Effect.Effect<void>
