@@ -254,7 +254,7 @@ describe("setting a task's parent", () => {
       expect(failureWithoutId(hidden)).toBe(failureWithoutId(absent))
     }
     const parent = await runAs(database, owner.actor)(taskDetail(own.id as TaskId))
-    expect(parent.parentId as string | null).toBe(boardId)
+    expect(parent.parentId).toBeNull()
   })
 
   test("the destination parent needs editor", async () => {
@@ -308,7 +308,7 @@ describe("setting a task's parent", () => {
       database,
       people.editor.actor,
     )(updateTask.execute({ taskId: child.id as TaskId, parentId: null }))
-    expect(moved.parentId as string | null).toBe(boardId)
+    expect(moved.parentId).toBeNull()
   })
 })
 
@@ -408,8 +408,8 @@ describe("deleting a task with subtasks", () => {
       }),
     )
 
-    expect(await parentOf(hiddenA)).toBe(boardId)
-    expect(await parentOf(hiddenB)).toBe(boardId)
+    expect(await parentOf(hiddenA)).toBeNull()
+    expect(await parentOf(hiddenB)).toBeNull()
   })
 
   test("an editor can delete their own task with their own subtasks", async () => {

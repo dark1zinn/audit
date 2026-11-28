@@ -264,13 +264,17 @@ const addAssignees = (task: TaskState, userIds: ReadonlyArray<UserId>, actor: Us
     }
   })
 
+/** Removes those of `userIds` who are assigned; only they are told. */
 const removeAssignees = (task: TaskState, userIds: ReadonlyArray<UserId>, actor: UserId) =>
   userIds.length === 0
     ? Effect.void
     : Effect.gen(function* () {
         const store = yield* TaskStore
-        yield* store.deleteAssignees(task.id, userIds)
-        for (const userId of userIds) {
+        const assigned = new Set(yield* store.listAssignees(task.id))
+        const removed = [...new Set(userIds)].filter((userId) => assigned.has(userId))
+        if (removed.length === 0) return
+        yield* store.deleteAssignees(task.id, removed)
+        for (const userId of removed) {
           yield* notify({
             userId,
             kind: "task_unassigned",
@@ -364,7 +368,13 @@ const softDeleteTask = (taskId: TaskId, actor: UserId) =>
         entityId: id,
         entityType: "task",
         projectId: kept.projectId,
-        diff: { parentId: [kept.parentId, state.parentId] },
+        // As on the task card: a top-level task has no parent.
+        diff: {
+          parentId: [
+            kept.parentId === kept.boardId ? null : kept.parentId,
+            state.parentId === state.boardId ? null : state.parentId,
+          ],
+        },
         details: { parentDeleted: true },
       })
       yield* taskEvent("updated", { ...kept, parentId: state.parentId }, version, actor)
@@ -845,6 +855,9 @@ export const linkTask = Command.make("task.link", {
       yield* assertWritable(state.projectId)
       if (input.targetId === input.taskId)
         return yield* invalid("A task cannot link to itself", "targetId")
+      if ((yield* store.findLiveTaskBoard(input.targetId)) === undefined) {
+        return yield* invalid("Tasks link only to other tasks", "targetId")
+      }
       yield* store.insertRelation({
         sourceId: input.taskId,
         targetId: input.targetId,

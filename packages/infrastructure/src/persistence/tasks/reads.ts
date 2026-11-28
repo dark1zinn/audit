@@ -135,7 +135,8 @@ export const TaskReadsLive = Layer.effect(
                 projectId: row.projectId as ProjectId,
                 priority: row.priority as Priority,
                 description: row.description,
-                parentId: row.parentId as TaskId | null,
+                // A top-level task hangs off its board, which is no parent task.
+                parentId: row.parentId === row.boardId ? null : (row.parentId as TaskId | null),
                 creatorId: row.creatorId as UserId | null,
               })),
             ),

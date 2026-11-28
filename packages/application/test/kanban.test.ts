@@ -5,13 +5,14 @@ import {
   deleteColumn,
   unarchiveProject,
   updateColumn,
+  updateProject,
 } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { loadBoard } from "@audit/application/projects/board-read"
 import { createTask, moveTask, updateTask } from "@audit/application/tasks/commands"
 import { taskDetail } from "@audit/application/tasks/queries"
 import { backlinks } from "@audit/application/references"
-import type { ColumnId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
+import type { ColumnId, EntityId, ProjectId, TaskId, UserId } from "@audit/domain/ids"
 import { keysBetween } from "@audit/domain/ordering"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { type Person, exitAs, runAs, setupWorkspace } from "@audit/testkit/fixtures"
@@ -282,7 +283,7 @@ describe("task changes in the trail", () => {
       assignees: [[], [owner.userId]],
       dueAt: [null, dueAt.toISOString()],
       estimate: [null, 3],
-      parentId: [boardId, parent.id],
+      parentId: [null, parent.id],
     })
     expect(entry.meta.details).toEqual({ descriptionChanged: true })
   })
@@ -351,5 +352,16 @@ describe("changing a column's category", () => {
     await runAs(database, owner.actor)(updateColumn.execute({ columnId, category: "todo" }))
     const reopened = await runAs(database, owner.actor)(taskDetail(task.id as TaskId))
     expect(reopened.completedAt).toBeNull()
+  })
+})
+
+describe("project lead", () => {
+  test("an unknown lead is refused as invalid input", async () => {
+    const { projectId } = await newProject("LEADX")
+    const exit = await exitAs(
+      database,
+      owner.actor,
+    )(updateProject.execute({ projectId, leadUserId: crypto.randomUUID() as UserId }))
+    expect(failureTag(exit)).toBe("ValidationError")
   })
 })

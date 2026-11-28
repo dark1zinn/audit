@@ -249,3 +249,60 @@ describe("create response", () => {
     expect(task.projectKey).toBe("BULKOK")
   })
 })
+
+describe("task input validation", () => {
+  test("bulk unassign tells only the people who were assigned", async () => {
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Never assigned" }))
+
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      bulkAssignTasks.execute({
+        taskIds: [task.id as TaskId],
+        add: [],
+        remove: [editor.userId as UserId],
+      }),
+    )
+
+    const rows = await database.superuser`
+      select 1 from notifications where entity_id = ${task.id} and kind = 'task_unassigned'`
+    expect(rows.length).toBe(0)
+  })
+
+  test("a task links only to another task", async () => {
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Linker" }))
+
+    const exit = await exitAs(
+      database,
+      owner.actor,
+    )(
+      linkTask.execute({
+        taskId: task.id as TaskId,
+        targetId: readable.boardId as string as TaskId,
+        kind: "relates",
+      }),
+    )
+    expect(failureTag(exit)).toBe("ValidationError")
+  })
+
+  test("bulk actions take a bounded number of tasks", async () => {
+    const taskIds = Array.from({ length: 501 }, () => crypto.randomUUID())
+    const exit = await exitAs(database, owner.actor)(bulkDeleteTasks.executeUnknown({ taskIds }))
+    expect(failureTag(exit)).toBe("ValidationError")
+  })
+
+  test("a top-level task has no parent", async () => {
+    const task = await runAs(
+      database,
+      owner.actor,
+    )(createTask.execute({ boardId: readable.boardId, title: "Top level" }))
+    expect(task.parentId).toBeNull()
+  })
+})

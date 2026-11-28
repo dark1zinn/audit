@@ -4,7 +4,16 @@
  */
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
-import { BoardId, ColumnId, EntityId, LabelId, ProjectId, TeamId, Uuid } from "@audit/domain/ids"
+import {
+  BoardId,
+  ColumnId,
+  EntityId,
+  LabelId,
+  ProjectId,
+  TeamId,
+  type UserId,
+  Uuid,
+} from "@audit/domain/ids"
 import { type ResourceAction } from "@audit/domain/permissions"
 import { type ResourceRole, WorkspaceRole } from "@audit/domain/roles"
 import {
@@ -370,6 +379,13 @@ export const updateProject = Command.make("project.update", {
         leadUserId: input.leadUserId === undefined ? before.leadUserId : input.leadUserId,
         visibility: input.visibility ?? before.visibility,
         memberRole: input.memberRole ?? before.memberRole,
+      }
+      if (
+        after.leadUserId !== null &&
+        after.leadUserId !== before.leadUserId &&
+        (yield* authz.workspaceRole(after.leadUserId as UserId)) === null
+      ) {
+        return yield* invalid("The lead must be an active member", "leadUserId")
       }
       yield* store.updateProject(input.projectId, after)
       yield* touchEntity(input.projectId, {

@@ -229,24 +229,27 @@ export type MoveTaskInput = typeof MoveTaskInput.Type
 export const DeleteTaskInput = Schema.Struct({ version: Schema.optionalKey(Schema.Int) })
 export type DeleteTaskInput = typeof DeleteTaskInput.Type
 
-export const BulkMoveInput = Schema.Struct({ taskIds: Schema.Array(TaskId), columnId: ColumnId })
+/** Tasks one bulk action takes at most; a selection is made by hand on one board. */
+const BulkTaskIds = Schema.Array(TaskId).check(Schema.isMaxLength(500))
+
+export const BulkMoveInput = Schema.Struct({ taskIds: BulkTaskIds, columnId: ColumnId })
 export type BulkMoveInput = typeof BulkMoveInput.Type
 
 export const BulkAssignInput = Schema.Struct({
-  taskIds: Schema.Array(TaskId),
-  add: Schema.Array(UserId),
-  remove: Schema.Array(UserId),
+  taskIds: BulkTaskIds,
+  add: Schema.Array(UserId).check(Schema.isMaxLength(100)),
+  remove: Schema.Array(UserId).check(Schema.isMaxLength(100)),
 })
 export type BulkAssignInput = typeof BulkAssignInput.Type
 
 export const BulkLabelInput = Schema.Struct({
-  taskIds: Schema.Array(TaskId),
-  add: Schema.Array(LabelId),
-  remove: Schema.Array(LabelId),
+  taskIds: BulkTaskIds,
+  add: Schema.Array(LabelId).check(Schema.isMaxLength(100)),
+  remove: Schema.Array(LabelId).check(Schema.isMaxLength(100)),
 })
 export type BulkLabelInput = typeof BulkLabelInput.Type
 
-export const BulkDeleteInput = Schema.Struct({ taskIds: Schema.Array(TaskId) })
+export const BulkDeleteInput = Schema.Struct({ taskIds: BulkTaskIds })
 export type BulkDeleteInput = typeof BulkDeleteInput.Type
 
 export const LinkInput = Schema.Struct({ targetId: TaskId, kind: RelationKind })
