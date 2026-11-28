@@ -23,16 +23,12 @@ import { EntityId, FileId } from "@audit/domain/ids"
 import { Effect, type ManagedRuntime, Schema, Stream } from "effect"
 import type { Context, Hono } from "hono"
 import { Sessions } from "@audit/application/identity/sessions"
-import { join } from "node:path"
 import { requestMeta } from "../contract/authenticate.ts"
 import type { AppEnv } from "../env.ts"
-import { MULTIPART_OVERHEAD_BYTES } from "../body.ts"
+import { MULTIPART_OVERHEAD_BYTES, stagingDir } from "../body.ts"
 import { type StagedForm, stageMultipart } from "../multipart.ts"
 import { runResponse } from "../run.ts"
 import type { ServerServices } from "../services.ts"
-
-/** Under the data directory, so staged uploads land on disk (not a tmpfs) next to local storage. */
-const STAGING_DIR = "upload-staging"
 
 type RouteError = Conflict | Forbidden | NotFound | RateLimited | Unauthorized | ValidationError
 
@@ -78,7 +74,7 @@ const stageForm = (c: Context<AppEnv>, maxBytes: number, tooLarge: string) =>
   Effect.acquireRelease(
     Effect.gen(function* () {
       const config = yield* AppConfig
-      const dir = join(config.dataDir, STAGING_DIR)
+      const dir = stagingDir(config.dataDir)
       const staged = yield* Effect.promise(() => stageMultipart(c.req.raw, { maxBytes, dir }))
       if (staged === "too-large") {
         return yield* new ValidationError({ message: tooLarge, field: "file" })

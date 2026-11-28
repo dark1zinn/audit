@@ -1,6 +1,29 @@
+import { readdir, rm, stat } from "node:fs/promises"
+import { join } from "node:path"
 import { MAX_UPLOAD_LIMIT_MB } from "@audit/domain/identity/schema"
 import type { Context } from "hono"
 import type { AppEnv } from "./env.ts"
+
+/** Where uploads are staged, under the data directory (on disk, not a tmpfs). */
+export const stagingDir = (dataDir: string): string => join(dataDir, "upload-staging")
+
+/**
+ * Removes staged uploads left behind by a crash or a kill mid-upload: anything not written to for
+ * `olderThanMs`. An upload in progress keeps writing, so it is never that old.
+ */
+export const sweepStaging = async (dir: string, olderThanMs: number): Promise<number> => {
+  const names = await readdir(dir).catch(() => [] as string[])
+  const cutoff = Date.now() - olderThanMs
+  let removed = 0
+  for (const name of names) {
+    const path = join(dir, name)
+    const info = await stat(path).catch(() => undefined)
+    if (info === undefined || info.mtimeMs >= cutoff) continue
+    await rm(path, { force: true, recursive: true })
+    removed += 1
+  }
+  return removed
+}
 
 /**
  * The largest JSON request body accepted. The biggest contract fields are 2,000,000-character

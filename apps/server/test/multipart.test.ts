@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm, utimes } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { sweepStaging } from "../src/presentation/http/body.ts"
 import { stageMultipart } from "../src/presentation/http/multipart.ts"
 
 const BOUNDARY = "----splitboundary"
@@ -114,3 +115,21 @@ test("staging a large file keeps memory flat", async () => {
   await staged.discard()
   expect(grown).toBeLessThan(48 * 1024 * 1024)
 }, 30_000)
+
+test("the startup sweep removes stale staged files and keeps fresh ones", async () => {
+  const sweepDir = await mkdtemp(join(tmpdir(), "audit-staging-"))
+  try {
+    const stale = join(sweepDir, "stale")
+    const fresh = join(sweepDir, "fresh")
+    await Bun.write(stale, "left by a crash")
+    await Bun.write(fresh, "an upload in progress")
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    await utimes(stale, dayAgo, dayAgo)
+    expect(await sweepStaging(sweepDir, 60 * 60 * 1000)).toBe(1)
+    expect(await readdir(sweepDir)).toEqual(["fresh"])
+  } finally {
+    await rm(sweepDir, { recursive: true, force: true })
+  }
+  // A missing staging directory (first start) is not an error.
+  expect(await sweepStaging(join(tmpdir(), `absent-${Bun.randomUUIDv7()}`), 0)).toBe(0)
+})

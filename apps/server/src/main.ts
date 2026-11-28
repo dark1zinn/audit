@@ -23,7 +23,7 @@ import { makeInfrastructureLayer } from "./composition/layers.ts"
 import { jobWorkersLayer } from "./presentation/jobs/workers.ts"
 import { Presence } from "@audit/application/realtime/presence"
 import { createHttpApp } from "./presentation/http/app.ts"
-import { MAX_REQUEST_BODY_BYTES } from "./presentation/http/body.ts"
+import { MAX_REQUEST_BODY_BYTES, stagingDir, sweepStaging } from "./presentation/http/body.ts"
 import { RpcUpgrade, rpcLayer } from "./presentation/realtime/rpc.ts"
 import { type RpcSocketData, rpcSocketHandlers } from "./presentation/realtime/websocket.ts"
 import type { SocketData } from "./presentation/socket-data.ts"
@@ -59,11 +59,16 @@ export interface ServerOptions {
   readonly gracefulStopMs?: number
 }
 
+/** Staged upload files untouched this long belong to no running upload. */
+const STALE_STAGING_MS = 60 * 60 * 1000
+
 export const startServer = async (
   config: AppConfigShape,
   { gracefulStopMs = 10_000 }: ServerOptions = {},
 ): Promise<RunningServer> => {
   await Effect.runPromise(migrateDatabase(config.databaseMigratorUrl))
+  // Staged uploads a crash or kill left behind; an upload still being written is never this old.
+  await sweepStaging(stagingDir(config.dataDir), STALE_STAGING_MS)
 
   const infrastructure = makeInfrastructureLayer(config)
   const runtime = ManagedRuntime.make(infrastructure)
