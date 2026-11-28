@@ -116,6 +116,23 @@ describe("channels and unread state", () => {
     expect(second.id).toBe(first.id)
   })
 
+  test("two people opening the same DM at once both get the one channel", async () => {
+    const pairs = [
+      [pool[2]!, pool[3]!],
+      [pool[4]!, pool[5]!],
+      [pool[6]!, pool[7]!],
+      [pool[2]!, pool[5]!],
+    ] as const
+    for (const [left, right] of pairs) {
+      const [a, b] = await Promise.all([
+        exitAs(database, left.actor)(chat.openDm.execute({ userIds: [right.userId] })),
+        exitAs(database, right.actor)(chat.openDm.execute({ userIds: [left.userId] })),
+      ])
+      expect([failureTag(a), failureTag(b)]).toEqual(["success", "success"])
+      if (Exit.isSuccess(a) && Exit.isSuccess(b)) expect(a.value.id).toBe(b.value.id)
+    }
+  })
+
   test("group DM allows 8 people including self and rejects more", async () => {
     const eight = pool.slice(0, 7).map((person) => person.userId)
     const group = await runAs(database, owner.actor)(chat.openDm.execute({ userIds: eight }))

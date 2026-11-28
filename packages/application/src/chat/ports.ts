@@ -132,6 +132,11 @@ export interface ChannelStoreShape {
     changes: { readonly name: string; readonly topic: string },
   ) => Effect.Effect<void, UniqueViolation>
   readonly updateArchivedAt: (channelId: ChannelId, archivedAt: Date | null) => Effect.Effect<void>
+  /**
+   * Serializes opening the DM with these members. Must run inside `Transactions.withTransaction`;
+   * takes a transaction-scoped advisory lock on the DM key.
+   */
+  readonly lockDmKey: (dmKey: string) => Effect.Effect<void>
   /** The DM or group DM with exactly these members (sorted, comma-joined ids). */
   readonly findChannelIdByDmKey: (dmKey: string) => Effect.Effect<ChannelId | undefined>
   /** Adds a member; an existing membership is left as it is. */

@@ -556,6 +556,8 @@ export const openDm = Command.make("dm.open", {
         yield* requireActiveWorkspaceUser(memberId as UserId)
       }
       const dmKey = everyone.join(",")
+      // Two people opening the same DM at once: the second waits here, then finds the first's.
+      yield* channelStore.lockDmKey(dmKey)
       const existing = yield* channelStore.findChannelIdByDmKey(dmKey)
       if (existing !== undefined) {
         const channelId = existing

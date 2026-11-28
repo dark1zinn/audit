@@ -63,6 +63,11 @@ export const ChannelStoreLive = Layer.effect(
           .where(eq(channels.id, channelId))
           .pipe(Effect.asVoid, Effect.orDie),
 
+      lockDmKey: (dmKey) =>
+        db
+          .execute(sql`select pg_advisory_xact_lock(hashtext(${`audit:dm:${dmKey}`}))`)
+          .pipe(Effect.asVoid, Effect.orDie),
+
       findChannelIdByDmKey: (dmKey) =>
         db
           .select({ id: channels.id })
