@@ -133,6 +133,10 @@ const DAY_HOURS = 24
 export const createInvite = Command.make("invite.create", {
   input: CreateInviteInput,
   output: CreatedInvite,
+  // The output carries the invite link, a bearer token: it must not be stored for replay. A retry
+  // creates a second invite for the same email; only one can be accepted, since the first
+  // acceptance takes the address.
+  idempotent: false,
   authorize: (input) =>
     Effect.gen(function* () {
       yield* requireCapability("invites.create")
@@ -411,6 +415,8 @@ const RESET_LINK_HOURS = 24
 export const createPasswordResetLink = Command.make("member.password_reset_link_created", {
   input: UserIdSchema,
   output: PasswordResetIssued,
+  // The output may carry the reset link, a bearer token: it must not be stored for replay.
+  idempotent: false,
   authorize: () => requireCapability("members.manage"),
   run: (userId) =>
     Effect.gen(function* () {

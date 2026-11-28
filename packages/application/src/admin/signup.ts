@@ -99,6 +99,8 @@ export const pendingSignups = Effect.gen(function* () {
 export const approveSignup = Command.make("signup.approve", {
   input: Schema.Struct({ id: Uuid }),
   output: ApprovedSignup,
+  // The output is the invite link, a bearer token: it must not be stored for replay.
+  idempotent: false,
   authorize: () => requireSettings(),
   run: ({ id }) =>
     Effect.gen(function* () {

@@ -198,6 +198,22 @@ describe("idempotency keys", () => {
       await database.superuser`select count(*)::int as n from idempotency_keys where key = 'stale'`
     expect(row.n).toBe(0)
   })
+
+  test("an invite link is never stored for replay", async () => {
+    const created = await runAs(
+      database,
+      admin.actor,
+    )(
+      identity.createInvite.execute(
+        { email: "replay@example.test", role: "member" },
+        { idempotencyKey: "k-invite" },
+      ),
+    )
+    const token = created.url.split("/join/")[1]!
+    const rows = await database.superuser`select result::text as result from idempotency_keys
+      where key = 'k-invite'`
+    expect(rows.map((row: { result: string }) => row.result.includes(token))).not.toContain(true)
+  })
 })
 
 describe("invites", () => {
