@@ -28,6 +28,9 @@ export interface DocRow {
   readonly version: number
   readonly createdAt: Date
   readonly createdBy: UserId | null
+  readonly personalOwnerId: UserId | null
+  readonly dailyDate: string | null
+  readonly dailyFolder: boolean
 }
 
 /** A doc's stored Yjs state and JSON content; both null when the doc has none (or no row). */
@@ -76,7 +79,15 @@ export interface NewDoc {
   readonly contentText?: string
   readonly lastEditedBy?: UserId | null
   readonly lastEditedAt?: Date | null
+  readonly personalOwnerId?: UserId | null
+  readonly dailyDate?: string | null
+  readonly dailyFolder?: boolean
 }
+
+/** Where daily notes live: a person's private folder, or a project's shared one. */
+export type DailyScope =
+  | { readonly ownerId: UserId; readonly projectId?: undefined }
+  | { readonly projectId: ProjectId; readonly ownerId?: undefined }
 
 /** Columns of the `docs` row a command may change. */
 export interface DocPatch {
@@ -191,6 +202,7 @@ export interface DocsStoreShape {
   ) => Effect.Effect<CommentId | undefined>
   readonly insertComment: (comment: NewDocComment) => Effect.Effect<void>
   readonly updateComment: (commentId: CommentId, patch: DocCommentPatch) => Effect.Effect<void>
+  readonly setProjectDailyNotes: (projectId: ProjectId, enabled: boolean) => Effect.Effect<void>
 }
 
 export class DocsStore extends Context.Service<DocsStore, DocsStoreShape>()(
@@ -232,6 +244,14 @@ export interface DocsReadsShape {
   /** One live comment with its entity version and timestamps. */
   readonly findComment: (commentId: CommentId) => Effect.Effect<DocComment | undefined>
   readonly findCommentTarget: (commentId: CommentId) => Effect.Effect<CommentTarget | undefined>
+  /** The live "Daily notes" folder of the scope. */
+  readonly findDailyFolder: (scope: DailyScope) => Effect.Effect<DocRow | undefined>
+  /** The live daily note of the scope for `date` (`YYYY-MM-DD`). */
+  readonly findDailyNote: (scope: DailyScope, date: string) => Effect.Effect<DocRow | undefined>
+  /** Whether the project keeps a shared daily note. */
+  readonly projectDailyNotes: (projectId: ProjectId) => Effect.Effect<boolean>
+  /** The person's time zone (`UTC` when unknown). */
+  readonly findTimezone: (userId: UserId) => Effect.Effect<string>
 }
 
 export class DocsReads extends Context.Service<DocsReads, DocsReadsShape>()(

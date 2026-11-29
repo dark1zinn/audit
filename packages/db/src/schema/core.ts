@@ -250,6 +250,8 @@ export const projects = pgTable(
     /** Opt-in for the weekly AI digest; `aiDigestEnabledBy` is the person who turned it on. */
     aiDigest: boolean("ai_digest").notNull().default(false),
     aiDigestEnabledBy: uuid("ai_digest_enabled_by").references(() => user.id),
+    /** Shared project daily note: one doc per day, visible with the project's access. */
+    dailyNotes: boolean("daily_notes").notNull().default(false),
   },
   (t) => [
     check("projects_key_check", sql`${t.key} ~ '^[A-Z]{2,6}$'`),

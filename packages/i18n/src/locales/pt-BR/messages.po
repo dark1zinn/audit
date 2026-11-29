@@ -282,6 +282,10 @@ msgstr "Código de 6 dígitos"
 msgid "A JSON file with your profile, notification settings, the tasks, comments, messages and events you authored or were assigned, and the activity log entries about you. Content is limited to what you can currently see."
 msgstr "Um arquivo JSON com seu perfil, suas configurações de notificação, as tarefas, comentários, mensagens e eventos que você criou ou que lhe foram atribuídos, e as entradas do registro de atividades sobre você. O conteúdo se limita ao que você pode ver atualmente."
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "A shared note for each day, in the project's Daily notes folder, visible to everyone with access to the project. Personal daily notes stay private either way."
+msgstr "Uma nota compartilhada por dia, na pasta Notas diárias do projeto, visível para todos com acesso ao projeto. As notas diárias pessoais continuam privadas."
+
 #: ../../apps/web/src/routes/_app.admin.audit.tsx
 msgid "A tamper-evident record of changes in this workspace."
 msgstr "Registro à prova de adulteração das mudanças neste espaço de trabalho."
@@ -1571,6 +1575,14 @@ msgstr "Regra personalizada"
 msgid "Daily"
 msgstr "Diariamente"
 
+#: ../../apps/web/src/routes/_app.calendar.tsx
+msgid "Daily note for {day}"
+msgstr "Nota diária de {day}"
+
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Daily notes"
+msgstr "Notas diárias"
+
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.admin.branding.tsx
@@ -2613,6 +2625,10 @@ msgstr "Entrar no canal"
 msgid "Join workspace"
 msgstr "Entrar no espaço de trabalho"
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Keep a shared project daily note"
+msgstr "Manter uma nota diária compartilhada do projeto"
+
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Keep AI conversations for (days)"
 msgstr "Manter conversas com a IA por (dias)"
@@ -3597,6 +3613,10 @@ msgstr "Observação (opcional)"
 msgid "Nothing"
 msgstr "Nada"
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Nothing due."
+msgstr "Nada vence."
+
 #: ../../apps/web/src/routes/_app.index.tsx
 msgid "Nothing in the next 7 days"
 msgstr "Nada nos próximos 7 dias"
@@ -3704,6 +3724,11 @@ msgstr "Somente as pessoas e equipes listadas abaixo podem ver um projeto restri
 msgid "Open"
 msgstr "Aberta"
 
+#. placeholder {0}: doc.dailyDate
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Open {0} in the calendar"
+msgstr "Abrir {0} no calendário"
+
 #: ../../apps/web/src/components/inbox/inbox-list.tsx
 msgid "Open {title}"
 msgstr "Abrir {title}"
@@ -3787,6 +3812,11 @@ msgstr "Aberto para os domínios de e-mail listados"
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "Open to the side"
 msgstr "Abrir ao lado"
+
+#: ../../apps/web/src/components/palette/command-palette.tsx
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open today's daily note"
+msgstr "Abrir a nota diária de hoje"
 
 #: ../../apps/web/src/routes/_app.admin.security.tsx
 msgid "Open workspace settings"
@@ -5337,6 +5367,10 @@ msgstr "Este navegador não oferece suporte a notificações push."
 msgid "This changed elsewhere. Reload and try again."
 msgstr "Isto foi alterado em outro lugar. Recarregue e tente de novo."
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "This day"
+msgstr "Este dia"
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "This device"
 msgstr "Este dispositivo"
@@ -5465,6 +5499,10 @@ msgstr "Para mover uma tarefa, pressione espaço ou enter, use as setas para esc
 #: ../../apps/web/src/components/chat/channel-view.tsx
 msgid "Today"
 msgstr "Hoje"
+
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Today's project note"
+msgstr "Nota do projeto de hoje"
 
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Toggle sidebar"
@@ -6030,6 +6068,10 @@ msgstr "Sua função não pode usar IA neste espaço de trabalho."
 #: ../../apps/web/src/components/feedback.tsx
 msgid "Your session has ended. Sign in again."
 msgstr "Sua sessão terminou. Entre novamente."
+
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Your tasks due this day"
+msgstr "Suas tarefas que vencem neste dia"
 
 #: ../../apps/web/src/components/task-panel/conflict-dialog.tsx
 msgid "Your version"

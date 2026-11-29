@@ -89,13 +89,17 @@ export const adminManagedKind = (userId: SQL, type: SQL, projectId: SQL) => sql`
 
 /**
  * `adminManagedKind` for the entity under `alias`, where "a doc" is any entity whose access path
- * holds one: the doc itself and its comments and files, under a restricted space doc too.
+ * holds one: the doc itself and its comments and files, under a restricted space doc too. A
+ * person's private docs (daily notes) are the exception: admins reach them only through the
+ * recorded admin read, never through this rule.
  */
 const adminManaged = (userId: SQL, alias: string) => sql`(
   ${workspaceAdmin(userId)}
   and (${sql.raw(alias)}.type = 'project' or ${sql.raw(alias)}.project_id is not null
     or exists (select 1 from entities adm_d
       where adm_d.id = any(${sql.raw(alias)}.access_path) and adm_d.type = 'doc'))
+  and not exists (select 1 from docs adm_p
+    where adm_p.id = any(${sql.raw(alias)}.access_path) and adm_p.personal_owner_id is not null)
 )`
 
 /** A uuid `in (…)` list; `null` (matching nothing) when empty. */

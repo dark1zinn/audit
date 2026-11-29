@@ -282,6 +282,10 @@ msgstr "6-digit code"
 msgid "A JSON file with your profile, notification settings, the tasks, comments, messages and events you authored or were assigned, and the activity log entries about you. Content is limited to what you can currently see."
 msgstr "A JSON file with your profile, notification settings, the tasks, comments, messages and events you authored or were assigned, and the activity log entries about you. Content is limited to what you can currently see."
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "A shared note for each day, in the project's Daily notes folder, visible to everyone with access to the project. Personal daily notes stay private either way."
+msgstr "A shared note for each day, in the project's Daily notes folder, visible to everyone with access to the project. Personal daily notes stay private either way."
+
 #: ../../apps/web/src/routes/_app.admin.audit.tsx
 msgid "A tamper-evident record of changes in this workspace."
 msgstr "A tamper-evident record of changes in this workspace."
@@ -1571,6 +1575,14 @@ msgstr "Custom rule"
 msgid "Daily"
 msgstr "Daily"
 
+#: ../../apps/web/src/routes/_app.calendar.tsx
+msgid "Daily note for {day}"
+msgstr "Daily note for {day}"
+
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Daily notes"
+msgstr "Daily notes"
+
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.admin.branding.tsx
@@ -2613,6 +2625,10 @@ msgstr "Join channel"
 msgid "Join workspace"
 msgstr "Join workspace"
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Keep a shared project daily note"
+msgstr "Keep a shared project daily note"
+
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Keep AI conversations for (days)"
 msgstr "Keep AI conversations for (days)"
@@ -3597,6 +3613,10 @@ msgstr "Note (optional)"
 msgid "Nothing"
 msgstr "Nothing"
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Nothing due."
+msgstr "Nothing due."
+
 #: ../../apps/web/src/routes/_app.index.tsx
 msgid "Nothing in the next 7 days"
 msgstr "Nothing in the next 7 days"
@@ -3704,6 +3724,11 @@ msgstr "Only the people and teams listed below can see a restricted project."
 msgid "Open"
 msgstr "Open"
 
+#. placeholder {0}: doc.dailyDate
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Open {0} in the calendar"
+msgstr "Open {0} in the calendar"
+
 #: ../../apps/web/src/components/inbox/inbox-list.tsx
 msgid "Open {title}"
 msgstr "Open {title}"
@@ -3787,6 +3812,11 @@ msgstr "Open to listed email domains"
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "Open to the side"
 msgstr "Open to the side"
+
+#: ../../apps/web/src/components/palette/command-palette.tsx
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open today's daily note"
+msgstr "Open today's daily note"
 
 #: ../../apps/web/src/routes/_app.admin.security.tsx
 msgid "Open workspace settings"
@@ -5337,6 +5367,10 @@ msgstr "This browser does not support push notifications."
 msgid "This changed elsewhere. Reload and try again."
 msgstr "This changed elsewhere. Reload and try again."
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "This day"
+msgstr "This day"
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "This device"
 msgstr "This device"
@@ -5465,6 +5499,10 @@ msgstr "To move a task, press space or enter, use the arrow keys to choose a pos
 #: ../../apps/web/src/components/chat/channel-view.tsx
 msgid "Today"
 msgstr "Today"
+
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Today's project note"
+msgstr "Today's project note"
 
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Toggle sidebar"
@@ -6030,6 +6068,10 @@ msgstr "Your role cannot use AI in this workspace."
 #: ../../apps/web/src/components/feedback.tsx
 msgid "Your session has ended. Sign in again."
 msgstr "Your session has ended. Sign in again."
+
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Your tasks due this day"
+msgstr "Your tasks due this day"
 
 #: ../../apps/web/src/components/task-panel/conflict-dialog.tsx
 msgid "Your version"

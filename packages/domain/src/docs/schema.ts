@@ -37,8 +37,35 @@ export const DocNode = Schema.Struct({
   updatedAt: Schema.Date,
   createdBy: Schema.NullOr(UserId),
   version: Schema.Int,
+  /** The day (`YYYY-MM-DD`) of a daily note, personal or project; null for other docs. */
+  dailyDate: Schema.NullOr(Schema.String),
+  /** A person's private doc (their daily notes): admins cannot reach it without the recorded read. */
+  personal: Schema.Boolean,
 })
 export type DocNode = typeof DocNode.Type
+
+/** A calendar day, `YYYY-MM-DD`. */
+export const DayDate = Schema.String.check(
+  Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/),
+)
+
+/**
+ * Opens the daily note of `date`, creating it from the daily template when it does not exist yet:
+ * the caller's private note, or the shared note of `projectId` when that project has them on.
+ */
+export const OpenDailyNoteInput = Schema.Struct({
+  date: DayDate,
+  projectId: Schema.optionalKey(ProjectId),
+})
+export type OpenDailyNoteInput = typeof OpenDailyNoteInput.Type
+
+/** Whether a project keeps a shared daily note. */
+export const DailyNoteSetting = Schema.Struct({ enabled: Schema.Boolean })
+export type DailyNoteSetting = typeof DailyNoteSetting.Type
+
+/** A private doc as read through the recorded admin path: its node and its Markdown. */
+export const AdminDocRead = Schema.Struct({ ...DocNode.fields, markdown: Schema.String })
+export type AdminDocRead = typeof AdminDocRead.Type
 
 export const DocDetail = Schema.Struct({
   ...DocNode.fields,

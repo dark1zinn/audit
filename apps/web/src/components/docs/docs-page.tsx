@@ -56,6 +56,7 @@ import { LinksPane } from "./links-pane.tsx"
 import { NewDocDialog } from "./new-doc-dialog.tsx"
 import { commentsQuery, docQuery, docTreeQuery } from "./queries.ts"
 import { headingsFromDoc } from "./outline.ts"
+import { DailyNoteButton, dailySettingQuery, todayIn } from "./daily-note.tsx"
 
 interface DocsWorkspaceProps {
   /** `null` for the workspace space, otherwise the project whose docs are shown. */
@@ -111,6 +112,10 @@ export const DocsWorkspace = ({
   const { t } = useLingui()
   const tree = useQuery(docTreeQuery(projectId))
   const session = useQuery(sessionQuery)
+  const dailySetting = useQuery({
+    ...dailySettingQuery(projectId ?? ("" as ProjectId)),
+    enabled: projectId !== null,
+  })
   const hrefFor = (id: DocId) => docHref(id, projectKey)
   const parentId: EntityId = projectId ?? WORKSPACE_SPACE_ID
   const indexHref = projectKey === null ? "/docs" : `/p/${projectKey}/docs`
@@ -351,6 +356,14 @@ export const DocsWorkspace = ({
     <ErrorMessage error={tree.error} />
   ) : (
     <div className="space-y-3">
+      {projectId !== null && dailySetting.data?.enabled === true && (
+        <DailyNoteButton
+          date={todayIn(session.data?.timezone ?? "UTC")}
+          projectId={projectId}
+          projectKey={projectKey ?? undefined}
+          label={t`Today's project note`}
+        />
+      )}
       <NewDocDialog
         parentId={activeSubNew?.parent ?? parentId}
         hrefFor={hrefFor}

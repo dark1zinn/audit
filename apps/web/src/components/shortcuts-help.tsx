@@ -73,6 +73,7 @@ export function ShortcutsHelp() {
             <ShortcutRow keys={["x"]} label={t`Select or deselect the focused card`} />
           </ShortcutGroup>
           <ShortcutGroup heading={t`Docs`}>
+            <ShortcutRow keys={[`${modKey()}+Shift+D`]} label={t`Open today's daily note`} />
             <ShortcutRow
               keys={[`${modKey()}+O`]}
               label={t`Quick switcher: open a doc by title, alias or heading`}

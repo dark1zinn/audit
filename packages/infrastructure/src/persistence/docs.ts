@@ -1,14 +1,34 @@
 /**
  * Docs persistence: doc rows with their entity fields, versions, access grants and doc comments.
  */
-import { type DocRow, DocsReads, DocsStore, type DocPrincipal } from "@audit/application/docs/ports"
-import { accessEntries, comments, docs, docVersions, entities, projects } from "@audit/db/schema"
+import {
+  type DailyScope,
+  type DocRow,
+  DocsReads,
+  DocsStore,
+  type DocPrincipal,
+} from "@audit/application/docs/ports"
+import {
+  accessEntries,
+  comments,
+  docs,
+  docVersions,
+  entities,
+  projects,
+  userProfiles,
+} from "@audit/db/schema"
 import type { DocComment } from "@audit/domain/docs/schema"
 import type { CommentId, DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
+
+/** Docs of a daily-notes scope: a person's private docs, or a project's shared ones. */
+const dailyScope = (scope: DailyScope) =>
+  scope.ownerId === undefined
+    ? and(eq(docs.projectId, scope.projectId), isNull(docs.personalOwnerId))
+    : and(eq(docs.personalOwnerId, scope.ownerId), isNull(docs.projectId))
 
 /** Matches the access row for one principal on one doc. */
 const principalMatch = (docId: DocId, principal: DocPrincipal) =>
@@ -235,6 +255,13 @@ export const DocsStoreLive = Layer.effect(
           .set(patch)
           .where(eq(comments.id, commentId))
           .pipe(Effect.asVoid, Effect.orDie),
+
+      setProjectDailyNotes: (projectId, enabled) =>
+        db
+          .update(projects)
+          .set({ dailyNotes: enabled })
+          .where(eq(projects.id, projectId))
+          .pipe(Effect.asVoid, Effect.orDie),
     })
   }),
 )
@@ -264,6 +291,9 @@ export const DocsReadsLive = Layer.effect(
           version: entities.version,
           createdAt: entities.createdAt,
           createdBy: entities.createdBy,
+          personalOwnerId: docs.personalOwnerId,
+          dailyDate: docs.dailyDate,
+          dailyFolder: docs.dailyFolder,
         })
         .from(docs)
         .innerJoin(entities, eq(entities.id, docs.id))
@@ -288,6 +318,9 @@ export const DocsReadsLive = Layer.effect(
               version: row.version,
               createdAt: row.createdAt,
               createdBy: row.createdBy as UserId | null,
+              personalOwnerId: row.personalOwnerId as UserId | null,
+              dailyDate: row.dailyDate,
+              dailyFolder: row.dailyFolder,
             })),
           ),
           Effect.orDie,
@@ -454,6 +487,36 @@ export const DocsReadsLive = Layer.effect(
                 ? undefined
                 : { docId: row.docId as DocId, authorId: row.authorId as UserId },
             ),
+            Effect.orDie,
+          ),
+
+      findDailyFolder: (scope) =>
+        selectDocs(and(dailyScope(scope), eq(docs.dailyFolder, true))).pipe(
+          Effect.map(([row]) => row),
+        ),
+
+      findDailyNote: (scope, date) =>
+        selectDocs(and(dailyScope(scope), eq(docs.dailyDate, date))).pipe(
+          Effect.map(([row]) => row),
+        ),
+
+      projectDailyNotes: (projectId) =>
+        db
+          .select({ enabled: projects.dailyNotes })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .pipe(
+            Effect.map(([row]) => row?.enabled ?? false),
+            Effect.orDie,
+          ),
+
+      findTimezone: (userId) =>
+        db
+          .select({ timezone: userProfiles.timezone })
+          .from(userProfiles)
+          .where(eq(userProfiles.userId, userId))
+          .pipe(
+            Effect.map(([row]) => row?.timezone ?? "UTC"),
             Effect.orDie,
           ),
     })

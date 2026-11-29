@@ -282,6 +282,10 @@ msgstr ""
 msgid "A JSON file with your profile, notification settings, the tasks, comments, messages and events you authored or were assigned, and the activity log entries about you. Content is limited to what you can currently see."
 msgstr ""
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "A shared note for each day, in the project's Daily notes folder, visible to everyone with access to the project. Personal daily notes stay private either way."
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.admin.audit.tsx
 msgid "A tamper-evident record of changes in this workspace."
 msgstr ""
@@ -1571,6 +1575,14 @@ msgstr ""
 msgid "Daily"
 msgstr ""
 
+#: ../../apps/web/src/routes/_app.calendar.tsx
+msgid "Daily note for {day}"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Daily notes"
+msgstr ""
+
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.admin.branding.tsx
@@ -2613,6 +2625,10 @@ msgstr ""
 msgid "Join workspace"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Keep a shared project daily note"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Keep AI conversations for (days)"
 msgstr ""
@@ -3597,6 +3613,10 @@ msgstr ""
 msgid "Nothing"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Nothing due."
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.index.tsx
 msgid "Nothing in the next 7 days"
 msgstr ""
@@ -3704,6 +3724,11 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
+#. placeholder {0}: doc.dailyDate
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Open {0} in the calendar"
+msgstr ""
+
 #: ../../apps/web/src/components/inbox/inbox-list.tsx
 msgid "Open {title}"
 msgstr ""
@@ -3786,6 +3811,11 @@ msgstr ""
 
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "Open to the side"
+msgstr ""
+
+#: ../../apps/web/src/components/palette/command-palette.tsx
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open today's daily note"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.security.tsx
@@ -5337,6 +5367,10 @@ msgstr ""
 msgid "This changed elsewhere. Reload and try again."
 msgstr ""
 
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "This day"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "This device"
 msgstr ""
@@ -5464,6 +5498,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/chat/channel-view.tsx
 msgid "Today"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Today's project note"
 msgstr ""
 
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -6029,6 +6067,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/feedback.tsx
 msgid "Your session has ended. Sign in again."
+msgstr ""
+
+#: ../../apps/web/src/components/docs/daily-note.tsx
+msgid "Your tasks due this day"
 msgstr ""
 
 #: ../../apps/web/src/components/task-panel/conflict-dialog.tsx

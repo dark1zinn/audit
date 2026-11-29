@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm"
 import {
   type AnyPgColumn,
+  boolean,
   check,
+  date,
   customType,
   index,
   integer,
@@ -51,9 +53,24 @@ export const docs = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /**
+     * Set on a person's private docs (their daily notes folder and notes): only they are granted,
+     * and workspace admins reach them only through the recorded admin read.
+     */
+    personalOwnerId: uuid("personal_owner_id").references(() => user.id),
+    /** The day of a daily note (personal or project); null for other docs. */
+    dailyDate: date("daily_date", { mode: "string" }),
+    /** The "Daily notes" folder of a person or a project. */
+    dailyFolder: boolean("daily_folder").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
+    index("docs_personal_daily_idx")
+      .on(t.personalOwnerId, t.dailyDate)
+      .where(sql`${t.personalOwnerId} is not null`),
+    index("docs_project_daily_idx")
+      .on(t.projectId, t.dailyDate)
+      .where(sql`${t.dailyDate} is not null or ${t.dailyFolder}`),
     index("docs_parent_idx").on(t.parentDocId, t.position),
     index("docs_project_idx").on(t.projectId),
     /** Compaction looks for docs whose stored Yjs state is over a size. */

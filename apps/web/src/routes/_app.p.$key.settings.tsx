@@ -10,6 +10,7 @@ import { GeneralSection } from "../components/project-settings/general-section.t
 import { LabelsSection } from "../components/project-settings/labels-section.tsx"
 import { LifecycleSection } from "../components/project-settings/lifecycle-section.tsx"
 import { ErrorMessage, LoadingRows } from "../components/feedback.tsx"
+import { DailyNotesSection } from "../components/docs/daily-note.tsx"
 import { projectQuery, projectsQuery } from "../lib/queries.ts"
 
 export const Route = createFileRoute("/_app/p/$key/settings")({
@@ -49,6 +50,7 @@ function ProjectSettingsSections({ project }: { readonly project: ProjectDetail 
       <AccessSection key={`access:${project.version}`} project={project} />
       <BoardsSection projectId={project.id} />
       <LabelsSection projectId={project.id} />
+      <DailyNotesSection projectId={project.id} />
       <LifecycleSection key={`lifecycle:${project.version}`} project={project} />
     </div>
   )

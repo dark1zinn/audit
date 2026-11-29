@@ -4,6 +4,9 @@ import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
 import { CommentId, DocId, DocVersionId, EntityId, ProjectId } from "@audit/domain/ids"
 import {
+  AdminDocRead,
+  DailyNoteSetting,
+  OpenDailyNoteInput,
   BacklinkGroup,
   CreateDocCommentInput,
   CreateDocInput,
@@ -198,6 +201,35 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.post("deleteComment", "/api/doc-comments/:commentId/delete", {
       ...commentParams,
       success: Schema.Void,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("openDaily", "/api/docs/daily", {
+      payload: OpenDailyNoteInput,
+      success: DocNode,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("adminRead", "/api/docs/:docId/admin-read", {
+      ...docParams,
+      success: AdminDocRead,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("dailySetting", "/api/projects/:projectId/daily-notes", {
+      ...projectParams,
+      success: DailyNoteSetting,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("setDailySetting", "/api/projects/:projectId/daily-notes", {
+      ...projectParams,
+      payload: DailyNoteSetting,
+      success: DailyNoteSetting,
       error: CommandErrors,
     }),
   )

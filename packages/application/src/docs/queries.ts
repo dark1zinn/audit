@@ -2,12 +2,13 @@
  * Doc reads: project and space trees, one doc with the caller's role, versions and export.
  * Single-item reads check `doc.read` on the doc; lists return only the docs the caller may see.
  */
-import type { ExportFormat, MarkdownMode } from "@audit/domain/docs/schema"
+import type { AdminDocRead, ExportFormat, MarkdownMode } from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound } from "@audit/domain/errors"
 import type { DocId, DocVersionId, ProjectId } from "@audit/domain/ids"
 import { Effect } from "effect"
 import { Authz } from "../authz.ts"
+import { writeTrail } from "../trail.ts"
 import { exportDoc as exportContent } from "./content.ts"
 import { DocsReads } from "./ports.ts"
 import { loadDoc, toNode } from "./read.ts"
@@ -73,4 +74,29 @@ export const exportDoc = (docId: DocId, format: ExportFormat, mode?: MarkdownMod
     const authz = yield* Authz
     yield* authz.requireOn("doc.read", docId)
     return yield* exportContent(docId, format, mode)
+  })
+
+/**
+ * Admin path to a person's private doc (a daily note): owners and admins read it as Markdown, and
+ * every read is recorded as `admin.read_private`. Other docs are read through the normal path, so
+ * they answer NotFound here, the same as missing ones.
+ */
+export const adminReadDoc = (docId: DocId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    yield* authz.requireCapability("private.read")
+    const reads = yield* DocsReads
+    const row = yield* reads.findDoc(docId)
+    if (row === undefined || row.personalOwnerId === null) {
+      return yield* new NotFound({ entity: "doc", id: docId })
+    }
+    yield* writeTrail({
+      action: "admin.read_private",
+      entityId: docId,
+      entityType: "doc",
+      projectId: row.projectId,
+      details: { docId, ownerId: row.personalOwnerId },
+    })
+    const exported = yield* exportContent(docId, "md")
+    return { ...toNode(row), markdown: exported.body } satisfies AdminDocRead
   })

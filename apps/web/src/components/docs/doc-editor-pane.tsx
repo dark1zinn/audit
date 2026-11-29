@@ -25,6 +25,7 @@ import type { JsonNode } from "@audit/editor/json"
 import { openTab } from "./doc-tabs.ts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@audit/ui/components/ui/tooltip.tsx"
 import { PropertiesPanel } from "./properties-panel.tsx"
+import { DailyNotePanel } from "./daily-note.tsx"
 import { commentsQuery, docQuery, invalidateDoc } from "./queries.ts"
 
 /** Stable caret colour per user, so co-editors can tell each other apart. */
@@ -326,6 +327,7 @@ const DocPaneBody = ({
         {error !== null && <ErrorMessage error={error} />}
       </header>
 
+      {primary && doc.dailyDate !== null && <DailyNotePanel doc={doc} />}
       {primary && (
         <div id="doc-properties" className="print:hidden">
           <PropertiesPanel

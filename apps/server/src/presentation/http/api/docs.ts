@@ -1,6 +1,7 @@
 /** Handlers for the `docs` API group. */
 import * as docCommands from "@audit/application/docs/commands"
 import * as docComments from "@audit/application/docs/comments"
+import * as docDaily from "@audit/application/docs/daily"
 import * as docQueries from "@audit/application/docs/queries"
 import { Effect } from "effect"
 import type { GroupHandlers } from "../contract/handlers.ts"
@@ -41,6 +42,11 @@ export const docsHandlers: GroupHandlers<"docs", ServerServices> = {
     docComments.updateDocComment.execute({ commentId: params.commentId, ...payload }),
   deleteComment: ({ params }) =>
     docComments.deleteDocComment.execute({ commentId: params.commentId }),
+  openDaily: ({ payload }) => docDaily.openDailyNote(payload),
+  adminRead: ({ params }) => docQueries.adminReadDoc(params.docId),
+  dailySetting: ({ params }) => docDaily.projectDailyNoteSetting(params.projectId),
+  setDailySetting: ({ params, payload }) =>
+    docDaily.setProjectDailyNotes.execute({ projectId: params.projectId, ...payload }),
   exportMarkdown: ({ params, query }) =>
     docQueries
       .exportDoc(params.docId, "md", query.mode)
