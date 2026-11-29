@@ -164,6 +164,30 @@ export type ImportMarkdownInput = typeof ImportMarkdownInput.Type
 export const ExportFormat = Schema.Literals(["md", "html"])
 export type ExportFormat = typeof ExportFormat.Type
 
+/** Quick switcher lookup: the docs whose title, an alias or a heading matches `q`. */
+export const DocSwitchQuery = Schema.Struct({
+  q: Schema.String.check(Schema.isMaxLength(200)),
+})
+export type DocSwitchQuery = typeof DocSwitchQuery.Type
+
+export const DocSwitchMatch = Schema.Literals(["title", "alias", "heading"])
+export type DocSwitchMatch = typeof DocSwitchMatch.Type
+
+/** One quick-switcher candidate: a doc the caller may read and the text that matched. */
+export const DocSwitchHit = Schema.Struct({
+  docId: DocId,
+  title: Schema.String,
+  icon: Schema.NullOr(Schema.String),
+  projectId: Schema.NullOr(ProjectId),
+  /** The project's key, for the doc's URL; `null` in the space. */
+  projectKey: Schema.NullOr(Schema.String),
+  match: DocSwitchMatch,
+  /** The title, alias or heading text that matched. */
+  text: Schema.String,
+  updatedAt: Schema.Date,
+})
+export type DocSwitchHit = typeof DocSwitchHit.Type
+
 /**
  * Markdown export flavour: `portable` is plain Obsidian-compatible Markdown; `lossless` adds the
  * ids (links, block ids, mentions) that make a re-import identical.

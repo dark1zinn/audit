@@ -46,6 +46,11 @@ export const docs = pgTable(
     verifiedAt: timestamptz("verified_at"),
     /** When the owner was last told the doc is due for review; cleared by `verify`. */
     reviewNotifiedAt: timestamptz("review_notified_at"),
+    /** Other names the doc answers to in the quick switcher and in links (Obsidian `aliases`). */
+    aliases: text("aliases")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     createdAt: createdAt(),
   },
   (t) => [

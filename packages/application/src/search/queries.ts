@@ -5,7 +5,8 @@
  * ever receives `<mark>` as markup.
  */
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
-import type { EntityId, ProjectId } from "@audit/domain/ids"
+import type { DocId, EntityId, ProjectId } from "@audit/domain/ids"
+import type { DocSwitchHit, DocSwitchQuery } from "@audit/domain/docs/schema"
 import type { QuickQuery, SearchHit, SearchQuery, SearchResults } from "@audit/domain/search/schema"
 import { Effect } from "effect"
 import { rrf } from "../ai/chunk.ts"
@@ -241,3 +242,28 @@ export const quick = (query: QuickQuery) =>
     }
     return hits
   }).pipe(Effect.withSpan("search.quick"))
+
+const SWITCH_LIMIT = 30
+
+/**
+ * Quick switcher: docs whose title, an alias or a heading matches the query, best first. Only docs
+ * the caller may read are considered, so a hidden doc never shapes the list. An empty query
+ * answers nothing; the client shows its open tabs instead.
+ */
+export const switchDocs = (query: DocSwitchQuery) =>
+  Effect.gen(function* () {
+    const q = query.q.trim()
+    if (q === "") return [] as ReadonlyArray<DocSwitchHit>
+    const reads = yield* SearchReads
+    const rows = yield* reads.listDocSwitchHits(yield* CurrentActor, q, SWITCH_LIMIT)
+    return rows.map((row): DocSwitchHit => ({
+      docId: row.docId as DocId,
+      title: row.title,
+      icon: row.icon,
+      projectId: row.projectId as ProjectId | null,
+      projectKey: row.projectKey,
+      match: row.match,
+      text: row.text,
+      updatedAt: row.updatedAt,
+    }))
+  }).pipe(Effect.withSpan("search.switchDocs"))
