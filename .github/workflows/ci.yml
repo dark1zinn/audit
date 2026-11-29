@@ -28,6 +28,9 @@ jobs:
       - run: bun run lint
       - run: bun run fmt:check
       - run: bun run i18n:check
+      - run: bun run build:web
+      - name: The app shell stays inside its size budget
+        run: bun run check:bundle
 
   test:
     name: Unit, service and integration tests
