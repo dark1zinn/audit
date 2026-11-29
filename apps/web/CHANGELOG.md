@@ -1,5 +1,15 @@
 # @audit/web
 
+## 2.0.0
+
+### Patch Changes
+
+- @audit/contracts@2.0.0
+  - @audit/domain@2.0.0
+  - @audit/editor@2.0.0
+  - @audit/i18n@2.0.0
+  - @audit/ui@2.0.0
+
 ## 1.0.0
 
 ### Patch Changes
