@@ -64,14 +64,24 @@ describe("comment anchors", () => {
     editor.destroy()
   })
 
-  // Known defect: decorations resolve the anchors against the Y.Doc before the sync plugin has
-  // written the local transaction into it, so after a local edit the highlight lags one
-  // transaction behind (here it covers "llo b"). Remote edits are not affected.
-  test.failing("the highlight moves in the same render as a local edit before it", () => {
+  test("the highlight moves in the same render as a local edit before it", () => {
     const { editor, anchors } = makeEditor("Hello brave new world")
     comment(editor, anchors, "c1", "brave")
     editor.commands.insertContentAt(1, "Oh, ")
     expect(highlights(editor)).toEqual([["c1", "brave"]])
+    editor.destroy()
+  })
+
+  test("text typed at either edge of the range is placed as the shared document places it", () => {
+    const { editor, anchors } = makeEditor("Hello brave new world")
+    comment(editor, anchors, "c1", "brave")
+    const { from, to } = rangeOf(editor, "brave")
+    editor.commands.insertContentAt(to, "st")
+    editor.commands.insertContentAt(from, "so ")
+    const shown = highlights(editor)
+    refresh(editor)
+    expect(shown).toEqual(highlights(editor))
+    expect(shown).toEqual([["c1", "so brave"]])
     editor.destroy()
   })
 
