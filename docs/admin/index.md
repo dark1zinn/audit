@@ -31,7 +31,8 @@ member:
 - **Revoke sessions**: signs the member out everywhere.
 - **Reset 2FA**: removes two-factor methods and revokes sessions.
 - **Delete member**: removes the account. Owner only.
-- Open the member's private channel view from the links on the page (see **Channels** below).
+- **Open private channel**: lists the member's private channels and opens one read-only (see
+  **Channels** below).
 
 ## Invites
 
@@ -125,6 +126,10 @@ AI is off until you enable it. See the [AI assistant guide](/user/assistant) for
 
 ## Channels
 
-Opening a private channel from **Members** or the admin navigation shows a read-only view with the
-banner "You are reading this private channel as an administrator. Access is logged." Every open is
-recorded in the audit trail.
+**Members → Open private channel** lists the private channels a member belongs to (listing them is
+recorded as `admin.private_channels_listed`). Opening one shows a read-only view that says "You are
+reading this private channel as an administrator. Access is logged." Every open is recorded in the
+audit trail as `admin.read_private`.
+
+Direct messages and group direct messages are not listed and cannot be opened by owners or admins;
+they stay private to their participants. See [ADR 0003](../decisions/0003-admin-access-to-dms.md).

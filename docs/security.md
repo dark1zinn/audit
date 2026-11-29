@@ -29,8 +29,11 @@ Workspace capabilities:
 | Create projects, create public channels                                                                                                | yes   | yes   | yes                              | no    |
 | Transfer workspace, delete workspace, delete members                                                                                   | yes   | no    | no                               | no    |
 
-Private channels are visible to their members. Administrators can open a private channel read-only;
-every such view is recorded in the audit trail (`admin.read_private`) and the page says so.
+Private channels are visible to their members. Owners and admins can open a private channel
+read-only; every such view is recorded in the audit trail (`admin.read_private`) and the page says
+so. Direct messages and group direct messages are readable only by their participants: owners and
+admins cannot open them, and the admin path answers them like a missing channel. See
+[ADR 0003](./decisions/0003-admin-access-to-dms.md).
 
 Search results and AI tool results are filtered by the same visibility rules, in the database query
 itself.
