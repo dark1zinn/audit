@@ -73,7 +73,6 @@ export function CommentsSection({ task, currentUserId, canComment }: CommentsSec
           <RichEditor
             key={composerKey}
             value={emptyDoc}
-            editable
             label={t`New comment`}
             onChange={setDraft}
           />
@@ -233,7 +232,7 @@ function CommentItem({
           className="rounded-md border bg-background px-3 py-2 text-sm"
         />
       ) : (
-        <RichEditor value={comment.body} editable label={t`Edit comment`} onChange={setEditing} />
+        <RichEditor value={comment.body} label={t`Edit comment`} onChange={setEditing} />
       )}
 
       <div className="flex flex-wrap gap-2">
@@ -288,13 +287,7 @@ function CommentItem({
 
       {replying !== null && (
         <div className="space-y-2">
-          <RichEditor
-            key={replyKey}
-            value={emptyDoc}
-            editable
-            label={t`Reply`}
-            onChange={setReplying}
-          />
+          <RichEditor key={replyKey} value={emptyDoc} label={t`Reply`} onChange={setReplying} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setReplying(null)}>
               {t`Cancel`}

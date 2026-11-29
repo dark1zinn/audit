@@ -29,6 +29,7 @@ import { findTemplate } from "@audit/editor/templates"
 import { MentionShortcuts } from "../mentions/mention-shortcuts.ts"
 import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-menu.tsx"
 import { MentionPicker, WikilinkPicker } from "../mentions/mention-picker.ts"
+import { useLinkNavigation } from "../editor/link-navigation.ts"
 
 /** Hocuspocus endpoint on the page's own origin; the session cookie authenticates it. */
 const collabUrl = () => {
@@ -300,6 +301,7 @@ const LiveEditor = (
       return { id: doc.id as EntityId, type: "doc", label: title }
     },
   })
+  const links = useLinkNavigation()
   const editor = useEditor(
     {
       extensions: [
@@ -307,6 +309,7 @@ const LiveEditor = (
         picker.extension,
         wikilink.extension,
         MentionShortcuts,
+        links,
         SlashCommand.configure({
           onState: setSlash,
         }),
@@ -315,8 +318,7 @@ const LiveEditor = (
       editable: writable && provider.isSynced,
       editorProps: {
         attributes: {
-          class:
-            "prose prose-sm max-w-[72ch] mx-auto min-h-[60vh] focus:outline-none dark:prose-invert",
+          class: "rich-text max-w-[72ch] mx-auto min-h-[60vh] focus:outline-none",
           "aria-label": t`Document content`,
           role: "textbox",
           "aria-multiline": "true",

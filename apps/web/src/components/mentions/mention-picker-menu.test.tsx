@@ -117,7 +117,7 @@ const mentionsOf = (json: JSONContent) => {
 }
 
 const renderRichEditor = async () => {
-  await renderWithProviders(<RichEditor value={null} editable label="Description" />)
+  await renderWithProviders(<RichEditor value={null} label="Description" />)
   return editorOf(await page().findByRole("textbox", { name: "Description" }))
 }
 

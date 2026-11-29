@@ -1,19 +1,64 @@
+import type { AnyExtension } from "@tiptap/core"
 import { Collaboration } from "@tiptap/extension-collaboration"
 import { CollaborationCaret } from "@tiptap/extension-collaboration-caret"
 import type { HocuspocusProvider } from "@hocuspocus/provider"
 import type * as Y from "yjs"
 import { extensions as sharedExtensions } from "@audit/editor/extensions"
+import { isSafeHref } from "../../lib/links.ts"
+import { MarkdownShortcuts } from "../editor/markdown-shortcuts.ts"
 import { taskEmbedNode, fileAttachmentNode } from "./nodes.tsx"
 import { mentionNode } from "../mentions/mention-node.tsx"
 
 /** Shared schema extensions with the web's React node views; Y.UndoManager replaces undo/redo. */
 const OVERRIDDEN = new Set(["mention", "taskEmbed", "fileAttachment"])
 
+/**
+ * The `link` mark's web behaviour; the schema is unchanged, so the server reads the same documents.
+ * Links render as `a.rich-link` (styled by `rich-text.css`); typing `[text](url)` or pasting a URL
+ * makes a link, a typed URL autolinks, and only destinations the server keeps are accepted.
+ * Clicks are handled by `LinkNavigation`, not by the mark, so `openOnClick` is off.
+ */
+const linkOptions = {
+  openOnClick: false,
+  enableClickSelection: false,
+  autolink: true,
+  linkOnPaste: true,
+  markdownLinks: true,
+  HTMLAttributes: { class: "rich-link" },
+  isAllowedUri: (url: string) => isSafeHref(url),
+}
+
 export const baseExtensions = [
-  ...sharedExtensions.filter((extension) => !OVERRIDDEN.has(extension.name)),
+  ...sharedExtensions
+    .filter((extension) => !OVERRIDDEN.has(extension.name))
+    .map((extension): AnyExtension =>
+      extension.name === "starterKit" ? extension.configure({ link: linkOptions }) : extension,
+    ),
   mentionNode,
   taskEmbedNode,
   fileAttachmentNode,
+  MarkdownShortcuts,
+]
+
+/**
+ * Input rules the chat composer keeps: inline formatting, links, lists, quotes, code and task
+ * keys (`ENG-142`). Headings and dividers stay out of quick messages (they still render when
+ * pasted).
+ */
+export const CHAT_INPUT_RULES = [
+  "bold",
+  "italic",
+  "strike",
+  "code",
+  "highlight",
+  "link",
+  "bulletList",
+  "orderedList",
+  "taskItem",
+  "blockquote",
+  "codeBlock",
+  "mentionShortcuts",
+  "markdownShortcuts",
 ]
 
 export interface CollabUser {

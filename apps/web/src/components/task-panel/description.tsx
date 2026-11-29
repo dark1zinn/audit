@@ -74,7 +74,6 @@ export function Description({ task, canEdit, disabled, onSave }: DescriptionProp
         <RichEditor
           key={epoch}
           value={task.description}
-          editable
           label={t`Description`}
           onChange={setDraft}
         />

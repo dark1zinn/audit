@@ -545,7 +545,6 @@ function EventForm({
           </Label>
           <RichEditor
             value={form.description}
-            editable
             label={t`Description`}
             onChange={(description) => setForm({ ...form, description })}
           />
