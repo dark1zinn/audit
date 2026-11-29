@@ -48,10 +48,17 @@ const completion = JSON.stringify({
   usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
 })
 
+/** Connections idle in a transaction while each provider request was in flight. */
+const idleInTransaction: Array<number> = []
+
 /** The HTTP boundary: every provider request lands here and is recorded. */
 const fakeHttp = HttpClient.make((request) =>
-  Effect.sync(() => {
+  Effect.promise(async () => {
     seenRequests.push(request.url)
+    const [row] = await database.superuser`
+      select count(*)::int as n from pg_stat_activity
+      where datname = current_database() and state like 'idle in transaction%'`
+    idleInTransaction.push(Number(row?.n ?? 0))
     const body = fakeStatus === 200 ? completion : JSON.stringify({ error: "invalid key" })
     return HttpClientResponse.fromWeb(
       request,
@@ -219,6 +226,17 @@ test("connection test goes through the provider layer at the HTTP boundary", asy
   expect(failed.ok).toBe(false)
   expect(JSON.stringify(failed)).not.toContain("SECRETKEY")
   fakeStatus = 200
+})
+
+test("a connection test calls the provider with no transaction open", async () => {
+  idleInTransaction.length = 0
+  await database.runtime.runPromise(
+    testProvider
+      .execute({ providerId: providerId as never })
+      .pipe(Effect.provideService(CurrentActor, owner.actor), Effect.provide(fakeGateway)),
+  )
+  expect(idleInTransaction.length).toBeGreaterThan(0)
+  expect(idleInTransaction.every((count) => count === 0)).toBe(true)
 })
 
 test("AI disabled: every AI entry point refuses with AiUnavailable and calls no model", async () => {

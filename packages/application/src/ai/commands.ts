@@ -238,13 +238,18 @@ export const testProvider = Command.make("ai.testProvider", {
   input: ProviderIdInput,
   output: ConnectionTestResult,
   authorize: () => requireConfigure(),
-  run: ({ providerId }) =>
+  // The provider call runs before the transaction: it holds no connection and a retried
+  // transaction does not call the provider again.
+  prepare: ({ providerId }) =>
     Effect.gen(function* () {
-      const store = yield* AiConfigStore
       const config = yield* providerConfigFor(providerId)
       if (config.baseUrl !== null) yield* checkBaseUrl(config.baseUrl)
       const gateway = yield* AiProviderGateway
-      const result = yield* gateway.testConnection(config)
+      return yield* gateway.testConnection(config)
+    }),
+  run: ({ providerId }, result) =>
+    Effect.gen(function* () {
+      const store = yield* AiConfigStore
       yield* store.updateProvider(providerId, {
         status: result.ok ? "ok" : "failed",
         lastTestedAt: new Date(),
