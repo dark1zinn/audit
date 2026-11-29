@@ -5,6 +5,7 @@ import type { RichDoc, TaskDetail, UpdateTaskInput } from "@audit/domain/tasks/s
 import { Button } from "@audit/ui/components/ui/button.tsx"
 import { EmptyState } from "../feedback.tsx"
 import { RichEditor } from "./rich-editor.tsx"
+import { RichText } from "../rich-text/rich-text.tsx"
 
 interface DescriptionProps {
   readonly task: TaskDetail
@@ -87,11 +88,10 @@ export function Description({ task, canEdit, disabled, onSave }: DescriptionProp
           )}
         </div>
       ) : (
-        <RichEditor
+        <RichText
           key={task.version}
-          value={task.description}
-          editable={false}
-          label={t`Description`}
+          doc={task.description}
+          className="rounded-md border bg-background px-3 py-2 text-sm"
         />
       )}
     </section>

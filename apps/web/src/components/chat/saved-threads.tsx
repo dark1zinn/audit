@@ -5,7 +5,7 @@ import type { Message, ThreadSummary } from "@audit/domain/chat/schema"
 import { Badge } from "@audit/ui/components/ui/badge.tsx"
 import { savedQuery, threadsQuery } from "../../lib/chat.ts"
 import { ErrorMessage, LoadingRows, PageHeader } from "../feedback.tsx"
-import { MessageBody } from "./message-body.tsx"
+import { RichText } from "../rich-text/rich-text.tsx"
 import { messageHref } from "../../lib/entity-links.ts"
 import { formatMessageTime } from "./format-time.ts"
 
@@ -82,7 +82,7 @@ export function SavedView() {
                   {formatMessageTime(message.createdAt, i18n.locale, "short")}
                 </time>
               </div>
-              <MessageBody body={message.body} />
+              <RichText doc={message.body} variant="compact" className="text-sm" />
             </div>
           </li>
         ))}

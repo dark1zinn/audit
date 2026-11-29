@@ -11,6 +11,7 @@ import { callApi } from "../../lib/api.ts"
 import { membersQuery } from "../../lib/queries.ts"
 import { EmptyState, ErrorMessage } from "../feedback.tsx"
 import { RichEditor } from "./rich-editor.tsx"
+import { RichText } from "../rich-text/rich-text.tsx"
 import { invalidateTask } from "./queries.ts"
 import { emptyDoc, richText } from "./rich-text.ts"
 
@@ -225,11 +226,11 @@ function CommentItem({
       </header>
 
       {editing === null ? (
-        <RichEditor
+        <RichText
           key={comment.version}
-          value={comment.body}
-          editable={false}
-          label={t`Comment`}
+          doc={comment.body}
+          variant="compact"
+          className="rounded-md border bg-background px-3 py-2 text-sm"
         />
       ) : (
         <RichEditor value={comment.body} editable label={t`Edit comment`} onChange={setEditing} />
