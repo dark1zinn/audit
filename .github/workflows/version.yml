@@ -8,6 +8,11 @@ name: Version
 # not exist yet. Pushes made with GITHUB_TOKEN start no workflows, so this job then dispatches
 # release.yml on the tag (`gh workflow run release.yml --ref v<version>`) instead of relying on its
 # tag-push trigger.
+#
+# CI on the version PR: changesets/action pushes `changeset-release/main` and opens the PR with
+# GITHUB_TOKEN, so the `pull_request` runs of ci.yml are not started (GitHub holds them for manual
+# approval). After the action creates or updates the PR, this job dispatches ci.yml on that branch;
+# dispatched runs report their checks on the branch head, which is the PR head commit.
 
 on:
   push:
@@ -39,6 +44,11 @@ jobs:
           commit: "chore(release): version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run CI on the version pull request
+        if: steps.changesets.outputs.hasChangesets == 'true' && steps.changesets.outputs.pullRequestNumber != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ci.yml --ref changeset-release/main
       - name: Tag and release the version
         if: steps.changesets.outputs.hasChangesets == 'false'
         env:

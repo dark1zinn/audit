@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The Version workflow dispatches CI on `changeset-release/main`; see version.yml.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
