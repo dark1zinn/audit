@@ -61,7 +61,7 @@ export const entities = pgTable(
     search: tsvector("search"),
     /**
      * The entity, then its ancestors up to the first restricted or container node: the chain
-     * `visibleTo` and `roleOnEntity` check grants along. Maintained by triggers on
+     * `visibleTo` and `rolesOnEntities` check grants along. Maintained by triggers on
      * `parent_id`, `restricted` and `type`, so it is never written by application code.
      */
     accessPath: uuid("access_path")
@@ -75,6 +75,10 @@ export const entities = pgTable(
     index("entities_title_trgm").using("gin", t.title.op("gin_trgm_ops")),
     index("entities_project_idx").on(t.projectId, t.type),
     index("entities_parent_idx").on(t.parentId),
+    // A channel's newest message (the chat sidebar's last-message time) without reading the rest.
+    index("entities_message_parent_created_idx")
+      .on(t.parentId, t.createdAt.desc())
+      .where(sql`${t.type} = 'message'`),
     index("entities_access_path_gin").using("gin", t.accessPath),
   ],
 )
@@ -378,15 +382,18 @@ export const files = pgTable(
 )
 
 /**
- * Append-only audit log. A row is inserted with its change and gets `seq` (insert order) at once.
- * It joins the hash chain after commit: `trail_chain()` sets `chain_pos`, `prev_hash` and `hash`,
- * so `chain_pos` is NULL while the row is pending.
+ * Append-only audit log. A row is inserted with its change and gets `seq` (insert order) at once,
+ * with `row_mac`, an HMAC of its content under the trail key written by the app in the same
+ * statement. It joins the hash chain after commit: `trail_chain()` sets `chain_pos`, `prev_hash` and
+ * `hash` for rows whose `row_mac` verifies, so `chain_pos` is NULL while the row is pending and a row
+ * inserted without the key is never chained. `seq` is always generated, and an insert can neither
+ * reuse a `seq` from before `trail_key.row_mac_from` nor arrive chained (`trail_events_insert_guard`).
  */
 export const trailEvents = pgTable(
   "trail_events",
   {
     id: id(),
-    seq: bigint("seq", { mode: "number" }).notNull().unique().generatedByDefaultAsIdentity(),
+    seq: bigint("seq", { mode: "number" }).notNull().unique().generatedAlwaysAsIdentity(),
     at: timestamptz("at").notNull().defaultNow(),
     actorType: text("actor_type").notNull().$type<"user" | "ai" | "system">(),
     actorId: uuid("actor_id"),
@@ -400,12 +407,17 @@ export const trailEvents = pgTable(
     chainPos: bigint("chain_pos", { mode: "number" }).unique(),
     prevHash: text("prev_hash"),
     hash: text("hash"),
+    rowMac: text("row_mac"),
   },
   (t) => [
     check("trail_events_actor_type_check", inList(t.actorType, ["user", "ai", "system"])),
+    // A chained row always carries its hash, so nulling one cannot hide it from verification.
+    check("trail_events_chain_hash_check", sql`(${t.chainPos} is null) = (${t.hash} is null)`),
     index("trail_events_entity_idx").on(t.entityId, t.at.desc()),
     index("trail_events_at_idx").on(t.at.desc()),
     index("trail_events_actor_idx").on(t.actorId, t.at.desc()),
+    // The latest event of one action (search reindex status, the trail filtered by action).
+    index("trail_events_action_idx").on(t.action, t.seq.desc()),
     index("trail_events_pending_idx")
       .on(t.seq)
       .where(sql`${t.chainPos} is null`),
@@ -415,7 +427,8 @@ export const trailEvents = pgTable(
 /**
  * The sealed HMAC key of the trail chain: one row, created by the migration and filled on first
  * write. Entries with chain_pos <= legacyThrough predate the key and were chained with unkeyed
- * SHA-256.
+ * SHA-256; entries with seq < rowMacFrom predate row MACs. The app login may only update the sealed
+ * key columns: legacyThrough and rowMacFrom never change.
  */
 export const trailKey = pgTable(
   "trail_key",
@@ -424,6 +437,7 @@ export const trailKey = pgTable(
     keyCiphertext: text("key_ciphertext"),
     keyNonce: text("key_nonce"),
     legacyThrough: bigint("legacy_through", { mode: "number" }).notNull(),
+    rowMacFrom: bigint("row_mac_from", { mode: "number" }).notNull(),
   },
   (t) => [check("trail_key_singleton_check", sql`${t.id} = 1`)],
 )
@@ -439,13 +453,19 @@ export const trailAnchor = pgTable("trail_anchor", {
   purgedAt: timestamptz("purged_at").notNull().defaultNow(),
 })
 
+/**
+ * Claimed `Idempotency-Key`s. A command claims its key and stores its result in its own
+ * transaction, so `result` is only null inside that transaction.
+ */
 export const idempotencyKeys = pgTable(
   "idempotency_keys",
   {
     key: text("key").notNull(),
     actorId: uuid("actor_id").notNull(),
     command: text("command").notNull(),
-    result: jsonb("result").notNull(),
+    /** SHA-256 of the command name and its JSON-encoded input. */
+    fingerprint: text("fingerprint").notNull(),
+    result: jsonb("result"),
     expiresAt: timestamptz("expires_at").notNull(),
   },
   (t) => [

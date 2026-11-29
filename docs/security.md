@@ -35,6 +35,11 @@ every such view is recorded in the audit trail (`admin.read_private`) and the pa
 Search results and AI tool results are filtered by the same visibility rules, in the database query
 itself.
 
+Project keys (such as `OPS` in `OPS-42`) are workspace identifiers, unique across the workspace, not
+secrets. Creating a project or a channel with a taken key is refused, so a member can learn that a
+restricted project with a given key exists by guessing it. The project's name, content and members
+stay hidden. Don't put confidential information in a project key.
+
 ## Authentication
 
 - Accounts use email and password (Better Auth). Passwords are 10 to 256 characters.
@@ -51,6 +56,10 @@ itself.
   `429` with `retryAfterSeconds`.
   Password reset requests are also limited per email address to 3 per hour, whatever the address
   case, so one account cannot be flooded from many addresses.
+  Failed sign-ins lock an account out per client address: after 5 failures from one address, that
+  address waits 30 seconds, doubling up to 15 minutes. Failures against one account from all
+  addresses together lock it after 50, except from addresses that signed in to it successfully
+  before, so guessing spread over many addresses is throttled while the owner keeps access.
 - Session cookies are `httpOnly`, `sameSite=lax`, and `secure` over HTTPS.
 - Password reset links and invite tokens are single-use secrets. Reset links expire after 24 hours.
   Invite tokens are stored hashed and shown once. Invites default to 7 days.
@@ -66,7 +75,11 @@ signup is a `member`. Invited accounts take the role on the invite (`member` or 
 - `AUDIT_SECRET_KEY` derives keys with HKDF. AI provider API keys and generated VAPID private keys are
   sealed with AES-256-GCM. Only the last four characters of an AI key are shown.
 - Calendar subscription tokens are stored as SHA-256 hashes.
-- `audit rotate-secret --from <old>` reseals AI keys, VAPID keys, and the trail HMAC key under a new secret.
+- `audit rotate-secret` reseals AI keys, VAPID keys, the trail HMAC key, and the TOTP secrets and
+  backup codes of two-factor enrolments under a new secret, in one transaction. It reads the previous
+  secret from `AUDIT_PREVIOUS_SECRET_KEY` or the first line on stdin, never from its arguments.
+- The CLI never puts a secret on a command line, which other local users can read: `pg_dump` and
+  `pg_restore` get the database password through `PGPASSWORD`.
 
 ## Audit trail
 

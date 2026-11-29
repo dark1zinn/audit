@@ -32,6 +32,7 @@ import { EntityContextMenu } from "../actions/entity-menu.tsx"
 import { ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { docHref } from "../../lib/entity-links.ts"
 import { sessionQuery } from "../../lib/queries.ts"
+import { useRealtimeScopes } from "../../lib/realtime.ts"
 import { usePersistedBoolean } from "./persisted.ts"
 import { DocEditorPane } from "./doc-editor-pane.tsx"
 import { DocTree } from "./doc-tree.tsx"
@@ -121,6 +122,11 @@ export const DocsWorkspace = ({
   // A sub-doc request only applies to the `new` request it was created for.
   const activeSubNew = subNew !== null && subNew.forNewRequest === newRequest ? subNew : null
   const sidebarBeforeFocus = useRef<boolean | null>(null)
+  // Content, version and comment changes of a doc reach only the clients that have it open.
+  useRealtimeScopes([
+    docId === null ? null : `entity:${docId}`,
+    split === undefined ? null : `entity:${split}`,
+  ])
 
   // Open the active doc as a tab, and the split doc beside it.
   useEffect(() => {

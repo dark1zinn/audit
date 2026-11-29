@@ -51,6 +51,15 @@ export const docs = pgTable(
   (t) => [
     index("docs_parent_idx").on(t.parentDocId, t.position),
     index("docs_project_idx").on(t.projectId),
+    /** Compaction looks for docs whose stored Yjs state is over a size. */
+    index("docs_ydoc_bytes_idx").on(sql`octet_length(${t.ydoc})`),
+    /**
+     * The review-due job reads only docs with a review interval and an owner. Its due date adds a
+     * day interval to a timestamptz, which is not immutable, so the candidates are indexed instead.
+     */
+    index("docs_review_idx")
+      .on(t.reviewEveryDays)
+      .where(sql`${t.reviewEveryDays} is not null and ${t.ownerUserId} is not null`),
     check("docs_review_days_check", sql`${t.reviewEveryDays} is null or ${t.reviewEveryDays} > 0`),
   ],
 )

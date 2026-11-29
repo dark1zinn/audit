@@ -5,6 +5,7 @@ import type { Member } from "@audit/domain/identity/schema"
 import type { Label } from "@audit/domain/projects/schema"
 import type { BoardView, TaskCard as TaskCardModel } from "@audit/domain/tasks/schema"
 import { Badge } from "@audit/ui/components/ui/badge.tsx"
+import { Button } from "@audit/ui/components/ui/button.tsx"
 import { Input } from "@audit/ui/components/ui/input.tsx"
 import type { MoveColumn } from "../actions/types.ts"
 import { columnDropId } from "./board-model.ts"
@@ -22,6 +23,8 @@ export interface BoardColumnProps extends CardHandlers {
   readonly reduced: boolean
   readonly onFocus: (taskId: string) => void
   readonly onQuickAdd: (title: string) => void
+  readonly loadingMore: boolean
+  readonly onLoadMore: () => void
 }
 
 export function BoardColumn({
@@ -36,8 +39,12 @@ export function BoardColumn({
   onQuickAdd,
   onToggle,
   onOpen,
+  loadingMore,
+  onLoadMore,
 }: BoardColumnProps) {
   const { t } = useLingui()
+  // Every matching card, loaded or not; a drag preview moves one card in or out.
+  const count = column.taskCount + cards.length - column.tasks.length
   const { setNodeRef, isOver } = useDroppable({
     id: columnDropId(column.id),
     data: { type: "column", columnId: column.id },
@@ -51,7 +58,7 @@ export function BoardColumn({
       <header className="flex items-center gap-2 px-1">
         <h2 className="truncate text-sm font-semibold">{column.name}</h2>
         <span className="text-muted-foreground text-xs">
-          {column.wipLimit === null ? cards.length : `${cards.length}/${column.wipLimit}`}
+          {column.wipLimit === null ? count : `${count}/${column.wipLimit}`}
         </span>
         {column.overWipLimit ? (
           <Badge variant="destructive" className="ml-auto">
@@ -87,6 +94,18 @@ export function BoardColumn({
             />
           ))}
         </SortableContext>
+        {column.nextCursor === null ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+          >
+            {loadingMore ? t`Loading…` : t`Load more tasks`}
+          </Button>
+        )}
       </div>
       <QuickAdd columnId={column.id} columnName={column.name} onAdd={onQuickAdd} />
     </section>

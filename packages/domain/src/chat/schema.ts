@@ -46,11 +46,11 @@ export const ChannelSummary = Schema.Struct({
 })
 export type ChannelSummary = typeof ChannelSummary.Type
 
+/** A channel member as others see them; the caller's own notify level is on `ChannelSummary`. */
 export const ChannelMember = Schema.Struct({
   userId: UserId,
   name: Schema.String,
   role: ChannelRole,
-  notifyLevel: NotifyLevel,
 })
 export type ChannelMember = typeof ChannelMember.Type
 

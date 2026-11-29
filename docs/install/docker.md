@@ -43,11 +43,12 @@ The `app` service builds `deploy/Dockerfile`, runs `audit serve`, and waits for 
 healthy. Migrations are applied when the server starts.
 
 Open `AUDIT_URL` in a browser. On a new instance the setup page asks for the owner account and
-requires the setup token. If `SETUP_TOKEN` is unset, the server logs a `/setup?token=…` URL on each
-start until setup is complete:
+requires the setup token. If `SETUP_TOKEN` is unset, the server generates one on each start until
+setup is complete and writes the `/setup?token=…` link to `${DATA_DIR}/setup-link`, readable only by
+the server's user. The token never goes into the logs, which only name the file:
 
 ```sh
-docker compose -f deploy/compose.yml logs app | grep -i setup
+docker compose -f deploy/compose.yml exec app cat /data/setup-link
 ```
 
 Alternatively, create the owner from the command line. The command prints a one-time link (valid 24

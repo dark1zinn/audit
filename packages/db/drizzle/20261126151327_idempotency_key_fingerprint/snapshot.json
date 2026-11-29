@@ -1,0 +1,72 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "65cdc22e-a9eb-44fc-8004-92fc64103bb0",
+  "prevIds": [
+    "7ab92b40-53f7-43b8-84fd-1e9e28939595"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "idempotency_keys",
+        "fingerprint"
+      ],
+      "writes": [
+        "s|col|public.idempotency_keys.fingerprint",
+        "n|col|public.idempotency_keys.fingerprint",
+        "e|col|public.idempotency_keys.fingerprint"
+      ],
+      "reads": [
+        "n|tbl|public.idempotency_keys",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "idempotency_keys",
+        "result"
+      ],
+      "writes": [
+        "s|colprop|public.idempotency_keys.result.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.idempotency_keys",
+        "n|sch|public",
+        "n|col|public.idempotency_keys.result"
+      ],
+      "sqlHash": "7efb1bab2774add8"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "idempotency_keys",
+        "name": "fingerprint",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"idempotency_keys\",\"result\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

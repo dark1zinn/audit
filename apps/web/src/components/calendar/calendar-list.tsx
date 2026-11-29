@@ -121,7 +121,7 @@ function CalendarRow({
   )
 }
 
-/** Generates or regenerates the personal read-only ICS subscription URL. */
+/** Generates, regenerates or turns off the personal read-only ICS subscription URL. */
 function IcsFeedPanel() {
   const { t } = useLingui()
   const [url, setUrl] = useState<string | null>(null)
@@ -144,7 +144,8 @@ function IcsFeedPanel() {
       </h3>
       <p className="text-xs text-muted-foreground">
         <Trans>
-          Anyone with this link can read your calendars. Regenerate it to revoke access.
+          Anyone with this link can read your calendars. Regenerate it or turn it off to revoke
+          access.
         </Trans>
       </p>
       {url !== null && (
@@ -155,14 +156,24 @@ function IcsFeedPanel() {
           </Button>
         </div>
       )}
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={feed.pending}
-        onClick={() => feed.regenerateFeed(setUrl)}
-      >
-        {url === null ? <Trans>Generate link</Trans> : <Trans>Regenerate link</Trans>}
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={feed.pending}
+          onClick={() => feed.regenerateFeed(setUrl)}
+        >
+          {url === null ? <Trans>Generate link</Trans> : <Trans>Regenerate link</Trans>}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={feed.pending}
+          onClick={() => feed.disableFeed(() => setUrl(null))}
+        >
+          <Trans>Turn off</Trans>
+        </Button>
+      </div>
       {feed.error !== null && <ErrorMessage error={feed.error} />}
     </div>
   )

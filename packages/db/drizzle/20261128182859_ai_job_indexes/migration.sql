@@ -1,0 +1,2 @@
+CREATE INDEX "ai_conversations_updated_idx" ON "ai_conversations" ("updated_at");--> statement-breakpoint
+CREATE INDEX "ai_proposals_pending_expires_idx" ON "ai_proposals" ("expires_at") WHERE "status" = 'pending';

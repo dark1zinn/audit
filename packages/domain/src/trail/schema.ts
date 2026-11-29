@@ -62,13 +62,18 @@ export const TrailHead = Schema.Struct({
 })
 export type TrailHead = typeof TrailHead.Type
 
+/**
+ * The chain check. The counts, the broken position and the head describe the whole trail, so they
+ * are null for callers other than the owner (and the operator CLI): compared with the rows a caller
+ * may list, they would tell how many rows are hidden from them.
+ */
 export const TrailVerification = Schema.Struct({
   ok: Schema.Boolean,
-  checked: Schema.Int,
+  checked: Schema.NullOr(Schema.Int),
   /** Committed entries not yet chained. */
-  pending: Schema.Int,
+  pending: Schema.NullOr(Schema.Int),
   /** Pending entries older than the chainer's grace period: the chainer is not running. */
-  overdue: Schema.Int,
+  overdue: Schema.NullOr(Schema.Int),
   firstBrokenPos: Schema.NullOr(Schema.Int),
   head: Schema.NullOr(TrailHead),
   expectedHeadFound: Schema.NullOr(Schema.Boolean),

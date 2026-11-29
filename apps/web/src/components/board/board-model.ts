@@ -97,16 +97,27 @@ export const planMove = (
   }
 }
 
-/** Replaces (or inserts) a card in its target column and recomputes WIP flags. */
-export const placeCard = (view: BoardView, card: TaskCard): BoardView => ({
-  ...view,
-  columns: view.columns.map((column) => {
-    const others = column.tasks.filter((task) => task.id !== card.id)
-    const tasks = column.id === card.columnId ? [...others, card].sort(byPosition) : others
-    const overWipLimit = column.wipLimit !== null && tasks.length > column.wipLimit
-    return { ...column, tasks, overWipLimit }
-  }),
-})
+/**
+ * Replaces a card shown in the view, moving it to its target column, and recomputes counts and WIP
+ * flags. A column counts its unloaded cards too, so the count moves with the card rather than being
+ * recounted. A card the view does not show is already counted in some column (it sits beyond a
+ * loaded page), so the view is returned unchanged; it appears when its page loads.
+ */
+export const placeCard = (view: BoardView, card: TaskCard): BoardView => {
+  if (findTask(view, card.id) === undefined) return view
+  return {
+    ...view,
+    columns: view.columns.map((column) => {
+      const had = column.tasks.some((task) => task.id === card.id)
+      const holds = column.id === card.columnId
+      const others = column.tasks.filter((task) => task.id !== card.id)
+      const tasks = holds ? [...others, card].sort(byPosition) : others
+      const taskCount = column.taskCount + (holds ? 1 : 0) - (had ? 1 : 0)
+      const overWipLimit = column.wipLimit !== null && taskCount > column.wipLimit
+      return { ...column, tasks, taskCount, overWipLimit }
+    }),
+  }
+}
 
 export const optimisticMove = (view: BoardView, request: MoveRequest): BoardView => {
   const task = findTask(view, request.taskId)
@@ -125,13 +136,17 @@ const decodeQuery = Schema.decodeUnknownOption(ListTasksQuery)
 export const validateBoardSearch = (search: Record<string, unknown>): ListTasksQuery =>
   Option.getOrElse(decodeQuery(search), (): ListTasksQuery => ({}))
 
-/** Filter changes; `undefined`, `""` or `false` clear a field. */
+/** Filter changes; `undefined`, `""` or `false` clear a field, except `completed: false`. */
 export type FilterPatch = { readonly [K in keyof ListTasksQuery]?: string | boolean | undefined }
 
-/** Merges a patch into a query, dropping empty values so the URL stays clean. */
+/**
+ * Merges a patch into a query, dropping empty values so the URL stays clean. `completed: false`
+ * is a filter (open tasks only), not an empty value.
+ */
 export const patchQuery = (query: ListTasksQuery, patch: FilterPatch): ListTasksQuery =>
   Object.fromEntries(
     Object.entries({ ...query, ...patch }).filter(
-      ([, value]) => value !== undefined && value !== "" && value !== false,
+      ([key, value]) =>
+        value !== undefined && value !== "" && (value !== false || key === "completed"),
     ),
   ) as ListTasksQuery

@@ -20,6 +20,9 @@ export function parseTaskSearch(search: Record<string, unknown>): ListTasksQuery
     if (typeof value === "string" && value !== "") normalized[key] = value
   }
   if (search.mentionsMe === true || search.mentionsMe === "true") normalized.mentionsMe = true
+  for (const flag of [true, false]) {
+    if (search.completed === flag || search.completed === String(flag)) normalized.completed = flag
+  }
   const decoded = Schema.decodeUnknownResult(ListTasksQuery)(normalized)
   return Result.isSuccess(decoded) ? decoded.success : {}
 }
@@ -43,6 +46,7 @@ export function countActiveFilters(query: ListTasksQuery): number {
     query.dueBefore,
     query.text,
     query.mentionsMe,
+    query.completed,
   ].filter((value) => value !== undefined).length
 }
 

@@ -34,8 +34,7 @@ threaded. You can resolve, reopen, edit or delete comments.
 
 Versions are numbered per document, with three kinds:
 
-- **auto**: written when the AI applies an edit, when an accepted upkeep suggestion is applied, and
-  when stored updates are compacted.
+- **auto**: written when the AI applies an approved edit, and when stored updates are compacted.
 - **named**: created explicitly with a label (1–120 characters).
 - **restore**: written when you restore an older version.
 
@@ -60,5 +59,5 @@ summarize, translate (English, Portuguese (Brazil), Spanish) and fix grammar. Re
 dialog; nothing changes until you copy or apply them.
 
 When the document upkeep feature is on, linked tasks, messages and events that change can produce
-suggested text fixes as AI-tagged comments. Accepting one applies it as you and records an auto
-version. Dismissing one removes the suggestion.
+suggested text fixes as AI-tagged comments. They change nothing themselves: edit the text if you
+agree, then resolve the comment like any other.

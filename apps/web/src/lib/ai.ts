@@ -1,5 +1,5 @@
-import { AiRpcs } from "@audit/domain/ai/rpc"
-import type { AiChatRpcInput } from "@audit/domain/ai/rpc"
+import { AiRpcs } from "@audit/contracts/ai/rpc"
+import type { AiChatRpcInput } from "@audit/domain/ai/schema"
 import type { AiChatStreamMessage } from "@audit/domain/ai/schema"
 import type { AiConversationId } from "@audit/domain/ids"
 import { queryOptions } from "@tanstack/react-query"

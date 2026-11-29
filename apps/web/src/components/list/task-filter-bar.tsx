@@ -63,6 +63,7 @@ export function TaskFilterBar({
       dueAfter: undefined,
       dueBefore: undefined,
       mentionsMe: undefined,
+      completed: undefined,
     })
   }
 
@@ -136,6 +137,7 @@ export function TaskFilterBar({
         checked={query.mentionsMe === true}
         onChange={(checked) => onChange({ mentionsMe: checked ? true : undefined })}
       />
+      <CompletionSelect value={query.completed} onChange={(completed) => onChange({ completed })} />
       {sorting && (
         <>
           <Select
@@ -266,6 +268,36 @@ function DueDateInput({
         onChange={(event) => onChange(event.currentTarget.value || undefined)}
       />
     </div>
+  )
+}
+
+const COMPLETION = { open: false, completed: true } as const
+
+/** Open, completed, or every task. `completed` is the API filter; `undefined` keeps both. */
+export function CompletionSelect({
+  value,
+  onChange,
+}: {
+  readonly value: boolean | undefined
+  readonly onChange: (completed: boolean | undefined) => void
+}) {
+  const { t } = useLingui()
+  return (
+    <Select
+      value={value === undefined ? ALL : value ? "completed" : "open"}
+      onValueChange={(choice) =>
+        onChange(choice === "open" || choice === "completed" ? COMPLETION[choice] : undefined)
+      }
+    >
+      <SelectTrigger aria-label={t`Completion`} className={fieldWidth.xs}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL}>{t`Open and completed`}</SelectItem>
+        <SelectItem value="open">{t`Open tasks`}</SelectItem>
+        <SelectItem value="completed">{t`Completed tasks`}</SelectItem>
+      </SelectContent>
+    </Select>
   )
 }
 

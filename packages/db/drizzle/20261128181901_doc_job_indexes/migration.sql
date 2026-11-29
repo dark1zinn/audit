@@ -1,0 +1,2 @@
+CREATE INDEX "docs_ydoc_bytes_idx" ON "docs" (octet_length("ydoc"));--> statement-breakpoint
+CREATE INDEX "docs_review_idx" ON "docs" ("review_every_days") WHERE "review_every_days" is not null and "owner_user_id" is not null;

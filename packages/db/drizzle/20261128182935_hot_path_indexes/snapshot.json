@@ -1,0 +1,117 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "eac1dfc9-cf39-4a8f-932a-ebf97fad39bf",
+  "prevIds": [
+    "cbb7d947-fee5-47b0-a257-76ec75f25a68"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "entities",
+        "entities_message_parent_created_idx"
+      ],
+      "writes": [
+        "s|idx|public.entities_message_parent_created_idx",
+        "n|idx|public.entities_message_parent_created_idx",
+        "e|idx|public.entities_message_parent_created_idx",
+        "n|rel|public.entities_message_parent_created_idx"
+      ],
+      "reads": [
+        "n|tbl|public.entities",
+        "n|sch|public",
+        "n|col|public.entities.parent_id",
+        "n|col|public.entities.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "trail_events",
+        "trail_events_action_idx"
+      ],
+      "writes": [
+        "s|idx|public.trail_events_action_idx",
+        "n|idx|public.trail_events_action_idx",
+        "e|idx|public.trail_events_action_idx",
+        "n|rel|public.trail_events_action_idx"
+      ],
+      "reads": [
+        "n|tbl|public.trail_events",
+        "n|sch|public",
+        "n|col|public.trail_events.action",
+        "n|col|public.trail_events.seq"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "entities",
+        "name": "entities_message_parent_created_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"type\" = 'message'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "trail_events",
+        "name": "trail_events_action_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "action",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "seq",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+CREATE INDEX "entities_message_parent_created_idx" ON "entities" ("parent_id","created_at" DESC NULLS LAST) WHERE "type" = 'message';--> statement-breakpoint
+CREATE INDEX "trail_events_action_idx" ON "trail_events" ("action","seq" DESC NULLS LAST);

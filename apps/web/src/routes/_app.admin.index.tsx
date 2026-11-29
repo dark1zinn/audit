@@ -120,7 +120,11 @@ function OverviewPage() {
             {verify.data !== undefined && (
               <p>
                 {verify.data.ok ? (
-                  <Trans>Chain intact ({verify.data.checked} checked)</Trans>
+                  verify.data.checked === null ? (
+                    <Trans>Chain intact</Trans>
+                  ) : (
+                    <Trans>Chain intact ({verify.data.checked} checked)</Trans>
+                  )
                 ) : (
                   <Trans>Chain broken at sequence {verify.data.firstBrokenPos ?? "?"}</Trans>
                 )}

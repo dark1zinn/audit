@@ -1,4 +1,4 @@
-import { AuditApi } from "@audit/domain/api"
+import { AuditApi } from "@audit/contracts/api"
 import { Effect } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"

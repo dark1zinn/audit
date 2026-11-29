@@ -148,7 +148,11 @@ export const aiConversations = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("ai_conversations_user_idx").on(t.userId, t.updatedAt.desc())],
+  (t) => [
+    index("ai_conversations_user_idx").on(t.userId, t.updatedAt.desc()),
+    // Retention deletes conversations idle past a cutoff, across all users.
+    index("ai_conversations_updated_idx").on(t.updatedAt),
+  ],
 )
 
 export const aiMessages = pgTable(
@@ -168,7 +172,10 @@ export const aiMessages = pgTable(
   ],
 )
 
-/** Write actions the assistant proposed; a person approves or rejects them before they run. */
+/**
+ * Write actions the assistant proposed; a person approves or rejects them before they run. They
+ * hold doc text and drafts, so they go with their conversation.
+ */
 export const aiProposals = pgTable(
   "ai_proposals",
   {
@@ -177,7 +184,7 @@ export const aiProposals = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     conversationId: uuid("conversation_id").references(() => aiConversations.id, {
-      onDelete: "set null",
+      onDelete: "cascade",
     }),
     command: text("command").notNull(),
     input: jsonb("input").notNull().default({}),
@@ -194,6 +201,10 @@ export const aiProposals = pgTable(
   (t) => [
     check("ai_proposals_status_check", inList(t.status, aiProposalStatuses)),
     index("ai_proposals_user_idx").on(t.userId, t.status, t.createdAt.desc()),
+    // The hourly expiry scans only pending proposals by deadline.
+    index("ai_proposals_pending_expires_idx")
+      .on(t.expiresAt)
+      .where(sql`${t.status} = 'pending'`),
   ],
 )
 

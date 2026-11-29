@@ -13,6 +13,10 @@
 
 The output directory is `--out <dir>`, else `BACKUP_DIR`, else `${DATA_DIR}/backups`.
 
+The backup directory is created `0700` and every file in it `0600`, readable only by the user that
+ran `audit backup`. A backup without `--age-recipient` holds the whole workspace in plain text, and
+`audit backup` prints a warning every time it writes one.
+
 ```sh
 audit backup --out /backups
 audit backup --out /backups --age-recipient age1…
@@ -37,7 +41,15 @@ audit restore <backup-directory> [--age-identity <file>] [--force]
 - Refuses to restore into a non-empty database unless `--force` is given.
 - Checks that the manifest's migration list is a prefix of the bundled migrations. A backup from a
   newer version is refused.
-- After restore, the trail is verified against the manifest's trail head. Restore refuses the backup if the trail does not contain that head, and the backup is not recorded.
+- Loads the backup into a scratch database (`<database>_restore_<id>`) and the file store into a
+  staging directory next to it, migrates it, and verifies the trail there against the manifest's
+  trail head. A backup that fails verification is refused and not recorded, and the live database
+  and file store are left as they were.
+- Only then swaps the verified copy in by renaming the databases and directories, and drops the
+  previous ones. Stop the server first: a database with open connections cannot be renamed.
+- The `DATABASE_MIGRATOR_URL` login needs `CREATEDB` and must own the database; restore refuses
+  otherwise. Database-level settings and grants on the old database (`ALTER DATABASE … SET`,
+  `GRANT CONNECT`) are not carried over; reapply them after the restore if you use them.
 
 Deployments created before the separate app login have one login, and `audit_app` is not a login role. Before upgrading, run as the owner: `ALTER ROLE audit_app LOGIN PASSWORD '<password>';`. Then set `DATABASE_URL` to the `audit_app` login and `DATABASE_MIGRATOR_URL` to the owner login. The migration adds the trail key and the purge function.
 

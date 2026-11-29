@@ -15,7 +15,7 @@ export const timestamptz = (name: string) => timestamp(name, { withTimezone: tru
 export const createdAt = () => timestamptz("created_at").notNull().defaultNow()
 export const updatedAt = () => timestamptz("updated_at").notNull().defaultNow()
 
-/** Read-only full-text vector; the server registers a codec for it (see `@audit/platform`). */
+/** Read-only full-text vector; the server registers a codec for it (see `@audit/infrastructure`). */
 export const tsvector = customType<{ data: string; driverData: string }>({
   dataType: () => "tsvector",
 })

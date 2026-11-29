@@ -58,6 +58,11 @@ export const TaskCard = Schema.Struct({
 })
 export type TaskCard = typeof TaskCard.Type
 
+/** Cards per page of a list or board column when the request names no `limit`. */
+export const TASK_PAGE_DEFAULT = 50
+
+export const TaskPageLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
+
 export const BoardView = Schema.Struct({
   boardId: BoardId,
   columns: Schema.Array(
@@ -69,7 +74,12 @@ export const BoardView = Schema.Struct({
       wipLimit: Schema.NullOr(Schema.Int),
       /** Set when the column is over its WIP limit; a warning, never a block. */
       overWipLimit: Schema.Boolean,
+      /** Visible cards in the column that match the filter, loaded or not. */
+      taskCount: Schema.Int,
+      /** The first page of the column, in position order. */
       tasks: Schema.Array(TaskCard),
+      /** Pass to the column endpoint to load the next page; `null` when every card is loaded. */
+      nextCursor: Schema.NullOr(Schema.String),
     }),
   ),
 })
@@ -87,6 +97,8 @@ export const TaskFilter = Schema.Struct({
   text: Schema.optionalKey(Schema.String),
   /** Tasks where the caller is an assignee or was @mentioned. */
   mentionsMe: Schema.optionalKey(Schema.Boolean),
+  /** `true` keeps only completed tasks, `false` only open ones. */
+  completed: Schema.optionalKey(Schema.Boolean),
 })
 export type TaskFilter = typeof TaskFilter.Type
 
@@ -107,6 +119,36 @@ export const ListTasksQuery = Schema.Struct({
 })
 export type ListTasksQuery = typeof ListTasksQuery.Type
 
+/** A list request: the saved-filter query plus the page to read. */
+export const ListTasksPageQuery = Schema.Struct({
+  ...ListTasksQuery.fields,
+  /** `nextCursor` of the previous page. */
+  cursor: Schema.optionalKey(Schema.String),
+  limit: Schema.optionalKey(TaskPageLimit),
+})
+export type ListTasksPageQuery = typeof ListTasksPageQuery.Type
+
+/** A board request: the filters plus the size of each column's first page. */
+export const BoardViewQuery = Schema.Struct({
+  ...ListTasksQuery.fields,
+  limit: Schema.optionalKey(TaskPageLimit),
+})
+export type BoardViewQuery = typeof BoardViewQuery.Type
+
+/** A further page of one board column. */
+export const BoardColumnQuery = Schema.Struct({
+  ...TaskFilter.fields,
+  cursor: Schema.optionalKey(Schema.String),
+  limit: Schema.optionalKey(TaskPageLimit),
+})
+export type BoardColumnQuery = typeof BoardColumnQuery.Type
+
+export const BoardColumnPage = Schema.Struct({
+  tasks: Schema.Array(TaskCard),
+  nextCursor: Schema.NullOr(Schema.String),
+})
+export type BoardColumnPage = typeof BoardColumnPage.Type
+
 export const TaskGroup = Schema.Struct({
   key: Schema.String,
   label: Schema.String,
@@ -114,7 +156,14 @@ export const TaskGroup = Schema.Struct({
 })
 export type TaskGroup = typeof TaskGroup.Type
 
-export const TaskListResult = Schema.Struct({ groups: Schema.Array(TaskGroup) })
+/**
+ * One page of the sorted list, grouped. A group can continue on the next page: clients merge pages
+ * by group `key`, keeping the order in which groups first appear.
+ */
+export const TaskListResult = Schema.Struct({
+  groups: Schema.Array(TaskGroup),
+  nextCursor: Schema.NullOr(Schema.String),
+})
 export type TaskListResult = typeof TaskListResult.Type
 
 export const CalendarItem = Schema.Struct({
@@ -137,15 +186,14 @@ export type CalendarQuery = typeof CalendarQuery.Type
 
 // --- Task detail -----------------------------------------------------------
 
+/** A relation to a task the caller can see; relations to other tasks are not listed. */
 export const Relation = Schema.Struct({
   kind: RelationKind,
   /** `outgoing`: this task blocks/relates/duplicates the target. */
   direction: Schema.Literals(["outgoing", "incoming"]),
   targetId: EntityId,
-  key: Schema.NullOr(Schema.String),
-  /** `null` when the target is restricted for the caller; the title is never sent. */
-  title: Schema.NullOr(Schema.String),
-  restricted: Schema.Boolean,
+  key: Schema.String,
+  title: Schema.String,
 })
 export type Relation = typeof Relation.Type
 
@@ -230,24 +278,27 @@ export type MoveTaskInput = typeof MoveTaskInput.Type
 export const DeleteTaskInput = Schema.Struct({ version: Schema.optionalKey(Schema.Int) })
 export type DeleteTaskInput = typeof DeleteTaskInput.Type
 
-export const BulkMoveInput = Schema.Struct({ taskIds: Schema.Array(TaskId), columnId: ColumnId })
+/** Tasks one bulk action takes at most; a selection is made by hand on one board. */
+const BulkTaskIds = Schema.Array(TaskId).check(Schema.isMaxLength(500))
+
+export const BulkMoveInput = Schema.Struct({ taskIds: BulkTaskIds, columnId: ColumnId })
 export type BulkMoveInput = typeof BulkMoveInput.Type
 
 export const BulkAssignInput = Schema.Struct({
-  taskIds: Schema.Array(TaskId),
-  add: Schema.Array(UserId),
-  remove: Schema.Array(UserId),
+  taskIds: BulkTaskIds,
+  add: Schema.Array(UserId).check(Schema.isMaxLength(100)),
+  remove: Schema.Array(UserId).check(Schema.isMaxLength(100)),
 })
 export type BulkAssignInput = typeof BulkAssignInput.Type
 
 export const BulkLabelInput = Schema.Struct({
-  taskIds: Schema.Array(TaskId),
-  add: Schema.Array(LabelId),
-  remove: Schema.Array(LabelId),
+  taskIds: BulkTaskIds,
+  add: Schema.Array(LabelId).check(Schema.isMaxLength(100)),
+  remove: Schema.Array(LabelId).check(Schema.isMaxLength(100)),
 })
 export type BulkLabelInput = typeof BulkLabelInput.Type
 
-export const BulkDeleteInput = Schema.Struct({ taskIds: Schema.Array(TaskId) })
+export const BulkDeleteInput = Schema.Struct({ taskIds: BulkTaskIds })
 export type BulkDeleteInput = typeof BulkDeleteInput.Type
 
 export const LinkInput = Schema.Struct({ targetId: TaskId, kind: RelationKind })

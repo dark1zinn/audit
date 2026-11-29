@@ -55,6 +55,9 @@ export const SignupPolicy = Schema.Struct({
 })
 export type SignupPolicy = typeof SignupPolicy.Type
 
+/** The largest per-file upload limit a workspace may set, in MB. */
+export const MAX_UPLOAD_LIMIT_MB = 1024
+
 export const WorkspaceSettings = Schema.Struct({
   membersCanInvite: Schema.Boolean,
   twoFactorPolicy: TwoFactorPolicy,
@@ -68,7 +71,7 @@ export const WorkspaceSettings = Schema.Struct({
   messageRetentionDays: Schema.NullOr(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })),
   ),
-  uploadLimitMb: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1024 })),
+  uploadLimitMb: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_UPLOAD_LIMIT_MB })),
   storageQuotaGb: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
   /** Soft-deleted files are purged after this many days. */
   softDeleteRetentionDays: Schema.optionalKey(
@@ -166,8 +169,19 @@ export const ChangeRoleInput = Schema.Struct({
 })
 export type ChangeRoleInput = typeof ChangeRoleInput.Type
 
+/** A one-time reset link, handed to whoever asked for it (the operator CLI). */
 export const PasswordResetLink = Schema.Struct({ url: Schema.String, expiresAt: Schema.Date })
 export type PasswordResetLink = typeof PasswordResetLink.Type
+
+/**
+ * A member's password reset as issued from the admin console: emailed to the member when the
+ * workspace has email, otherwise a link returned to the owner to share privately.
+ */
+export const PasswordResetIssued = Schema.Union([
+  Schema.TaggedStruct("Emailed", { expiresAt: Schema.Date }),
+  Schema.TaggedStruct("Link", { url: Schema.String, expiresAt: Schema.Date }),
+])
+export type PasswordResetIssued = typeof PasswordResetIssued.Type
 
 // --- Invites -------------------------------------------------------------
 
@@ -179,6 +193,7 @@ export type InviteStatus = typeof InviteStatus.Type
 
 export const Invite = Schema.Struct({
   id: InviteId,
+  /** Null only on open invites created before every invite carried an email; they no longer work. */
   email: Schema.NullOr(Schema.String),
   role: Schema.Literals(["member", "guest"]),
   teamIds: Schema.Array(TeamId),
@@ -194,8 +209,9 @@ export const Invite = Schema.Struct({
 })
 export type Invite = typeof Invite.Type
 
+/** Every invite is for one email address, which becomes the new account's email. */
 export const CreateInviteInput = Schema.Struct({
-  email: Schema.optionalKey(Email),
+  email: Email,
   role: Schema.Literals(["member", "guest"]),
   teamIds: Schema.optionalKey(Schema.Array(TeamId)),
   projectGrants: Schema.optionalKey(Schema.Array(ProjectGrant)),
@@ -203,7 +219,6 @@ export const CreateInviteInput = Schema.Struct({
   expiresInHours: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 90 * 24 })),
   ),
-  maxUses: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))),
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 })
 export type CreateInviteInput = typeof CreateInviteInput.Type
@@ -214,16 +229,16 @@ export type CreatedInvite = typeof CreatedInvite.Type
 
 export const InvitePreview = Schema.Struct({
   workspaceName: Schema.String,
-  email: Schema.NullOr(Schema.String),
+  email: Schema.String,
   role: Schema.Literals(["member", "guest"]),
   expiresAt: Schema.Date,
 })
 export type InvitePreview = typeof InvitePreview.Type
 
+/** No email: the account gets the invite's, so the link cannot claim another address. */
 export const AcceptInviteInput = Schema.Struct({
   token: Schema.String,
   name: PersonName,
-  email: Email,
   password: Password,
   locale: Schema.optionalKey(Locale),
   timezone: Schema.optionalKey(Schema.String),

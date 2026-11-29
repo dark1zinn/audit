@@ -23,19 +23,18 @@
         "audit": "./src/cli.ts",
       },
       "dependencies": {
-        "@audit/core": "workspace:*",
+        "@audit/application": "workspace:*",
+        "@audit/contracts": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
-        "@audit/platform": "workspace:*",
-        "@better-auth/passkey": "1.7.26",
+        "@audit/infrastructure": "workspace:*",
         "@effect/platform-bun": "4.1.4",
         "@effect/sql-pg": "4.1.4",
         "@hocuspocus/server": "4.8.0",
         "@lingui/core": "6.12.0",
-        "age-encryption": "0.3.1",
-        "better-auth": "1.7.26",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.4",
+        "hono": "4.13.22",
         "pg-boss": "12.38.2",
         "yjs": "13.6.33",
       },
@@ -48,6 +47,7 @@
       "name": "@audit/web",
       "version": "1.0.0",
       "dependencies": {
+        "@audit/contracts": "workspace:*",
         "@audit/domain": "workspace:*",
         "@audit/editor": "workspace:*",
         "@audit/i18n": "workspace:*",
@@ -105,37 +105,26 @@
         "workbox-precaching": "7.4.1",
       },
     },
-    "packages/ai": {
-      "name": "@audit/ai",
+    "packages/application": {
+      "name": "@audit/application",
       "version": "1.0.0",
       "dependencies": {
-        "@audit/domain": "workspace:*",
-        "@audit/platform": "workspace:*",
-        "@effect/ai-anthropic": "4.1.4",
-        "@effect/ai-openai": "4.1.4",
-        "@effect/ai-openai-compat": "4.1.4",
-        "@effect/ai-openrouter": "4.1.4",
-        "effect": "4.1.4",
-      },
-    },
-    "packages/core": {
-      "name": "@audit/core",
-      "version": "1.0.0",
-      "dependencies": {
-        "@audit/ai": "workspace:*",
-        "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
         "@audit/editor": "workspace:*",
         "@audit/i18n": "workspace:*",
-        "@audit/platform": "workspace:*",
-        "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.4",
-        "file-type": "22.3.0",
-        "nodemailer": "10.6.0",
         "rrule-temporal": "2.3.0",
       },
       "devDependencies": {
         "@audit/testkit": "workspace:*",
+      },
+    },
+    "packages/contracts": {
+      "name": "@audit/contracts",
+      "version": "1.0.0",
+      "dependencies": {
+        "@audit/domain": "workspace:*",
+        "effect": "4.1.4",
       },
     },
     "packages/db": {
@@ -184,26 +173,40 @@
         "@lingui/format-po": "6.12.0",
       },
     },
-    "packages/platform": {
-      "name": "@audit/platform",
+    "packages/infrastructure": {
+      "name": "@audit/infrastructure",
       "version": "1.0.0",
       "dependencies": {
+        "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
+        "@better-auth/passkey": "1.7.26",
+        "@effect/ai-anthropic": "4.1.4",
+        "@effect/ai-openai": "4.1.4",
+        "@effect/ai-openai-compat": "4.1.4",
+        "@effect/ai-openrouter": "4.1.4",
         "@effect/sql-pg": "4.1.4",
+        "age-encryption": "0.3.1",
+        "better-auth": "1.7.26",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.4",
+        "file-type": "22.3.0",
+        "nodemailer": "10.6.0",
         "pg-boss": "12.38.2",
+      },
+      "devDependencies": {
+        "@audit/editor": "workspace:*",
+        "@audit/testkit": "workspace:*",
       },
     },
     "packages/testkit": {
       "name": "@audit/testkit",
       "version": "1.0.0",
       "dependencies": {
-        "@audit/core": "workspace:*",
+        "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
         "@audit/domain": "workspace:*",
-        "@audit/platform": "workspace:*",
+        "@audit/infrastructure": "workspace:*",
         "drizzle-orm": "1.0.0-rc.5",
         "effect": "4.1.4",
       },
@@ -240,9 +243,9 @@
   "packages": {
     "@apideck/better-ajv-errors": ["@apideck/better-ajv-errors@0.3.7", "", { "dependencies": { "jsonpointer": "^5.0.1", "leven": "^3.1.0" }, "peerDependencies": { "ajv": ">=8" } }, "sha512-TajUJwGWbDwkCx/CZi7tRE8PVB7simCvKJfHUsSdvps+aTM/PDPP4gkLmKnc+x3CE//y9i/nj74GqdL/hwk7Iw=="],
 
-    "@audit/ai": ["@audit/ai@workspace:packages/ai"],
+    "@audit/application": ["@audit/application@workspace:packages/application"],
 
-    "@audit/core": ["@audit/core@workspace:packages/core"],
+    "@audit/contracts": ["@audit/contracts@workspace:packages/contracts"],
 
     "@audit/db": ["@audit/db@workspace:packages/db"],
 
@@ -252,7 +255,7 @@
 
     "@audit/i18n": ["@audit/i18n@workspace:packages/i18n"],
 
-    "@audit/platform": ["@audit/platform@workspace:packages/platform"],
+    "@audit/infrastructure": ["@audit/infrastructure@workspace:packages/infrastructure"],
 
     "@audit/server": ["@audit/server@workspace:apps/server"],
 
@@ -1577,6 +1580,8 @@
     "hast-util-to-html": ["hast-util-to-html@9.0.7", "", { "dependencies": { "@types/hast": "^3.0.0", "@types/unist": "^3.0.0", "ccount": "^2.0.0", "comma-separated-tokens": "^2.0.0", "hast-util-whitespace": "^3.0.0", "html-void-elements": "^3.0.0", "mdast-util-to-hast": "^13.0.0", "property-information": "^7.0.0", "space-separated-tokens": "^2.0.0", "stringify-entities": "^4.0.0", "zwitch": "^2.0.4" } }, "sha512-HYNDA3qdnzUPitY/LcQm1nWs8z0cWFNH1Nz09jdI/tXifAqF7h3+jrLl4S/b9Mi4VSjn0Dsn54ctuTV6zhBthA=="],
 
     "hast-util-whitespace": ["hast-util-whitespace@3.0.0", "", { "dependencies": { "@types/hast": "^3.0.0" } }, "sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw=="],
+
+    "hono": ["hono@4.13.22", "", {}, "sha512-wncKd5/40Pj8grx0RZ2fgNIicFEmVFwIHT5UFLTnphR8I6AQWFf9c2JoM6ZJ9g8y4pMzg3sNlCVNe0m2Yclg0Q=="],
 
     "hookable": ["hookable@5.5.3", "", {}, "sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ=="],
 

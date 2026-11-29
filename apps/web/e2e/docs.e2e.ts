@@ -31,7 +31,7 @@ const createDoc = async (page: Page, parentId: string, title: string) =>
 const newMember = async (owner: Page, browser: Browser): Promise<BrowserContext> => {
   const email = `${unique("member").replaceAll(" ", ".")}@e2e.test`
   await owner.goto("/admin/invites")
-  await owner.getByLabel("Email (optional)").fill(email)
+  await owner.getByLabel("Email", { exact: true }).fill(email)
   await owner.getByRole("button", { name: "Create invite", exact: true }).click()
   const inviteUrl = await owner.getByLabel("Invite link", { exact: true }).inputValue()
   const context = await browser.newContext()

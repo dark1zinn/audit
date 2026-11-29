@@ -23,7 +23,9 @@ function JoinPage() {
 
   const accept = useMutation({
     mutationFn: async (input: { name: string; email: string; password: string }) => {
-      await callApi((api) => api.join.accept({ payload: { token, ...input } }))
+      await callApi((api) =>
+        api.join.accept({ payload: { token, name: input.name, password: input.password } }),
+      )
       const result = await authClient.signIn.email({
         email: input.email,
         password: input.password,
@@ -71,7 +73,6 @@ function JoinPage() {
   }
 
   const invite = preview.data
-  const emailLocked = invite.email !== null
 
   return (
     <AuthLayout
@@ -87,8 +88,8 @@ function JoinPage() {
           label={t`Email`}
           autoComplete="email"
           required
-          defaultValue={invite.email ?? ""}
-          readOnly={emailLocked}
+          defaultValue={invite.email}
+          readOnly
         />
         <TextField
           name="password"

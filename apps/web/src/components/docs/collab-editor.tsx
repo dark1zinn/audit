@@ -5,7 +5,7 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
 import * as Y from "yjs"
 import type { Editor, JSONContent, Range } from "@tiptap/core"
-import { CHANGES_NOT_SAVED } from "@audit/domain/collab"
+import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
 import type { DocId, EntityId, TaskId } from "@audit/domain/ids"
 import type { ResourceRole } from "@audit/domain/roles"
 import { Button } from "@audit/ui/components/ui/button.tsx"
@@ -312,7 +312,7 @@ const LiveEditor = (
         }),
         CommentHighlight.configure({ getAnchors: () => props.comments }),
       ],
-      editable: writable,
+      editable: writable && provider.isSynced,
       editorProps: {
         attributes: {
           class:
@@ -389,9 +389,22 @@ const LiveEditor = (
     if (editor) Object.assign(editor.storage.slashCommand, { items })
   })
 
+  // Edits made before the first sync carry only this tab's Yjs id, which the server reads as a
+  // copy from before compaction and refuses; stay read-only until the document has loaded.
+  const [syncedProvider, setSyncedProvider] = useState<typeof provider | null>(null)
+  const synced = provider.isSynced || syncedProvider === provider
   useEffect(() => {
-    editor?.setEditable(writable)
-  }, [editor, writable])
+    const mark = () => setSyncedProvider(provider)
+    if (provider.isSynced) mark()
+    provider.on("synced", mark)
+    return () => {
+      provider.off("synced", mark)
+    }
+  }, [provider])
+
+  useEffect(() => {
+    editor?.setEditable(writable && synced)
+  }, [editor, writable, synced])
 
   const appliedTemplate = useRef(false)
   useEffect(() => {

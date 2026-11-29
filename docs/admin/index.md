@@ -19,11 +19,14 @@ Lists every project with its status. Actions:
 
 ## Members
 
-Lists workspace members. For each member:
+Lists workspace members. Admins manage members and guests; only the owner manages admins. For each
+member:
 
 - Change the workspace role (`owner`, `admin`, `member`, `guest`). Ownership moves through **Transfer
   ownership**, which only the owner can use.
-- **Password reset link**: creates a single-use link valid for 24 hours. Share it privately.
+- **Password reset link**: creates a single-use link valid for 24 hours. When email is configured
+  the link is emailed to the member and never shown to you. Without email only the owner can create
+  one; share it privately.
 - **Deactivate** and **reactivate**: deactivation revokes all sessions and blocks sign-in.
 - **Revoke sessions**: signs the member out everywhere.
 - **Reset 2FA**: removes two-factor methods and revokes sessions.
@@ -34,12 +37,13 @@ Lists workspace members. For each member:
 
 Create invitations with:
 
+- Email (required): the new account gets this address.
 - Role: `member` or `guest`.
 - Expiry in hours (1–2160; default 7 days).
-- Maximum uses (1–1000; default 1).
 - Teams to join, project grants, and an internal note.
 
-The invite link is shown once. **Revoke** disables an invite; the event is recorded.
+The invite link is shown once and works once. **Revoke** disables an invite; the event is recorded.
+Open invites without an email, created by earlier versions, no longer work and are listed as revoked.
 
 ## Teams
 

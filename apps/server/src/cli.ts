@@ -3,15 +3,18 @@
  * `audit <command>`: the server binary's entry point.
  */
 import { CurrentActor } from "@audit/domain/actor"
-import { chainTrail } from "@audit/core/trail-chain"
-import { verifyTrail } from "@audit/core/trail-queries"
+import { chainTrail } from "@audit/application/trail-chain"
+import { verifyTrail } from "@audit/application/trail-queries"
 import type { TrailHead, TrailVerification } from "@audit/domain/trail/schema"
-import { rotateSecrets } from "@audit/core/admin/secret-rotation"
-import { type AppConfigShape, readAppConfig } from "@audit/platform/config"
-import { migrateDatabase } from "@audit/platform/database"
+import { rotateSecrets } from "@audit/application/admin/secret-rotation"
+import type { AppConfigShape } from "@audit/application/shared/config"
+import { readAppConfig } from "@audit/infrastructure/config"
+import { migrateDatabase } from "@audit/infrastructure/database"
 import { Effect, Layer, ManagedRuntime, Redacted } from "effect"
-import { makeCoreLayer, makeTrailLayer, startServer } from "./server.ts"
-import { seedDemo } from "./seed-demo.ts"
+import { makeInfrastructureLayer, makeTrailLayer } from "./composition/layers.ts"
+import { startServer } from "./main.ts"
+import pkg from "../package.json" with { type: "json" }
+import { seedDemo } from "@audit/application/dev/seed-demo"
 import { basename } from "node:path"
 import {
   BackupError,
@@ -22,9 +25,16 @@ import {
   trailChainPresent,
   trailKeyPresent,
   staleBackupWarning,
-} from "./backup.ts"
-import { createOwner, reembed, reindex, resetPassword, type OwnerStatus } from "./operator.ts"
-import { backupRestored, restoreBackup } from "./restore.ts"
+  UNENCRYPTED_BACKUP_WARNING,
+} from "@audit/infrastructure/backup/backup"
+import {
+  createOwner,
+  type OwnerStatus,
+  reembed,
+  reindex,
+  resetPassword,
+} from "@audit/application/admin/operator"
+import { backupRestored, restoreBackup } from "@audit/infrastructure/backup/restore"
 
 const usage = `Usage: audit <command>
 
@@ -41,7 +51,8 @@ Commands:
   restore <path> [--force] [--age-identity <file>]
                                Restore a backup (--force replaces existing data)
   seed --demo [--force]        Fill an empty workspace with demo data (--force adds to a workspace with members)
-  rotate-secret --from <old>   Re-encrypt AI keys and the VAPID key from the previous AUDIT_SECRET_KEY
+  rotate-secret                Re-encrypt AI keys, the trail and VAPID keys and 2FA secrets from the previous
+                               AUDIT_SECRET_KEY, read from AUDIT_PREVIOUS_SECRET_KEY or the first line on stdin
   trail verify                 Re-check the audit log hash chain
 
 Exit codes: 0 ok, 1 error or refusal, 2 integrity failure (checksum, trail, migrations).`
@@ -80,7 +91,8 @@ const parseHead = (value: string | undefined): TrailHead | undefined => {
 const describeVerdict = (verdict: TrailVerification): string => {
   if (verdict.ok) {
     // Recent entries wait for the server's chainer; they are checked once chained.
-    const pending = verdict.pending > 0 ? ` ${verdict.pending} recent entries not chained yet.` : ""
+    const pending =
+      (verdict.pending ?? 0) > 0 ? ` ${verdict.pending} recent entries not chained yet.` : ""
     return `Audit log intact: ${verdict.checked} entries checked.${pending}`
   }
   if (verdict.expectedHeadFound === false)
@@ -93,7 +105,7 @@ const describeVerdict = (verdict: TrailVerification): string => {
 const verify = async () => {
   const config = await loadConfig()
   const expectedHead = parseHead(flagValue("--head"))
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   const result = await runtime.runPromise(
     verifyTrail(expectedHead === undefined ? {} : { expectedHead }).pipe(
       Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
@@ -107,7 +119,7 @@ const verify = async () => {
 
 const seed = async (force: boolean) => {
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     await runtime.runPromise(
       seedDemo({ force }).pipe(
@@ -123,14 +135,36 @@ const seed = async (force: boolean) => {
   }
 }
 
-const rotateSecret = async (from: string | undefined) => {
-  if (from === undefined || from.length === 0) {
-    console.error("rotate-secret needs --from <previous AUDIT_SECRET_KEY>")
+/**
+ * The previous secret for rotate-secret: `AUDIT_PREVIOUS_SECRET_KEY`, else the first line on stdin.
+ * Never a command-line argument, which every local user can read in the process list.
+ */
+const previousSecret = async (): Promise<string> => {
+  const fromEnv = process.env.AUDIT_PREVIOUS_SECRET_KEY
+  if (fromEnv !== undefined && fromEnv !== "") return fromEnv
+  if (process.stdin.isTTY) process.stderr.write("Previous AUDIT_SECRET_KEY: ")
+  for await (const line of console) return line.trim()
+  return ""
+}
+
+const rotateSecret = async () => {
+  if (args.includes("--from")) {
+    console.error(
+      "rotate-secret no longer takes --from: other local users can read command lines. Set AUDIT_PREVIOUS_SECRET_KEY or pipe the previous key on stdin.",
+    )
+    process.exitCode = 1
+    return
+  }
+  const from = await previousSecret()
+  if (from.length === 0) {
+    console.error(
+      "rotate-secret needs the previous AUDIT_SECRET_KEY in AUDIT_PREVIOUS_SECRET_KEY or on stdin",
+    )
     process.exitCode = 1
     return
   }
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const result = await runtime.runPromise(
       rotateSecrets(Redacted.make(from))
@@ -138,7 +172,7 @@ const rotateSecret = async (from: string | undefined) => {
         .pipe(Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" })),
     )
     console.log(
-      `Re-encrypted ${result.aiKeys} AI provider key(s); VAPID key ${result.vapid ? "re-encrypted" : "not set"}.`,
+      `Re-encrypted ${result.aiKeys} AI provider key(s) and ${result.twoFactor} two-factor enrolment(s); VAPID key ${result.vapid ? "re-encrypted" : "not set"}.`,
     )
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
@@ -189,7 +223,7 @@ const createOwnerCommand = async () => {
   const email = flagValue("--email")
   if (email === undefined) return fail("create-owner needs --email <address>")
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const owner = await runtime.runPromise(
       createOwner({
@@ -209,7 +243,7 @@ const resetPasswordCommand = async (email: string | undefined) => {
   if (email === undefined)
     return fail("reset-password needs an email: audit reset-password <email>")
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const link = await runtime.runPromise(
       resetPassword(email).pipe(
@@ -226,7 +260,7 @@ const resetPasswordCommand = async (email: string | undefined) => {
 
 const reindexCommand = async () => {
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const result = await runtime.runPromise(
       reindex.pipe(
@@ -242,7 +276,7 @@ const reindexCommand = async () => {
 
 const reembedCommand = async () => {
   const config = await loadConfig()
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+  const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
   try {
     const result = await runtime.runPromise(
       reembed.pipe(
@@ -280,9 +314,10 @@ const backupCommand = async () => {
     config,
     out: flagValue("--out") ?? backupDirectory(config),
     recipients,
+    version: pkg.version,
   })
   if (chained && (await trailKeyPresent(databaseUrl))) {
-    const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+    const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
     try {
       await runtime.runPromise(
         backupCreated
@@ -308,44 +343,53 @@ const backupCommand = async () => {
   console.log(
     `Backup written to ${result.dir} (${result.manifest.migrations.length} migrations${encrypted}).`,
   )
+  if (recipients.length === 0) console.warn(`WARN ${UNENCRYPTED_BACKUP_WARNING}`)
 }
 
 const restoreCommand = async (path: string | undefined) => {
   if (path === undefined) throw new Error("restore needs a backup path: audit restore <path>")
   const config = await loadConfig()
+  let verdict: TrailVerification | undefined
   const result = await restoreBackup(config, {
     path,
     force: args.includes("--force"),
     ageIdentityFile: flagValue("--age-identity"),
+    verify: async (scratch, restored) => {
+      // The dump can hold committed entries the chainer had not reached yet; chain them first.
+      await chainCommitted(scratch)
+      const runtime = ManagedRuntime.make(makeInfrastructureLayer(scratch).pipe(Layer.orDie))
+      try {
+        const expectedHead = manifestTrailHead(restored.manifest) ?? undefined
+        const checked = await runtime.runPromise(
+          verifyTrail(expectedHead === undefined ? {} : { expectedHead }).pipe(
+            Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
+            Effect.orDie,
+          ),
+        )
+        if (!checked.ok) {
+          throw new BackupError({
+            message: `Restore refused, the live data was not changed and the backup not recorded: ${describeVerdict(checked)}`,
+            integrity: true,
+          })
+        }
+        verdict = checked
+        await runtime.runPromise(
+          backupRestored
+            .execute({ name: basename(restored.dir), migrations: restored.migrationsApplied })
+            .pipe(
+              Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
+              Effect.orDie,
+            ),
+        )
+      } finally {
+        await runtime.dispose()
+      }
+    },
   })
-  // The dump can hold committed entries the chainer had not reached yet; chain them first.
-  await chainCommitted(config)
-  const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
-  try {
-    const expectedHead = manifestTrailHead(result.manifest) ?? undefined
-    const verdict = await runtime.runPromise(
-      verifyTrail(expectedHead === undefined ? {} : { expectedHead }).pipe(
-        Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }),
-        Effect.orDie,
-      ),
-    )
-    if (!verdict.ok) {
-      console.error(`Restore refused, backup not recorded: ${describeVerdict(verdict)}`)
-      process.exitCode = 2
-      return
-    }
-    await runtime.runPromise(
-      backupRestored
-        .execute({ name: basename(result.dir), migrations: result.migrationsApplied })
-        .pipe(Effect.provideService(CurrentActor, { _tag: "system", reason: "cli" }), Effect.orDie),
-    )
-    console.log(
-      `Restored ${result.dir}: backup had ${result.migrationsApplied} migrations, migrated to this build.`,
-    )
-    console.log(describeVerdict(verdict))
-  } finally {
-    await runtime.dispose()
-  }
+  console.log(
+    `Restored ${result.dir}: backup had ${result.migrationsApplied} migrations, migrated to this build.`,
+  )
+  if (verdict !== undefined) console.log(describeVerdict(verdict))
 }
 switch (command) {
   case "serve":
@@ -365,11 +409,9 @@ switch (command) {
     if (sub === "--demo") await reportErrors(() => seed(process.argv.includes("--force")))
     else console.log(usage)
     break
-  case "rotate-secret": {
-    const index = process.argv.indexOf("--from")
-    await reportErrors(() => rotateSecret(index === -1 ? undefined : process.argv[index + 1]))
+  case "rotate-secret":
+    await reportErrors(rotateSecret)
     break
-  }
   case "create-owner":
     await reportErrors(createOwnerCommand)
     break

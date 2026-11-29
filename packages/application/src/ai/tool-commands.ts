@@ -1,0 +1,356 @@
+/**
+ * What each tool does, as typed calls. Reads use the same queries the UI uses. Writes build the
+ * command input and a preview; `proposals` stores them.
+ */
+import { CurrentActor } from "@audit/domain/actor"
+import { NotFound, ValidationError } from "@audit/domain/errors"
+import type { CalendarId, ChannelId, ColumnId, TaskId, UserId } from "@audit/domain/ids"
+import { BoardId, DocId, EntityId } from "@audit/domain/ids"
+import type { EntityType } from "@audit/domain/entity"
+import type { RelationKind } from "@audit/domain/tasks/schema"
+import { Effect, Schema } from "effect"
+import { createEvent } from "../calendar/commands.ts"
+import { listEvents as listEventsQuery } from "../calendar/queries.ts"
+import { applyDocEdit, createDoc } from "../docs/commands.ts"
+import { contentFingerprint } from "../docs/content.ts"
+import { getDoc } from "../docs/queries.ts"
+import { postMessage } from "../chat/commands.ts"
+import { getMe } from "../identity/queries.ts"
+import { retrieveContext } from "./retrieval.ts"
+import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
+import { myTasks as myTasksQuery, taskDetail } from "../tasks/queries.ts"
+import { Authz } from "../authz.ts"
+import { AiReads, type EntityLabel } from "./ports.ts"
+import type { ProposalDraft, ProposalPreview } from "./proposals.ts"
+import { richDocFromText } from "./text.ts"
+import { jsonToText } from "@audit/editor/text"
+import { markdownDoc } from "../rich-text.ts"
+
+// ---- read tools ----
+
+export const searchWorkspace = (input: { readonly query: string }) =>
+  retrieveContext(input.query, {}, { limit: 10 })
+
+export const myTasks = () => myTasksQuery()
+
+export const getTask = (input: { readonly taskId: TaskId }) => taskDetail(input.taskId)
+
+export const getDocById = (input: { readonly docId: DocId }) => getDoc(input.docId)
+
+export const listEvents = (input: { readonly from: string; readonly to: string }) =>
+  listEventsQuery({ from: input.from, to: input.to })
+
+export const whoami = () => getMe
+
+// ---- write tools ----
+
+/** Encodes a typed command input as JSON, the form proposals are stored in. */
+const encode = <I, IE>(schema: Schema.Codec<I, IE>, value: I) =>
+  Schema.encodeUnknownEffect(Schema.toCodecJson(schema))(value).pipe(
+    Effect.mapError((error) => new ValidationError({ message: String(error) })),
+  )
+
+interface RequestSpec<I, IE> {
+  readonly command: string
+  readonly schema: Schema.Codec<I, IE>
+  readonly input: I
+  readonly preview: ProposalPreview
+  readonly target: string
+}
+
+const request = <I, IE>(spec: RequestSpec<I, IE>) =>
+  encode(spec.schema, spec.input).pipe(
+    Effect.map((input): ProposalDraft => ({
+      command: spec.command,
+      input,
+      preview: spec.preview,
+      target: spec.target,
+    })),
+  )
+
+const parseDate = (value: string, field: string) => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? Effect.fail(new ValidationError({ message: `${field} is not an ISO 8601 date`, field }))
+    : Effect.succeed(date)
+}
+
+// Previews name every target as the user sees it (task key and title, column, channel, people),
+// resolved here under the user's visibility, so an approval card shows what the change hits.
+// Targets the user cannot see are unknown, like missing ones.
+
+/** A live entity of `type` the caller can see, with its label; otherwise `Unknown <what>`. */
+const visibleEntity = (
+  entityId: string,
+  type: EntityType,
+  what: string,
+  field: string,
+): Effect.Effect<EntityLabel, ValidationError, AiReads | CurrentActor> =>
+  Effect.gen(function* () {
+    const reads = yield* AiReads
+    const label = yield* reads.findEntityLabel(yield* CurrentActor, EntityId.make(entityId))
+    if (label?.type !== type)
+      return yield* new ValidationError({ message: `Unknown ${what}`, field })
+    return label
+  })
+
+/** `KEY-12 Title` for a task the caller can see. */
+const taskName = (taskId: TaskId, field: string) =>
+  visibleEntity(taskId, "task", "task", field).pipe(
+    Effect.map((label) => `${label.taskKey ?? ""} ${label.title}`.trim()),
+  )
+
+/** A visible column with its board, named `Board / Column`. */
+const visibleColumn = (columnId: ColumnId) =>
+  Effect.gen(function* () {
+    const reads = yield* AiReads
+    const column = yield* reads.findColumn(yield* CurrentActor, columnId)
+    if (column === undefined) {
+      return yield* new ValidationError({ message: "Unknown column", field: "columnId" })
+    }
+    return { boardId: column.boardId, name: `${column.boardTitle} / ${column.name}` }
+  })
+
+export const createTaskRequest = (input: {
+  readonly columnId: ColumnId
+  readonly title: string
+  readonly description?: string
+}) =>
+  Effect.gen(function* () {
+    const column = yield* visibleColumn(input.columnId)
+    return yield* request({
+      command: "task.create",
+      schema: createTask.input,
+      input: {
+        boardId: BoardId.make(column.boardId),
+        columnId: input.columnId,
+        title: input.title,
+        ...(input.description === undefined
+          ? {}
+          : { description: richDocFromText(input.description) }),
+      },
+      preview: {
+        summary: `Create task "${input.title}"`,
+        fields: [
+          { label: "Column", value: column.name },
+          { label: "Title", value: input.title },
+        ],
+      },
+      target: input.columnId,
+    })
+  })
+
+export const updateTaskRequest = (input: {
+  readonly taskId: TaskId
+  readonly title?: string
+  readonly description?: string
+}) =>
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    return yield* request({
+      command: "task.update",
+      schema: updateTask.input,
+      input: {
+        taskId: input.taskId,
+        ...(input.title === undefined ? {} : { title: input.title }),
+        ...(input.description === undefined
+          ? {}
+          : { description: richDocFromText(input.description) }),
+      },
+      preview: {
+        summary: `Update task ${task}`,
+        fields: [
+          { label: "Task", value: task },
+          ...(input.title === undefined ? [] : [{ label: "Title", value: input.title }]),
+          ...(input.description === undefined
+            ? []
+            : [{ label: "Description", value: input.description }]),
+        ],
+      },
+      target: input.taskId,
+    })
+  })
+
+export const moveTaskRequest = (input: { readonly taskId: TaskId; readonly columnId: ColumnId }) =>
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    const column = yield* visibleColumn(input.columnId)
+    return yield* request({
+      command: "task.move",
+      schema: moveTask.input,
+      input: { taskId: input.taskId, columnId: input.columnId, afterTaskId: null },
+      preview: {
+        summary: `Move task ${task} to ${column.name}`,
+        fields: [
+          { label: "Task", value: task },
+          { label: "Column", value: column.name },
+        ],
+      },
+      target: input.taskId,
+    })
+  })
+
+export const assignTaskRequest = (input: {
+  readonly taskId: TaskId
+  readonly assignees: ReadonlyArray<UserId>
+}) =>
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    const reads = yield* AiReads
+    const members = yield* reads.listMemberNames(input.assignees)
+    const names = input.assignees.map((id) => members.find((member) => member.id === id)?.name)
+    if (names.some((name) => name === undefined)) {
+      return yield* new ValidationError({ message: "Unknown person", field: "assignees" })
+    }
+    return yield* request({
+      command: "task.update",
+      schema: updateTask.input,
+      input: { taskId: input.taskId, assignees: [...input.assignees] },
+      preview: {
+        summary: `Assign task ${task}`,
+        fields: [
+          { label: "Task", value: task },
+          { label: "Assignees", value: names.length === 0 ? "Nobody" : names.join(", ") },
+        ],
+      },
+      target: input.taskId,
+    })
+  })
+
+export const linkTaskRequest = (input: {
+  readonly taskId: TaskId
+  readonly targetId: TaskId
+  readonly kind: RelationKind
+}) =>
+  Effect.gen(function* () {
+    const task = yield* taskName(input.taskId, "taskId")
+    const related = yield* taskName(input.targetId, "targetId")
+    return yield* request({
+      command: "task.link",
+      schema: linkTask.input,
+      input: { taskId: input.taskId, targetId: input.targetId, kind: input.kind },
+      preview: {
+        summary: `Link tasks (${input.kind})`,
+        fields: [
+          { label: "Task", value: task },
+          { label: "Kind", value: input.kind },
+          { label: "Related task", value: related },
+        ],
+      },
+      target: input.taskId,
+    })
+  })
+
+export const createDocRequest = (input: { readonly parentId: string; readonly title: string }) =>
+  Effect.gen(function* () {
+    const reads = yield* AiReads
+    const parent = yield* reads.findEntityLabel(yield* CurrentActor, EntityId.make(input.parentId))
+    if (parent === undefined) {
+      return yield* new ValidationError({ message: "Unknown parent", field: "parentId" })
+    }
+    return yield* request({
+      command: "doc.create",
+      schema: createDoc.input,
+      input: { parentId: EntityId.make(input.parentId), title: input.title },
+      preview: {
+        summary: `Create document "${input.title}"`,
+        fields: [
+          { label: "Parent", value: parent.title },
+          { label: "Title", value: input.title },
+        ],
+      },
+      target: input.parentId,
+    })
+  })
+
+export const docEditRequest = (input: { readonly docId: string; readonly markdown: string }) =>
+  Effect.gen(function* () {
+    const docId = DocId.make(input.docId)
+    const notFound = new NotFound({ entity: "doc", id: docId })
+    const authz = yield* Authz
+    // Missing, deleted and invisible docs all answer the same NotFound.
+    yield* authz
+      .requireOn("doc.read", docId)
+      .pipe(Effect.catchTag("NotFound", () => Effect.fail(notFound)))
+    const reads = yield* AiReads
+    const doc = yield* reads.findDocForEdit(yield* CurrentActor, docId)
+    if (doc === undefined) return yield* notFound
+    // Parsed with the import's limits: Markdown over the doc size cap is refused unparsed.
+    const after = yield* markdownDoc(input.markdown, "markdown")
+    return yield* request({
+      command: "doc.edit.apply",
+      schema: applyDocEdit.input,
+      // The base fingerprint makes approval refuse the edit once the doc has changed since.
+      input: { docId, markdown: input.markdown, baseContentHash: contentFingerprint(doc.content) },
+      preview: {
+        summary: `Replace the content of "${doc.title}"`,
+        fields: [{ label: "Document", value: doc.title }],
+        diff: { before: doc.text, after: jsonToText(after) },
+      },
+      target: input.docId,
+    })
+  })
+
+export const createEventRequest = (input: {
+  readonly calendarId: CalendarId
+  readonly title: string
+  readonly startsAt: string
+  readonly endsAt: string
+}) =>
+  Effect.gen(function* () {
+    const startsAt = yield* parseDate(input.startsAt, "startsAt")
+    const endsAt = yield* parseDate(input.endsAt, "endsAt")
+    const calendar = yield* visibleEntity(input.calendarId, "calendar", "calendar", "calendarId")
+    return yield* request({
+      command: "event.create",
+      schema: createEvent.input,
+      input: {
+        calendarId: input.calendarId,
+        title: input.title,
+        startsAt,
+        endsAt,
+        allDay: false,
+        timezone: "UTC",
+        rrule: null,
+        location: "",
+        description: null,
+        attendees: [],
+        reminders: [],
+      },
+      preview: {
+        summary: `Create event "${input.title}"`,
+        fields: [
+          { label: "Calendar", value: calendar.title },
+          { label: "Title", value: input.title },
+          { label: "Starts", value: startsAt.toISOString() },
+          { label: "Ends", value: endsAt.toISOString() },
+        ],
+      },
+      target: input.calendarId,
+    })
+  })
+
+export const draftMessageRequest = (input: {
+  readonly channelId: ChannelId
+  readonly text: string
+}) =>
+  Effect.gen(function* () {
+    const channel = yield* visibleEntity(input.channelId, "channel", "channel", "channelId")
+    const name =
+      channel.dmMembers.length > 0
+        ? `Direct message: ${channel.dmMembers.join(", ")}`
+        : `#${channel.title}`
+    return yield* request({
+      command: "message.post",
+      schema: postMessage.input,
+      input: { channelId: input.channelId, body: richDocFromText(input.text) },
+      preview: {
+        summary: `Post message in ${name}`,
+        fields: [
+          { label: "Channel", value: name },
+          { label: "Message", value: input.text },
+        ],
+      },
+      target: input.channelId,
+    })
+  })

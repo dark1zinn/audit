@@ -79,11 +79,13 @@ function AuditPage() {
               </CardTitle>
               <CardDescription>
                 {verify.data.ok ? (
-                  <Plural
-                    value={verify.data.checked}
-                    one="# event checked."
-                    other="# events checked."
-                  />
+                  verify.data.checked !== null && (
+                    <Plural
+                      value={verify.data.checked}
+                      one="# event checked."
+                      other="# events checked."
+                    />
+                  )
                 ) : (
                   <Trans>Broken at sequence {verify.data.firstBrokenPos ?? "?"}.</Trans>
                 )}

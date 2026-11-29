@@ -572,8 +572,12 @@ msgid "Anyone with the link"
 msgstr "Qualquer pessoa com o link"
 
 #: ../../apps/web/src/components/calendar/calendar-list.tsx
-msgid "Anyone with this link can read your calendars. Regenerate it to revoke access."
-msgstr "Qualquer pessoa com este link pode ler seus calendários. Gere novamente para revogar o acesso."
+msgid "Anyone with this link can read your calendars. Regenerate it or turn it off to revoke access."
+msgstr "Qualquer pessoa com este link pode ler seus calendários. Gere um novo ou desative-o para revogar o acesso."
+
+#: ../../apps/web/src/components/calendar/calendar-list.tsx
+#~ msgid "Anyone with this link can read your calendars. Regenerate it to revoke access."
+#~ msgstr "Qualquer pessoa com este link pode ler seus calendários. Gere novamente para revogar o acesso."
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "API key"
@@ -961,6 +965,7 @@ msgid "Chain broken at sequence {0}"
 msgstr "Cadeia quebrada na sequência {0}"
 
 #: ../../apps/web/src/routes/_app.admin.audit.tsx
+#: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "Chain intact"
 msgstr "Cadeia íntegra"
 
@@ -1252,6 +1257,14 @@ msgstr "{0} documentos compactados."
 msgid "Compaction queued. This page updates when it finishes."
 msgstr "Compactação na fila. Esta página é atualizada ao terminar."
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completed tasks"
+msgstr "Tarefas concluídas"
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Completion"
+msgstr "Conclusão"
+
 #: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "Configured"
 msgstr "Configurado"
@@ -1370,6 +1383,10 @@ msgstr "Não foi possível criar a tarefa."
 #: ../../apps/web/src/components/board/saved-filters.tsx
 msgid "Could not delete the view."
 msgstr "Não foi possível excluir a visualização."
+
+#: ../../apps/web/src/components/board/board-mutations.ts
+msgid "Could not load more tasks."
+msgstr "Não foi possível carregar mais tarefas."
 
 #: ../../apps/web/src/components/board/board-mutations.ts
 msgid "Could not move the task."
@@ -1971,6 +1988,7 @@ msgstr "Acesso efetivo"
 
 #: ../../apps/web/src/routes/_app.admin.email.tsx
 #: ../../apps/web/src/routes/_app.admin.index.tsx
+#: ../../apps/web/src/routes/_app.admin.invites.tsx
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 #: ../../apps/web/src/routes/_app.admin.tsx
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
@@ -1983,8 +2001,8 @@ msgid "Email"
 msgstr "E-mail"
 
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
-msgid "Email (optional)"
-msgstr "E-mail (opcional)"
+#~ msgid "Email (optional)"
+#~ msgstr "E-mail (opcional)"
 
 #: ../../apps/web/src/components/actions/member-actions.ts
 msgid "Email copied"
@@ -2207,6 +2225,10 @@ msgstr "Link do feed copiado"
 #: ../../apps/web/src/components/actions/calendar-actions.ts
 msgid "Feed link regenerated"
 msgstr "Novo link do feed gerado"
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "Feed link turned off"
+msgstr "Link do feed desativado"
 
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "File"
@@ -2643,8 +2665,8 @@ msgid "Leave message retention empty to keep messages indefinitely."
 msgstr "Deixe a retenção de mensagens vazia para manter as mensagens indefinidamente."
 
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
-msgid "Leave the email empty to create a link anyone with it can use."
-msgstr "Deixe o e-mail vazio para criar um link que qualquer pessoa com ele possa usar."
+#~ msgid "Leave the email empty to create a link anyone with it can use."
+#~ msgstr "Deixe o e-mail vazio para criar um link que qualquer pessoa com ele possa usar."
 
 #: ../../apps/web/src/components/actions/channel-actions.ts
 msgid "Left channel"
@@ -2728,6 +2750,11 @@ msgstr "Listas"
 msgid "Load more"
 msgstr "Carregar mais"
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
+msgid "Load more tasks"
+msgstr "Carregar mais tarefas"
+
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 msgid "Load older messages"
 msgstr "Carregar mensagens mais antigas"
@@ -2736,6 +2763,8 @@ msgstr "Carregar mensagens mais antigas"
 msgid "Loading older messages…"
 msgstr "Carregando mensagens antigas…"
 
+#: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "Loading…"
 msgstr "Carregando…"
@@ -2838,8 +2867,8 @@ msgid "Marked as unread"
 msgstr "Marcado como não lido"
 
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
-msgid "Maximum uses"
-msgstr "Máximo de usos"
+#~ msgid "Maximum uses"
+#~ msgstr "Máximo de usos"
 
 #: ../../apps/web/src/components/actions/event-actions.ts
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
@@ -3622,6 +3651,10 @@ msgstr "Abrir {title}"
 msgid "Open actions for the focused item"
 msgstr "Abrir ações do item em foco"
 
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open and completed"
+msgstr "Abertas e concluídas"
+
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Open documents"
 msgstr "Documentos abertos"
@@ -3649,6 +3682,10 @@ msgstr "Abrir canal privado ou mensagem direta"
 #: ../../apps/web/src/routes/_app.index.tsx
 #~ msgid "Open security"
 #~ msgstr "Abrir segurança"
+
+#: ../../apps/web/src/components/list/task-filter-bar.tsx
+msgid "Open tasks"
+msgstr "Tarefas abertas"
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the command palette"
@@ -3795,6 +3832,11 @@ msgstr "Senha alterada"
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 msgid "Password reset link (share it privately)"
 msgstr "Link de redefinição de senha (compartilhe em privado)"
+
+#. placeholder {0}: member.displayName
+#: ../../apps/web/src/components/actions/member-actions.ts
+msgid "Password reset link emailed to {0}"
+msgstr "Link de redefinição de senha enviado por e-mail para {0}"
 
 #: ../../apps/web/src/routes/_app.admin.access.tsx
 msgid "Path"
@@ -4293,9 +4335,7 @@ msgstr "Restrito"
 msgid "Restricted boundary"
 msgstr "Limite restrito"
 
-#: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
-#: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Restricted item"
 msgstr "Item restrito"
 
@@ -4476,6 +4516,10 @@ msgstr "Pesquisar documentos para vincular"
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Search filters"
 msgstr "Filtros de busca"
+
+#: ../../apps/web/src/routes/_app.search.tsx
+msgid "Search further"
+msgstr "Buscar mais"
 
 #: ../../apps/web/src/routes/_app.admin.maintenance.tsx
 msgid "Search index"
@@ -5036,6 +5080,10 @@ msgid "The channel becomes read-only for everyone."
 msgstr "O canal fica somente leitura para todos."
 
 #: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "The current feed link stops working until you generate a new one."
+msgstr "O link atual do feed deixa de funcionar até você gerar um novo."
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
 msgid "The current feed link stops working."
 msgstr "O link atual do feed deixa de funcionar."
 
@@ -5066,6 +5114,10 @@ msgstr "A chave é armazenada criptografada e nunca é exibida novamente."
 #: ../../apps/web/src/components/project-create-dialog.tsx
 msgid "The key prefixes task numbers, for example ABC-12."
 msgstr "A chave é o prefixo dos números de tarefa, por exemplo ABC-12."
+
+#: ../../apps/web/src/routes/_app.admin.invites.tsx
+msgid "The link works once, for this email address."
+msgstr "O link funciona uma vez, para este endereço de e-mail."
 
 #: ../../apps/web/src/components/actions/message-actions.ts
 msgid "The message is removed for everyone."
@@ -5352,6 +5404,19 @@ msgstr "Triagem do backlog"
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Turn AI on for the workspace, choose the providers it uses and watch token use."
 msgstr "Ative a IA no espaço de trabalho, escolha os provedores que ela usa e acompanhe o uso de tokens."
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+#: ../../apps/web/src/components/calendar/calendar-list.tsx
+msgid "Turn off"
+msgstr "Desativar"
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "Turn off feed link"
+msgstr "Desativar link do feed"
+
+#: ../../apps/web/src/components/actions/calendar-actions.ts
+msgid "Turn off feed link?"
+msgstr "Desativar link do feed?"
 
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
 msgid "Turn off push on this device"

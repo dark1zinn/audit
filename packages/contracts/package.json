@@ -1,0 +1,14 @@
+{
+  "name": "@audit/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@audit/domain": "workspace:*",
+    "effect": "4.1.4"
+  }
+}

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { isSameOriginRequest, needsOriginCheck } from "../src/origin.ts"
+import {
+  isSameOriginRequest,
+  needsOriginCheck,
+} from "../src/presentation/http/middleware/origin.ts"
 
 const ORIGIN = "https://audit.example.com"
 

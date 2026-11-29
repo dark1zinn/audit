@@ -1,0 +1,44 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "6093f6eb-ab42-4c32-947b-d2b97ead0d42",
+  "prevIds": [
+    "e14b6b9e-2bb0-4aa2-a934-93b8682fc065"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ai_proposals"
+      ],
+      "writes": [
+        "s|fk|public.ai_proposals.ai_proposals_conversation_id_ai_conversations_id_fkey",
+        "n|fk|public.ai_proposals.ai_proposals_conversation_id_ai_conversations_id_fkey",
+        "e|fk|public.ai_proposals.ai_proposals_conversation_id_ai_conversations_id_fkey",
+        "n|con|public.ai_proposals.ai_proposals_conversation_id_ai_conversations_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ai_proposals",
+        "n|sch|public",
+        "n|tbl|public.ai_conversations",
+        "n|sch|public",
+        "n|col|public.ai_proposals.conversation_id",
+        "n|col|public.ai_conversations.id",
+        "e|uniqueness|public.ai_conversations.id"
+      ],
+      "sqlHash": "15eabe9347cf0e62"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "fks\u0000[\"public\",\"ai_proposals\",\"ai_proposals_conversation_id_ai_conversations_id_fkey\"]",
+      "set": {
+        "onDelete": "CASCADE"
+      }
+    }
+  ]
+}

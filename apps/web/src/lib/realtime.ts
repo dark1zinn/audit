@@ -1,5 +1,6 @@
-import type { DomainEvent, PresenceViewer, RealtimeMessage } from "@audit/domain/events"
-import { RealtimeRpcs } from "@audit/domain/events"
+import type { DomainEvent } from "@audit/domain/events"
+import type { PresenceViewer, RealtimeMessage } from "@audit/domain/realtime"
+import { RealtimeRpcs } from "@audit/contracts/realtime"
 import type { BoardView, TaskCard } from "@audit/domain/tasks/schema"
 import type { EntityId } from "@audit/domain/ids"
 import type { QueryClient, QueryKey } from "@tanstack/react-query"
@@ -169,6 +170,8 @@ export const invalidationsFor = (event: DomainEvent): ReadonlyArray<QueryKey> =>
       return [keys.workspace, keys.session]
     case "ProfileUpdated":
       return [keys.session, keys.members]
+    case "BacklinksChanged":
+      return event.entityId === null ? [] : [["backlinks", event.entityId]]
     case "ProjectChanged":
       return [["projects"], ["admin", "projects"], ["project"], ["access"]]
     case "BoardChanged":
@@ -238,7 +241,8 @@ export const patchBoardView = (view: BoardView, event: TaskChangedEvent): BoardV
       columns: view.columns.map((column) => {
         if (column.id !== source.id) return column
         const tasks = column.tasks.filter((task) => task.id !== taskId)
-        return { ...column, tasks, overWipLimit: isOverWip(column.wipLimit, tasks.length) }
+        const taskCount = column.taskCount - 1
+        return { ...column, tasks, taskCount, overWipLimit: isOverWip(column.wipLimit, taskCount) }
       }),
     }
   }
@@ -264,7 +268,8 @@ export const patchBoardView = (view: BoardView, event: TaskChangedEvent): BoardV
       if (!isSource && !isTarget) return column
       const without = column.tasks.filter((task) => task.id !== taskId)
       const tasks = isTarget ? [...without, moved].toSorted(byPosition) : without
-      return { ...column, tasks, overWipLimit: isOverWip(column.wipLimit, tasks.length) }
+      const taskCount = column.taskCount + (isTarget ? 1 : 0) - (isSource ? 1 : 0)
+      return { ...column, tasks, taskCount, overWipLimit: isOverWip(column.wipLimit, taskCount) }
     }),
   }
 }

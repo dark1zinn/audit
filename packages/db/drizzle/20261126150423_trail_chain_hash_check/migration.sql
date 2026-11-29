@@ -1,0 +1,1 @@
+ALTER TABLE "trail_events" ADD CONSTRAINT "trail_events_chain_hash_check" CHECK (("chain_pos" is null) = ("hash" is null));

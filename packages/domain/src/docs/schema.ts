@@ -7,10 +7,13 @@ import { RichDoc } from "../tasks/schema.ts"
 /** The workspace-wide doc space: one `space` entity, created by migration. Parent of space docs. */
 export const WORKSPACE_SPACE_ID = "018f0000-0000-7000-8000-000000000001" as EntityId
 
+/** Longest doc title, in UTF-16 code units. */
+export const DOC_TITLE_MAX_LENGTH = 300
+
 export const DocTitle = Schema.String.check(
   Schema.isTrimmed(),
   Schema.isMinLength(1),
-  Schema.isMaxLength(300),
+  Schema.isMaxLength(DOC_TITLE_MAX_LENGTH),
 )
 export type DocTitle = typeof DocTitle.Type
 
@@ -161,7 +164,10 @@ export type ImportMarkdownInput = typeof ImportMarkdownInput.Type
 export const ExportFormat = Schema.Literals(["md", "html"])
 export type ExportFormat = typeof ExportFormat.Type
 
-/** Entity lookup for mention and link chips. Invisible entities come back `restricted`, untitled. */
+/**
+ * Entity lookup for mention and link chips. Invisible and missing entities both come back
+ * `restricted`, untitled, so the two cannot be told apart.
+ */
 export const EntityRef = Schema.Struct({
   id: EntityId,
   type: Schema.optionalKey(Schema.String),

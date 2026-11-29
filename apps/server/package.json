@@ -12,19 +12,18 @@
     "start": "bun src/cli.ts serve"
   },
   "dependencies": {
-    "@audit/core": "workspace:*",
+    "@audit/application": "workspace:*",
+    "@audit/contracts": "workspace:*",
     "@audit/db": "workspace:*",
     "@audit/domain": "workspace:*",
-    "@audit/platform": "workspace:*",
-    "@better-auth/passkey": "1.7.26",
+    "@audit/infrastructure": "workspace:*",
     "@effect/platform-bun": "4.1.4",
     "@effect/sql-pg": "4.1.4",
     "@hocuspocus/server": "4.8.0",
     "@lingui/core": "6.12.0",
-    "age-encryption": "0.3.1",
-    "better-auth": "1.7.26",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.1.4",
+    "hono": "4.13.22",
     "pg-boss": "12.38.2",
     "yjs": "13.6.33"
   },

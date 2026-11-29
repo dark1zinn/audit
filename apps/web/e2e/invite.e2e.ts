@@ -9,7 +9,7 @@ test("an admin invites a new member who joins through the link and signs in", as
   const password = "a fresh password 123"
 
   await page.goto("/admin/invites")
-  await page.getByLabel("Email (optional)").fill(email)
+  await page.getByLabel("Email", { exact: true }).fill(email)
   await page.getByRole("button", { name: "Create invite", exact: true }).click()
   const inviteUrl = await page.getByLabel("Invite link", { exact: true }).inputValue()
   expect(inviteUrl).toContain("/join/")

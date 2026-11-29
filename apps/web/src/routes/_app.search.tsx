@@ -246,9 +246,10 @@ function SearchPage() {
         <section aria-label={t`Results`} className="min-w-0 space-y-3">
           {results.isPending && <LoadingRows />}
           {results.isError && <ErrorMessage error={results.error} />}
-          {results.isSuccess && results.data.hits.length === 0 && (
-            <EmptyState icon={Search} title={t`No results.`} />
-          )}
+          {/* An empty page with a cursor means the server stopped scanning, not that nothing matched. */}
+          {results.isSuccess &&
+            results.data.hits.length === 0 &&
+            results.data.nextCursor === null && <EmptyState icon={Search} title={t`No results.`} />}
           {results.isSuccess && (
             <ol className="divide-y rounded-md border">
               {results.data.hits.map((hit) => (
@@ -300,7 +301,7 @@ function SearchPage() {
                 size="sm"
                 onClick={() => update({ cursor: results.data.nextCursor ?? undefined })}
               >
-                {t`Load more`}
+                {results.data.hits.length === 0 ? t`Search further` : t`Load more`}
               </Button>
             </div>
           )}

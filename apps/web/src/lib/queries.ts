@@ -1,7 +1,13 @@
-import { queryOptions } from "@tanstack/react-query"
-import type { BoardId, ProjectId, TaskId, TeamId } from "@audit/domain/ids"
-import type { ListTasksQuery, CalendarQuery } from "@audit/domain/tasks/schema"
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
+import type { BoardId, ColumnId, ProjectId, TaskId, TeamId } from "@audit/domain/ids"
+import type {
+  BoardView,
+  CalendarQuery,
+  ListTasksQuery,
+  TaskFilter,
+} from "@audit/domain/tasks/schema"
 import { callApi } from "./api.ts"
+import { appendColumnPage } from "./board-view.ts"
 import { errorKind } from "./errors.ts"
 
 /**
@@ -158,16 +164,77 @@ export const savedFiltersQuery = (projectId: ProjectId) =>
 
 // --- Tasks ------------------------------------------------------------------
 
+/** The column of `view` with this id; columns never leave a view while merging pages. */
+const columnOf = (view: BoardView, columnId: string) =>
+  view.columns.find((column) => column.id === columnId)
+
+/** The filters of a list or board query, without its sort and grouping. */
+const filtersOf = ({
+  sort: _sort,
+  sortDir: _sortDir,
+  groupBy: _groupBy,
+  ...filter
+}: ListTasksQuery): TaskFilter => filter
+
+/** The page of a board column that follows `cursor` (a column's `nextCursor`). */
+export const fetchColumnPage = (
+  boardId: BoardId,
+  columnId: ColumnId,
+  query: ListTasksQuery,
+  cursor: string,
+) =>
+  callApi((api) =>
+    api.tasks.boardColumn({
+      params: { boardId, columnId },
+      query: { ...filtersOf(query), cursor },
+    }),
+  )
+
+/**
+ * The board with the first page of each column. A refetch (a realtime event, a retry) loads again
+ * the pages a column had already loaded, so columns the user expanded stay expanded.
+ */
 export const boardViewQuery = (boardId: BoardId, query: ListTasksQuery) =>
   queryOptions({
     queryKey: keys.boardView(boardId, query),
-    queryFn: () => callApi((api) => api.tasks.board({ params: { boardId }, query })),
+    queryFn: async ({ client, queryKey }): Promise<BoardView> => {
+      let view = await callApi((api) => api.tasks.board({ params: { boardId }, query }))
+      const previous = client.getQueryData<BoardView>(queryKey)
+      if (previous === undefined) return view
+      // Column by column, so a card that moved between columns is merged only once.
+      for (const { id } of view.columns) {
+        const loaded = columnOf(previous, id)?.tasks.length ?? 0
+        let column = columnOf(view, id)
+        while (column?.nextCursor != null && column.tasks.length < loaded) {
+          const page = await fetchColumnPage(boardId, id, query, column.nextCursor)
+          view = appendColumnPage(view, id, page)
+          column = columnOf(view, id)
+        }
+      }
+      return view
+    },
   })
 
+/** The first page of a list query, for pickers that search tasks by text. */
 export const taskListQuery = (projectId: ProjectId, query: ListTasksQuery) =>
   queryOptions({
     queryKey: keys.tasks(projectId, query),
     queryFn: () => callApi((api) => api.tasks.list({ params: { projectId }, query })),
+  })
+
+/** Every loaded page of a list query; `fetchNextPage` loads the next one. */
+export const taskListPagesQuery = (projectId: ProjectId, query: ListTasksQuery) =>
+  infiniteQueryOptions({
+    queryKey: [...keys.tasks(projectId, query), "pages"] as const,
+    queryFn: ({ pageParam }) =>
+      callApi((api) =>
+        api.tasks.list({
+          params: { projectId },
+          query: pageParam === null ? query : { ...query, cursor: pageParam },
+        }),
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
   })
 
 export const calendarQuery = (projectId: ProjectId, query: CalendarQuery) =>

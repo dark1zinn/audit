@@ -46,6 +46,10 @@ export interface BoardViewProps {
   readonly onFocus: (taskId: string) => void
   readonly onMove: (request: MoveRequest) => void
   readonly onQuickAdd: (columnId: string, title: string) => void
+  /** Loads the next page of a column that has more cards than it shows. */
+  readonly onLoadMore: (columnId: string) => void
+  /** The column whose next page is loading, if any. */
+  readonly loadingColumnId: string | null
 }
 
 export function BoardView({
@@ -59,6 +63,8 @@ export function BoardView({
   onFocus,
   onMove,
   onQuickAdd,
+  onLoadMore,
+  loadingColumnId,
 }: BoardViewProps) {
   const { t } = useLingui()
   const sensors = useSensors(
@@ -220,6 +226,8 @@ export function BoardView({
             onToggle={onToggle}
             onOpen={onOpen}
             onQuickAdd={(title) => onQuickAdd(column.id, title)}
+            loadingMore={loadingColumnId === column.id}
+            onLoadMore={() => onLoadMore(column.id)}
           />
         ))}
       </div>

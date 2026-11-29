@@ -4,14 +4,14 @@
  * member against the configured database, prints p50/p95 latency, and exits non-zero when the
  * overall p95 is 200 ms or more. Run `audit seed --demo` first so the data volume is realistic.
  */
-import * as queries from "@audit/core/search/queries"
+import * as queries from "@audit/application/search/queries"
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { UserId } from "@audit/domain/ids"
-import { readAppConfig } from "@audit/platform/config"
+import { readAppConfig } from "@audit/infrastructure/config"
 import { Data, Effect, Layer, ManagedRuntime } from "effect"
 import { SqlClient } from "effect/sql"
-import { makeRandom } from "./seed-demo.ts"
-import { makeCoreLayer } from "./server.ts"
+import { makeRandom } from "@audit/application/dev/seed-demo"
+import { makeInfrastructureLayer } from "./composition/layers.ts"
 
 /** The database has no workspace member to run the benchmark as. */
 export class NoMember extends Data.TaggedError("NoMember")<{ readonly message: string }> {}
@@ -90,15 +90,15 @@ const program = Effect.gen(function* () {
     if (index % 2 === 0) {
       const types = rnd.next() < 0.5 ? undefined : rnd.pick(TYPE_FILTERS)
       const elapsed = yield* timed(
-        queries.search
-          .execute({ q: term, limit: 20, ...(types === undefined ? {} : { types }) })
+        queries
+          .search({ q: term, limit: 20, ...(types === undefined ? {} : { types }) })
           .pipe(Effect.provideService(CurrentActor, actor)),
       )
       searchSamples.push(elapsed)
     } else {
       const prefix = term.slice(0, 2 + rnd.int(term.length))
       const elapsed = yield* timed(
-        queries.quick.execute({ q: prefix }).pipe(Effect.provideService(CurrentActor, actor)),
+        queries.quick({ q: prefix }).pipe(Effect.provideService(CurrentActor, actor)),
       )
       quickSamples.push(elapsed)
     }
@@ -107,7 +107,7 @@ const program = Effect.gen(function* () {
 })
 
 const config = await Effect.runPromise(readAppConfig)
-const runtime = ManagedRuntime.make(makeCoreLayer(config).pipe(Layer.orDie))
+const runtime = ManagedRuntime.make(makeInfrastructureLayer(config).pipe(Layer.orDie))
 try {
   const { searchSamples, quickSamples } = await runtime.runPromise(program)
   summarize("search", searchSamples)

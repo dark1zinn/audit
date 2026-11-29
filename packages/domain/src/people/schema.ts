@@ -73,6 +73,41 @@ export const PersonalExport = Schema.Struct({
       createdAt: Schema.Date,
     }),
   ),
+  docs: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      contentText: Schema.String,
+      createdAt: Schema.Date,
+    }),
+  ),
+  /** Metadata of the files the person uploaded; the bytes stay in the workspace. */
+  files: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      mime: Schema.String,
+      size: Schema.Number,
+      createdAt: Schema.Date,
+    }),
+  ),
+  /** The person's own assistant conversations with every message, oldest first. */
+  aiConversations: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      createdAt: Schema.Date,
+      updatedAt: Schema.Date,
+      messages: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          role: Schema.String,
+          parts: Schema.Unknown,
+          createdAt: Schema.Date,
+        }),
+      ),
+    }),
+  ),
   trail: Schema.Array(
     Schema.Struct({
       at: Schema.Date,

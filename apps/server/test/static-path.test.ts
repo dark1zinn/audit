@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { resolveStaticPath } from "../src/static-path.ts"
+import { resolveStaticPath } from "../src/presentation/http/routes/static-path.ts"
 
 const ROOT = "/srv/web"
 

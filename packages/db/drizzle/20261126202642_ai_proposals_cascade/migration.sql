@@ -1,0 +1,3 @@
+-- Proposals whose conversation was already deleted (the old ON DELETE SET NULL) go too.
+DELETE FROM "ai_proposals" WHERE "conversation_id" IS NULL;--> statement-breakpoint
+ALTER TABLE "ai_proposals" DROP CONSTRAINT "ai_proposals_conversation_id_ai_conversations_id_fkey", ADD CONSTRAINT "ai_proposals_conversation_id_ai_conversations_id_fkey" FOREIGN KEY ("conversation_id") REFERENCES "ai_conversations"("id") ON DELETE CASCADE;

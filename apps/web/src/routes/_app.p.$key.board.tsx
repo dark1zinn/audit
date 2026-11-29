@@ -18,7 +18,11 @@ import {
   validateBoardSearch,
   type FilterPatch,
 } from "../components/board/board-model.ts"
-import { useCreateTask, useMoveTask } from "../components/board/board-mutations.ts"
+import {
+  useCreateTask,
+  useLoadMoreColumn,
+  useMoveTask,
+} from "../components/board/board-mutations.ts"
 import { FiltersBar } from "../components/board/filters-bar.tsx"
 import { useBoardShortcuts, useReducedMotion } from "../components/board/hooks.ts"
 import { SavedFilters } from "../components/board/saved-filters.tsx"
@@ -86,6 +90,7 @@ function BoardScreen({ project, boardId }: BoardScreenProps) {
 
   const move = useMoveTask(boardId)
   const create = useCreateTask(boardId)
+  const loadMore = useLoadMoreColumn(boardId, query)
 
   const [selected, setSelected] = useState<ReadonlyArray<TaskId>>([])
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -233,6 +238,12 @@ function BoardScreen({ project, boardId }: BoardScreenProps) {
         onFocus={setFocusedId}
         onMove={(request) => move.mutate(request)}
         onQuickAdd={(columnId, title) => create.mutate({ title, columnId: columnId as ColumnId })}
+        onLoadMore={(columnId) => {
+          const column = board.columns.find((candidate) => candidate.id === columnId)
+          if (column?.nextCursor)
+            loadMore.mutate({ columnId: column.id, cursor: column.nextCursor })
+        }}
+        loadingColumnId={loadMore.isPending ? (loadMore.variables?.columnId ?? null) : null}
       />
       {quick !== null && quickCard !== undefined ? (
         <TaskQuickEdit
