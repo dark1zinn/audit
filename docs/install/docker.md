@@ -25,7 +25,7 @@ POSTGRES_PASSWORD=<owner database password>
 APP_DB_PASSWORD=<app database password>
 ```
 
-Generate a secret with `openssl rand -base64 48`. `POSTGRES_PASSWORD` is the owner login that runs migrations. The server connects as `audit_app` with `APP_DB_PASSWORD`, which cannot delete audit trail rows. The app role is created when the Postgres volume is first initialized. Keep `AUDIT_SECRET_KEY` safe: it protects sealed AI provider keys and tokens, and backups cannot be restored usefully without the same key.
+Generate a secret with `openssl rand -base64 48`. `POSTGRES_PASSWORD` is the owner login that runs migrations. The server connects as `audit_app` with `APP_DB_PASSWORD`, which cannot delete audit trail rows. The app role is created when the Postgres volume is first initialized; if it can't sign in (for example on a volume created before the init script existed), `audit serve` gives it its login and the password from `DATABASE_URL` through the owner login and logs a warning. Keep `AUDIT_SECRET_KEY` safe: it protects sealed AI provider keys and tokens, and backups cannot be restored usefully without the same key.
 
 Optional values, all documented in the [configuration reference](/configuration):
 

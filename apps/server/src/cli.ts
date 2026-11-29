@@ -9,6 +9,7 @@ import type { TrailHead, TrailVerification } from "@audit/domain/trail/schema"
 import { rotateSecrets } from "@audit/application/admin/secret-rotation"
 import type { AppConfigShape } from "@audit/application/shared/config"
 import { readAppConfig } from "@audit/infrastructure/config"
+import { ensureAppLogin } from "@audit/infrastructure/app-login"
 import { migrateDatabase } from "@audit/infrastructure/database"
 import { Effect, Layer, ManagedRuntime, Redacted } from "effect"
 import { makeInfrastructureLayer, makeTrailLayer } from "./composition/layers.ts"
@@ -398,6 +399,9 @@ switch (command) {
   case "migrate": {
     const config = await loadConfig()
     await Effect.runPromise(migrateDatabase(config.databaseMigratorUrl))
+    await Effect.runPromise(
+      ensureAppLogin({ url: config.databaseUrl, migratorUrl: config.databaseMigratorUrl }),
+    )
     console.log("Migrations applied.")
     break
   }
