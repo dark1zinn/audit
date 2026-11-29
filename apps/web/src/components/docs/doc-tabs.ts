@@ -15,11 +15,23 @@ export interface DocTab {
 
 export interface DocTabsState {
   readonly tabs: ReadonlyArray<DocTab>
+  /**
+   * The tab shown in the right pane of the split, restored when the docs page opens again.
+   * Always one of `tabs`; closing that tab ends the split.
+   */
+  readonly split: DocId | null
 }
 
-export const EMPTY_TABS: DocTabsState = { tabs: [] }
+export const EMPTY_TABS: DocTabsState = { tabs: [], split: null }
 
-const replace = (state: DocTabsState, tabs: ReadonlyArray<DocTab>): DocTabsState => ({ tabs })
+const replace = (state: DocTabsState, tabs: ReadonlyArray<DocTab>): DocTabsState => ({
+  tabs,
+  split: tabs.some((tab) => tab.id === state.split) ? state.split : null,
+})
+
+/** Shows `id` in the split's right pane (it must be an open tab), or ends the split with `null`. */
+export const setSplitIn = (state: DocTabsState, id: DocId | null): DocTabsState =>
+  id === null || state.tabs.some((tab) => tab.id === id) ? { tabs: state.tabs, split: id } : state
 
 /** Opens a tab, or activates it when it is already open. Evicts the least recently active tab at the cap. */
 export const openTabIn = (
@@ -130,14 +142,13 @@ export const parseTabs = (raw: string | null): DocTabsState => {
   try {
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== "object" || parsed === null) return EMPTY_TABS
-    const tabs = (parsed as { tabs?: unknown }).tabs
-    if (!Array.isArray(tabs)) return EMPTY_TABS
-    return {
-      tabs: tabs
-        .filter(isTab)
-        .map((tab) => ({ ...tab, id: tab.id as DocId }))
-        .slice(0, MAX_TABS),
-    }
+    if (!("tabs" in parsed) || !Array.isArray(parsed.tabs)) return EMPTY_TABS
+    const tabs = parsed.tabs
+      .filter(isTab)
+      .map((tab) => ({ ...tab, id: tab.id as DocId }))
+      .slice(0, MAX_TABS)
+    const split = "split" in parsed && typeof parsed.split === "string" ? parsed.split : null
+    return { tabs, split: tabs.some((tab) => tab.id === split) ? (split as DocId) : null }
   } catch {
     return EMPTY_TABS
   }
@@ -194,6 +205,12 @@ export const activateTab = (id: DocId) => commit(activateIn(current(), id, stamp
 
 export const setTabReading = (id: DocId, reading: boolean) =>
   commit(setReadingIn(current(), id, reading))
+
+/** Remembers `id` as the split's right pane, or forgets the split with `null`. */
+export const setSplitTab = (id: DocId | null) => {
+  const next = setSplitIn(current(), id)
+  if (next !== current()) commit(next)
+}
 
 /** The open tabs, in tab order. Re-renders on every change. */
 export const useDocTabs = (): DocTabsState =>

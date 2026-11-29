@@ -1931,6 +1931,10 @@ msgstr "draggable document"
 msgid "Drop cancelled."
 msgstr "Drop cancelled."
 
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Drop to open to the side"
+msgstr "Drop to open to the side"
+
 #: ../../apps/web/src/components/docs/doc-tree.tsx
 msgid "Dropped."
 msgstr "Dropped."
@@ -3704,6 +3708,10 @@ msgstr "Open"
 msgid "Open {title}"
 msgstr "Open {title}"
 
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open a doc link in the other pane"
+msgstr "Open a doc link in the other pane"
+
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Open a doc…"
 msgstr "Open a doc…"
@@ -3763,6 +3771,10 @@ msgstr "Open the command palette"
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the focused doc to the side"
 msgstr "Open the focused doc to the side"
+
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open the last tab to the side, or close the split"
+msgstr "Open the last tab to the side, or close the split"
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the selected task; archive the selected inbox item"
@@ -4802,6 +4814,10 @@ msgstr "Show task due dates"
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Show this list"
 msgstr "Show this list"
+
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Shown to the side"
+msgstr "Shown to the side"
 
 #: ../../apps/web/src/routes/login.tsx
 msgid "Sign in"

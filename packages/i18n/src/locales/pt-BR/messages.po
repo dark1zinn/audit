@@ -1931,6 +1931,10 @@ msgstr "documento arrastável"
 msgid "Drop cancelled."
 msgstr "Soltar cancelado."
 
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Drop to open to the side"
+msgstr "Solte para abrir ao lado"
+
 #: ../../apps/web/src/components/docs/doc-tree.tsx
 msgid "Dropped."
 msgstr "Solto."
@@ -3704,6 +3708,10 @@ msgstr "Aberta"
 msgid "Open {title}"
 msgstr "Abrir {title}"
 
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open a doc link in the other pane"
+msgstr "Abrir um link de documento no outro painel"
+
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Open a doc…"
 msgstr "Abrir um documento…"
@@ -3763,6 +3771,10 @@ msgstr "Abrir a paleta de comandos"
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the focused doc to the side"
 msgstr "Abrir ao lado o documento em foco"
+
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open the last tab to the side, or close the split"
+msgstr "Abrir a última aba ao lado, ou fechar a divisão"
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the selected task; archive the selected inbox item"
@@ -4802,6 +4814,10 @@ msgstr "Mostrar prazos das tarefas"
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Show this list"
 msgstr "Mostrar esta lista"
+
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Shown to the side"
+msgstr "Aberto ao lado"
 
 #: ../../apps/web/src/routes/login.tsx
 msgid "Sign in"

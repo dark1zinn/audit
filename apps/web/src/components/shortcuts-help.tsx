@@ -89,6 +89,14 @@ export function ShortcutsHelp() {
             <ShortcutRow keys={[`${modKey()}+Alt+W`]} label={t`Close the active tab`} />
             <ShortcutRow keys={["Ctrl+Tab"]} label={t`Next tab`} />
             <ShortcutRow keys={["Shift+Enter"]} label={t`Open the focused doc to the side`} />
+            <ShortcutRow
+              keys={[`${modKey()}+Alt+\\`]}
+              label={t`Open the last tab to the side, or close the split`}
+            />
+            <ShortcutRow
+              keys={[`${modKey()}+Click`]}
+              label={t`Open a doc link in the other pane`}
+            />
           </ShortcutGroup>
         </div>
       </DialogContent>

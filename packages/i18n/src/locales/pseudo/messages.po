@@ -1931,6 +1931,10 @@ msgstr ""
 msgid "Drop cancelled."
 msgstr ""
 
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Drop to open to the side"
+msgstr ""
+
 #: ../../apps/web/src/components/docs/doc-tree.tsx
 msgid "Dropped."
 msgstr ""
@@ -3704,6 +3708,10 @@ msgstr ""
 msgid "Open {title}"
 msgstr ""
 
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open a doc link in the other pane"
+msgstr ""
+
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Open a doc…"
 msgstr ""
@@ -3762,6 +3770,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open the focused doc to the side"
+msgstr ""
+
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Open the last tab to the side, or close the split"
 msgstr ""
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
@@ -4801,6 +4813,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Show this list"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/docs-page.tsx
+msgid "Shown to the side"
 msgstr ""
 
 #: ../../apps/web/src/routes/login.tsx

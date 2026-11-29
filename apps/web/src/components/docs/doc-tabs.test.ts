@@ -10,6 +10,7 @@ import {
   openTabIn,
   parseTabs,
   replaceTabIn,
+  setSplitIn,
   setReadingIn,
 } from "./doc-tabs.ts"
 
@@ -120,5 +121,24 @@ describe("doc tab reducers", () => {
       id(2),
       id(3),
     ])
+  })
+
+  test("the split remembers one open tab and ends when that tab closes", () => {
+    let state = EMPTY_TABS
+    for (let n = 1; n <= 3; n++) state = openTabIn(state, { id: id(n), projectKey: null }, n)
+    expect(setSplitIn(state, id(9))).toBe(state)
+    state = setSplitIn(state, id(2))
+    expect(state.split).toBe(id(2))
+    expect(closeTabIn(state, id(3)).split).toBe(id(2))
+    expect(closeTabIn(state, id(2)).split).toBeNull()
+    expect(replaceTabIn(state, id(2), { id: id(7), projectKey: null }, 9).split).toBeNull()
+    expect(setSplitIn(state, null).split).toBeNull()
+  })
+
+  test("parseTabs restores the split only when its tab is still open", () => {
+    const tabs = [{ id: "a", projectKey: null, reading: false, lastActive: 1 }]
+    expect(parseTabs(JSON.stringify({ tabs, split: "a" })).split).toBe("a" as DocId)
+    expect(parseTabs(JSON.stringify({ tabs, split: "b" })).split).toBeNull()
+    expect(parseTabs(JSON.stringify({ tabs })).split).toBeNull()
   })
 })

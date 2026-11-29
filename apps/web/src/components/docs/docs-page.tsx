@@ -4,6 +4,7 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
@@ -31,6 +32,7 @@ import { useSidebar } from "@audit/ui/components/ui/sidebar.tsx"
 import { EntityContextMenu } from "../actions/entity-menu.tsx"
 import { ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { docHref } from "../../lib/entity-links.ts"
+import { paneLinkTarget } from "./pane-link.ts"
 import { sessionQuery } from "../../lib/queries.ts"
 import { useRealtimeScopes } from "../../lib/realtime.ts"
 import { usePersistedBoolean } from "./persisted.ts"
@@ -39,7 +41,9 @@ import { DocTree } from "./doc-tree.tsx"
 import {
   neighbourAfterClose,
   closeTab,
+  moveTab,
   openTab,
+  setSplitTab,
   setTabReading,
   useDocTabs,
   type DocTab,
@@ -86,6 +90,9 @@ const insideOverlay = (target: EventTarget | null) =>
   target instanceof Element &&
   target.closest("[role='dialog'],[role='menu'],[role='listbox']") !== null
 
+/** Drag data type of a doc tab, so only tabs (not files or text) can be dropped to split. */
+const TAB_DRAG_TYPE = "application/x-audit-doc-tab"
+
 /**
  * Docs workspace (Obsidian-style): doc tree, tabbed editor with an optional split, and a right pane
  * for outline, links, comments and versions. The same page serves the space and each project.
@@ -128,6 +135,8 @@ export const DocsWorkspace = ({
   // A sub-doc request only applies to the `new` request it was created for.
   const activeSubNew = subNew !== null && subNew.forNewRequest === newRequest ? subNew : null
   const sidebarBeforeFocus = useRef<boolean | null>(null)
+  const splitPaneRef = useRef<HTMLDivElement>(null)
+  const [draggingTab, setDraggingTab] = useState(false)
   // Content, version and comment changes of a doc reach only the clients that have it open.
   useRealtimeScopes([
     docId === null ? null : `entity:${docId}`,
@@ -207,6 +216,58 @@ export const DocsWorkspace = ({
     onSplitChange(id)
   }
 
+  const closeSplit = () => {
+    setSplitTab(null)
+    onSplitChange(undefined)
+  }
+
+  // The split is remembered with the tabs: browsing in the main pane, or coming back to the docs
+  // page later, keeps the doc that was open beside it.
+  const storedSplit = tabs.split
+  useEffect(() => {
+    if (split !== undefined) setSplitTab(split)
+  }, [split])
+  useEffect(() => {
+    if (!wide || docId === null || split !== undefined || storedSplit === null) return
+    // Opening the split's doc in the main pane ends the split.
+    if (storedSplit === docId) setSplitTab(null)
+    else onSplitChange(storedSplit)
+  }, [wide, docId, split, storedSplit, onSplitChange])
+
+  /** The doc a `Ctrl/⌘`-click lands on, when it is a doc link this split can show. */
+  const otherPaneTarget = (event: ReactMouseEvent) =>
+    (event.ctrlKey || event.metaKey) && event.button === 0 && wide
+      ? paneLinkTarget(event.target, window.location.href, projectKey)
+      : null
+
+  /**
+   * `Ctrl/⌘`-click on a doc link opens it in the other pane: from the main pane beside it, from
+   * the split pane in the main one. Other links, and docs of another project, keep their default.
+   * The mousedown is swallowed too, so the editor's own link handling never sees the click.
+   */
+  const paneLinks = (from: "main" | "split") => ({
+    onMouseDownCapture: (event: ReactMouseEvent) => {
+      if (otherPaneTarget(event) === null) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    onClickCapture: (event: ReactMouseEvent) => {
+      const target = otherPaneTarget(event)
+      if (target === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (from === "main") {
+        openSide(target)
+      } else if (target !== docId) {
+        const keep = split === target ? docId : split
+        void navigate({
+          to: docHref(target, projectKey),
+          search: keep === undefined || keep === null ? {} : { split: keep },
+        })
+      }
+    },
+  })
+
   const swap = () => {
     if (docId === null || split === undefined) return
     void navigate({ to: docHref(split, projectKey), search: { split: docId } })
@@ -225,16 +286,32 @@ export const DocsWorkspace = ({
     void navigate({ to: docHref(next, nextTab?.projectKey ?? null) })
   }
 
+  /** The most recently active tab other than the main doc, to open beside it. */
+  const recentOther = () =>
+    tabs.tabs
+      .filter((tab) => tab.id !== docId)
+      .reduce<DocTab | undefined>(
+        (best, tab) => (best === undefined || tab.lastActive > best.lastActive ? tab : best),
+        undefined,
+      )
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape" && focused && !insideOverlay(event.target)) {
       setDocFocus(false)
       return
     }
     if (!(event.ctrlKey || event.metaKey)) return
+    // Keys pressed inside the split pane act on its doc.
+    const inSplit =
+      split !== undefined &&
+      event.target instanceof Node &&
+      splitPaneRef.current?.contains(event.target) === true
     if (event.code === "KeyE" && !event.altKey && !event.shiftKey && docId !== null) {
       event.preventDefault()
       event.stopPropagation()
-      setTabReading(docId, !reading)
+      if (inSplit)
+        setTabReading(split, !(tabs.tabs.find((tab) => tab.id === split)?.reading ?? false))
+      else setTabReading(docId, !reading)
     } else if (event.code === "Period" && !event.altKey) {
       event.preventDefault()
       event.stopPropagation()
@@ -242,7 +319,16 @@ export const DocsWorkspace = ({
     } else if (event.code === "KeyW" && event.altKey && docId !== null) {
       event.preventDefault()
       event.stopPropagation()
-      closeDocTab(docId)
+      closeDocTab(inSplit ? split : docId)
+    } else if (event.code === "Backslash" && event.altKey && wide && docId !== null) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (split !== undefined) {
+        closeSplit()
+        return
+      }
+      const other = recentOther()
+      if (other !== undefined) openSide(other.id)
     } else if (event.code === "Tab" && wide && docId !== null && tabs.tabs.length > 1) {
       event.preventDefault()
       event.stopPropagation()
@@ -250,7 +336,12 @@ export const DocsWorkspace = ({
       const index = tabs.tabs.findIndex((tab) => tab.id === docId)
       const step = event.shiftKey ? -1 : 1
       const next = tabs.tabs[(index + step + count) % count]
-      if (next !== undefined) void navigate({ to: docHref(next.id, next.projectKey) })
+      if (next !== undefined) {
+        void navigate({
+          to: docHref(next.id, next.projectKey),
+          search: split === undefined || split === next.id ? {} : { split },
+        })
+      }
     }
   }
 
@@ -309,7 +400,7 @@ export const DocsWorkspace = ({
         primary={false}
         reading={tabs.tabs.find((tab) => tab.id === split)?.reading ?? false}
         onReadingChange={(next) => setTabReading(split, next)}
-        onSplit={{ onClose: () => onSplitChange(undefined), onSwap: swap }}
+        onSplit={{ onClose: closeSplit, onSwap: swap }}
       />
     )
 
@@ -317,10 +408,34 @@ export const DocsWorkspace = ({
     <DocTabBar
       tabs={tabs.tabs}
       activeId={docId}
+      splitId={split ?? null}
       docs={docs}
       projectKey={projectKey}
       onClose={closeDocTab}
+      onOpenSide={openSide}
+      onDragChange={setDraggingTab}
     />
+  )
+
+  const splitDrop = draggingTab && wide && docId !== null && (
+    <div
+      data-testid="split-drop-zone"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "move"
+      }}
+      onDrop={(event) => {
+        const id = event.dataTransfer.getData(TAB_DRAG_TYPE)
+        setDraggingTab(false)
+        if (id === "") return
+        event.preventDefault()
+        openSide(id as DocId)
+      }}
+      className="absolute inset-y-0 end-0 z-20 flex w-1/3 items-center justify-center rounded-md border-2 border-dashed border-primary bg-primary/10 text-sm font-medium text-primary"
+    >
+      <Trans>Drop to open to the side</Trans>
+    </div>
   )
 
   const editorColumn = (
@@ -331,17 +446,25 @@ export const DocsWorkspace = ({
           <Trans>Select a document to read or edit it.</Trans>
         </p>
       ) : split !== undefined && wide ? (
-        <ResizablePanelGroup orientation="horizontal" className="min-h-[60vh]">
-          <ResizablePanel defaultSize="50%" minSize="30%" className="min-w-0 pe-3">
-            {primaryPane}
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize="50%" minSize="30%" className="min-w-0 ps-3">
-            {secondaryPane}
-          </ResizablePanel>
-        </ResizablePanelGroup>
+        <div className="relative">
+          <ResizablePanelGroup orientation="horizontal" className="min-h-[60vh]">
+            <ResizablePanel defaultSize="50%" minSize="30%" className="min-w-0 pe-3">
+              <div {...paneLinks("main")}>{primaryPane}</div>
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize="50%" minSize="30%" className="min-w-0 ps-3">
+              <div ref={splitPaneRef} {...paneLinks("split")}>
+                {secondaryPane}
+              </div>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+          {splitDrop}
+        </div>
       ) : (
-        primaryPane
+        <div className="relative" {...paneLinks("main")}>
+          {primaryPane}
+          {splitDrop}
+        </div>
       )}
     </div>
   )
@@ -451,13 +574,29 @@ export const DocsWorkspace = ({
 interface DocTabBarProps {
   readonly tabs: ReadonlyArray<DocTab>
   readonly activeId: DocId | null
+  /** The tab shown in the split's right pane, if any. */
+  readonly splitId: DocId | null
   readonly docs: ReadonlyArray<DocNode>
   readonly projectKey: string | null
   readonly onClose: (id: DocId) => void
+  readonly onOpenSide: (id: DocId) => void
+  /** A tab drag started (`true`) or ended (`false`); the editor shows its split drop zone. */
+  readonly onDragChange: (dragging: boolean) => void
 }
 
-/** Open doc tabs. Middle-click or the close button closes a tab. */
-const DocTabBar = ({ tabs, activeId, docs, onClose }: DocTabBarProps) => {
+/**
+ * Open doc tabs. Middle-click or the close button closes a tab; dragging a tab onto another moves
+ * it there, dragging it to the editor's right edge opens it to the side.
+ */
+const DocTabBar = ({
+  tabs,
+  activeId,
+  splitId,
+  docs,
+  onClose,
+  onOpenSide,
+  onDragChange,
+}: DocTabBarProps) => {
   const { t } = useLingui()
   const listRef = useRef<HTMLUListElement>(null)
   useEffect(() => {
@@ -468,14 +607,33 @@ const DocTabBar = ({ tabs, activeId, docs, onClose }: DocTabBarProps) => {
   return (
     <nav aria-label={t`Open documents`}>
       <ul ref={listRef} className="flex min-w-0 items-end gap-1 overflow-x-auto border-b">
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const node = docs.find((doc) => doc.id === tab.id)
           const active = tab.id === activeId
+          const beside = tab.id === splitId
           const title = node?.title || t`Untitled`
           const link = (
             <Link
               aria-current={active ? "page" : undefined}
+              aria-description={beside ? t`Shown to the side` : undefined}
               to={docHref(tab.id, tab.projectKey)}
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer.setData(TAB_DRAG_TYPE, tab.id)
+                event.dataTransfer.effectAllowed = "move"
+                onDragChange(true)
+              }}
+              onDragEnd={() => onDragChange(false)}
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes(TAB_DRAG_TYPE)) event.preventDefault()
+              }}
+              onDrop={(event) => {
+                const id = event.dataTransfer.getData(TAB_DRAG_TYPE)
+                onDragChange(false)
+                if (id === "" || id === tab.id) return
+                event.preventDefault()
+                moveTab(id as DocId, index)
+              }}
               className="focus-visible:ring-ring min-w-0 flex-1 truncate px-3 py-1.5 text-sm focus-visible:ring-2 focus-visible:outline-none"
             >
               {title}
@@ -490,14 +648,23 @@ const DocTabBar = ({ tabs, activeId, docs, onClose }: DocTabBarProps) => {
                 onClose(tab.id)
               }}
               className={`group flex max-w-56 min-w-0 shrink-0 items-center border-b-2 ${
-                active ? "border-primary bg-accent/60" : "border-transparent hover:bg-accent/40"
+                active
+                  ? "border-primary bg-accent/60"
+                  : beside
+                    ? "border-primary/50 bg-accent/30"
+                    : "border-transparent hover:bg-accent/40"
               }`}
             >
               {node === undefined ? (
                 link
               ) : (
                 <EntityContextMenu
-                  target={{ kind: "doc", doc: node, projectKey: tab.projectKey ?? undefined }}
+                  target={{
+                    kind: "doc",
+                    doc: node,
+                    projectKey: tab.projectKey ?? undefined,
+                    ...(active || beside ? {} : { onOpenSide: () => onOpenSide(tab.id) }),
+                  }}
                 >
                   {link}
                 </EntityContextMenu>
