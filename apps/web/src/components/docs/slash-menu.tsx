@@ -7,7 +7,8 @@ export const SlashMenu = ({ state }: { readonly state: SlashState }) => {
   const { t } = useLingui()
   const rect = state.rect
   const { ref, placement } = usePopupPlacement(rect, state.items.length)
-  if (rect === null) return null
+  // The first list of a new menu is still being computed: show nothing rather than "No matches".
+  if (rect === null || (state.loading && state.items.length === 0)) return null
   return (
     <div
       ref={ref}

@@ -44,23 +44,19 @@ const blocks: ReadonlyArray<SlashItem> = [
   },
 ]
 
-/** An editor with the slash command; `state()` is the menu as last reported, `null` when closed. */
+/**
+ * An editor with the slash command; `state()` is the menu as last reported, `null` when closed,
+ * and `reports` every report in order.
+ */
 const makeEditor = (items: ReadonlyArray<SlashItem> = blocks) => {
-  let latest: SlashState | null = null
+  const reports: Array<SlashState | null> = []
   const editor = new Editor({
     element: document.createElement("div"),
-    extensions: [
-      StarterKit,
-      SlashCommand.configure({
-        onState: (next) => {
-          latest = next
-        },
-      }),
-    ],
+    extensions: [StarterKit, SlashCommand.configure({ onState: (next) => reports.push(next) })],
     content: "<p></p>",
   })
   Object.assign(editor.storage.slashCommand, { items })
-  return { editor, state: () => latest }
+  return { editor, reports, state: () => reports.at(-1) ?? null }
 }
 
 const titles = (state: SlashState | null) => state?.items.map((item) => item.title)
@@ -172,6 +168,45 @@ describe("slash command menu", () => {
     editor.destroy()
   })
 
+  test("the highlighted command stays highlighted while it is still listed", async () => {
+    const { editor, state } = makeEditor()
+    await type(editor, "/")
+    press(editor, "ArrowUp")
+    expect(highlighted(state())).toBe("Divider")
+    await type(editor, "h")
+    expect(titles(state())).toEqual(["Heading 1", "Heading 2", "Divider"])
+    expect(highlighted(state())).toBe("Divider")
+    await type(editor, "r")
+    expect(highlighted(state())).toBe("Divider")
+    press(editor, "Enter")
+    expect(firstBlock(editor)?.type).toBe("horizontalRule")
+    editor.destroy()
+  })
+
+  test("when the highlighted command drops out, the first match is highlighted", async () => {
+    const { editor, state } = makeEditor()
+    await type(editor, "/")
+    press(editor, "ArrowUp")
+    await type(editor, "head")
+    expect(highlighted(state())).toBe("Heading 1")
+    editor.destroy()
+  })
+
+  test("while the list is recomputed for a new query, the menu keeps the last list", async () => {
+    const { editor, reports } = makeEditor()
+    await type(editor, "/")
+    press(editor, "ArrowDown")
+    const before = reports.length
+    await type(editor, "h")
+    const during = reports.slice(before)
+    expect(during.some((report) => report?.loading === true)).toBe(true)
+    for (const report of during) {
+      expect(report?.items.length).toBeGreaterThan(0)
+      expect(highlighted(report ?? null)).toBe("Heading 2")
+    }
+    editor.destroy()
+  })
+
   test("Enter with no match leaves the text alone", async () => {
     const { editor } = makeEditor()
     await type(editor, "/zzz")
@@ -200,7 +235,13 @@ describe("SlashMenu", () => {
     const chosen: Array<string> = []
     await renderWithProviders(
       <SlashMenu
-        state={{ items: blocks, index: 2, rect, select: (item) => chosen.push(item.key) }}
+        state={{
+          items: blocks,
+          index: 2,
+          loading: false,
+          rect,
+          select: (item) => chosen.push(item.key),
+        }}
       />,
     )
     const menu = within(document.body)
@@ -214,7 +255,17 @@ describe("SlashMenu", () => {
   })
 
   test("says so when nothing matches", async () => {
-    await renderWithProviders(<SlashMenu state={{ items: [], index: 0, rect, select: () => {} }} />)
+    await renderWithProviders(
+      <SlashMenu state={{ items: [], index: 0, loading: false, rect, select: () => {} }} />,
+    )
     expect(within(document.body).getByText("No matches")).toBeTruthy()
+  })
+
+  test("shows no empty state while the first list is being computed", async () => {
+    await renderWithProviders(
+      <SlashMenu state={{ items: [], index: 0, loading: true, rect, select: () => {} }} />,
+    )
+    expect(within(document.body).queryByText("No matches")).toBeNull()
+    expect(document.querySelector('[aria-label="Insert block"]')).toBeNull()
   })
 })
