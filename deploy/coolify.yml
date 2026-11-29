@@ -7,6 +7,11 @@ services:
     init: true
     stop_grace_period: 30s
     restart: unless-stopped
+    # Coolify's proxy reaches the app over its network, so no host port is needed. Set AUDIT_PORT
+    # (and AUDIT_BIND, default 127.0.0.1) to also publish it on the host; unset, Docker picks an
+    # unused port on 127.0.0.1, so nothing is exposed and nothing can clash.
+    ports:
+      - "${AUDIT_BIND:-127.0.0.1}:${AUDIT_PORT:-}:3000"
     environment:
       AUDIT_URL: ${SERVICE_URL_APP}
       AUDIT_SECRET_KEY: ${SERVICE_PASSWORD_64_AUDIT}

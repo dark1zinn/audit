@@ -20,6 +20,11 @@ Coolify's generated `SERVICE_*` values, so you do not manage secrets by hand.
 
 `LOG_LEVEL` defaults to `info`. To change it, set `LOG_LEVEL` in the resource environment.
 
+The proxy reaches the app over Coolify's network, so by default the app is published only on a
+random port on `127.0.0.1`: nothing is exposed and nothing can clash. To reach it directly on the
+host, set `AUDIT_PORT` (for example `3000`) in the resource environment; it binds to `127.0.0.1`
+unless you set `AUDIT_BIND` (for example `0.0.0.0`).
+
 ## 3. Deploy
 
 Deploy the resource. The `app` service builds `deploy/Dockerfile`, waits for the `postgres`
