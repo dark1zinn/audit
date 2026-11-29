@@ -1,4 +1,5 @@
 import type { EntityRef } from "@audit/domain/docs/schema"
+import type { DocId } from "@audit/domain/ids"
 
 /** Route for a task; `number` is the task number within its project. */
 export const taskHref = (projectKey: string, number: number | string) =>
@@ -44,4 +45,13 @@ export const entityHref = (ref: EntityRef): string | undefined => {
     default:
       return undefined
   }
+}
+
+/** The doc a route path shows (`/docs/<id>` or `/p/<key>/docs/<id>`) and the project key of any `/p/<key>` path. */
+export const docLocation = (
+  pathname: string,
+): { readonly docId: DocId | null; readonly projectKey: string | null } => {
+  const match = /^(?:\/p\/[^/]+)?\/docs\/([^/]+)\/?$/.exec(pathname)
+  const projectKey = /^\/p\/([^/]+)/.exec(pathname)?.[1] ?? null
+  return { docId: (match?.[1] as DocId | undefined) ?? null, projectKey }
 }

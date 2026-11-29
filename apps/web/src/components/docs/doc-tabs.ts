@@ -58,6 +58,31 @@ export const closeTabIn = (state: DocTabsState, id: DocId): DocTabsState =>
     state.tabs.filter((tab) => tab.id !== id),
   )
 
+/**
+ * Opens `tab` in place of the tab `fromId` (same slot, reading mode reset), the way a link opens
+ * in the current tab. A target that is already open is activated instead; without a `fromId` tab
+ * this is `openTabIn`.
+ */
+export const replaceTabIn = (
+  state: DocTabsState,
+  fromId: DocId | null,
+  tab: { readonly id: DocId; readonly projectKey: string | null },
+  now: number,
+): DocTabsState => {
+  const index = state.tabs.findIndex((candidate) => candidate.id === fromId)
+  if (index < 0 || state.tabs.some((candidate) => candidate.id === tab.id)) {
+    return openTabIn(state, tab, now)
+  }
+  return replace(
+    state,
+    state.tabs.map((candidate, at) =>
+      at === index
+        ? { id: tab.id, projectKey: tab.projectKey, reading: false, lastActive: now }
+        : candidate,
+    ),
+  )
+}
+
 /** Moves a tab to `toIndex`, clamped to the bounds of the list. */
 export const moveTabIn = (state: DocTabsState, id: DocId, toIndex: number): DocTabsState => {
   const from = state.tabs.findIndex((tab) => tab.id === id)
@@ -157,6 +182,11 @@ export const openTab = (tab: {
 }) => commit(openTabIn(current(), tab, stamp()))
 
 export const closeTab = (id: DocId) => commit(closeTabIn(current(), id))
+
+export const replaceTab = (
+  fromId: DocId | null,
+  tab: { readonly id: DocId; readonly projectKey: string | null },
+) => commit(replaceTabIn(current(), fromId, tab, stamp()))
 
 export const moveTab = (id: DocId, toIndex: number) => commit(moveTabIn(current(), id, toIndex))
 

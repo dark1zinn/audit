@@ -13,6 +13,7 @@ import { AppSidebar } from "./shell/app-sidebar.tsx"
 import { MobileTabBar } from "./shell/mobile-tab-bar.tsx"
 import { CommandPalette } from "./palette/command-palette.tsx"
 import { ShortcutsHelp } from "./shortcuts-help.tsx"
+import { QuickSwitcher } from "./docs/quick-switcher.tsx"
 
 /** Signed-in frame: collapsible sidebar, sticky header, content, and the mobile tab bar. */
 export function AppShell({ me, children }: { readonly me: Me; readonly children: ReactNode }) {
@@ -40,6 +41,7 @@ export function AppShell({ me, children }: { readonly me: Me; readonly children:
         </SidebarInset>
         <AssistantPanel />
         <CommandPalette />
+        <QuickSwitcher />
         <ShortcutsHelp />
       </SidebarProvider>
     </TooltipProvider>

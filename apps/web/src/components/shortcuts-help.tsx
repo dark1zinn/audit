@@ -73,6 +73,14 @@ export function ShortcutsHelp() {
             <ShortcutRow keys={["x"]} label={t`Select or deselect the focused card`} />
           </ShortcutGroup>
           <ShortcutGroup heading={t`Docs`}>
+            <ShortcutRow
+              keys={[`${modKey()}+O`]}
+              label={t`Quick switcher: open a doc by title, alias or heading`}
+            />
+            <ShortcutRow
+              keys={[`${modKey()}+Enter`]}
+              label={t`In the quick switcher, open in a new tab`}
+            />
             <ShortcutRow keys={[`${modKey()}+E`]} label={t`Switch between reading and editing`} />
             <ShortcutRow keys={[`${modKey()}+.`]} label={t`Focus mode`} />
             <ShortcutRow keys={["[["]} label={t`Link to another doc or task`} />

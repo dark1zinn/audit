@@ -217,6 +217,11 @@ msgstr "{title} foi atualizada"
 #~ msgid "@unavailable"
 #~ msgstr "@indisponível"
 
+#. placeholder {0}: modKey()
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "↵ open · {0}+↵ open in a new tab · Esc close"
+msgstr "↵ abrir · {0}+↵ abrir em uma nova aba · Esc fechar"
+
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 msgid "1 day"
 msgstr "1 dia"
@@ -484,6 +489,11 @@ msgstr "A IA está desativada neste espaço de trabalho."
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "AI settings saved"
 msgstr "Configurações de IA salvas"
+
+#. placeholder {0}: hit.text
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Alias: {0}"
+msgstr "Alias: {0}"
 
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/routes/_app.inbox.tsx
@@ -1473,6 +1483,10 @@ msgstr "Criar documento"
 msgid "Create doc “{0}”"
 msgstr "Criar documento “{0}”"
 
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Create doc “{title}”"
+msgstr "Criar documento “{title}”"
+
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Create document"
 msgstr "Criar documento"
@@ -1857,6 +1871,7 @@ msgstr "Manutenção de documentos"
 
 #: ../../apps/web/src/components/docs/doc-tree.tsx
 #: ../../apps/web/src/components/docs/docs-page.tsx
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
 msgid "Documents"
 msgstr "Documentos"
 
@@ -2274,6 +2289,18 @@ msgstr "Filtrar tarefas"
 msgid "Filters"
 msgstr "Filtros"
 
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Find a document"
+msgstr "Encontrar um documento"
+
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Find a document by title, alias or heading."
+msgstr "Encontre um documento por título, alias ou título de seção."
+
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Find a document…"
+msgstr "Encontrar um documento…"
+
 #: ../../apps/web/src/components/docs/doc-ai-menu.tsx
 msgid "Fix grammar in selection"
 msgstr "Corrigir gramática da seleção"
@@ -2378,6 +2405,11 @@ msgstr "Título 2"
 msgid "Heading 3"
 msgstr "Título 3"
 
+#. placeholder {0}: hit.text
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Heading: {0}"
+msgstr "Seção: {0}"
+
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "Hide archived"
 msgstr "Ocultar arquivados"
@@ -2465,6 +2497,10 @@ msgstr "No app"
 #: ../../apps/web/src/components/project-settings/options.ts
 msgid "In progress"
 msgstr "Em andamento"
+
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "In the quick switcher, open in a new tab"
+msgstr "No seletor rápido, abrir em uma nova aba"
 
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
 msgid "In-app notifications are always on."
@@ -3402,11 +3438,13 @@ msgstr "Ainda não há itens vinculados."
 msgid "No longer over a drop target."
 msgstr "Não está mais sobre uma área de soltura."
 
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
 #: ../../apps/web/src/components/docs/slash-menu.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 msgid "No matches"
 msgstr "Nenhum resultado"
 
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "No matches."
 msgstr "Nenhuma correspondência."
@@ -3666,6 +3704,10 @@ msgstr "Aberta"
 msgid "Open {title}"
 msgstr "Abrir {title}"
 
+#: ../../apps/web/src/components/palette/command-palette.tsx
+msgid "Open a doc…"
+msgstr "Abrir um documento…"
+
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open actions for the focused item"
 msgstr "Abrir ações do item em foco"
@@ -3705,6 +3747,10 @@ msgstr "Abrir canal privado"
 #: ../../apps/web/src/routes/_app.index.tsx
 #~ msgid "Open security"
 #~ msgstr "Abrir segurança"
+
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Open tabs"
+msgstr "Abas abertas"
 
 #: ../../apps/web/src/components/list/task-filter-bar.tsx
 msgid "Open tasks"
@@ -4120,6 +4166,14 @@ msgstr "Push neste dispositivo"
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "QR code for your authenticator app"
 msgstr "QR code para seu app autenticador"
+
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+msgid "Quick switcher"
+msgstr "Seletor rápido"
+
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Quick switcher: open a doc by title, alias or heading"
+msgstr "Seletor rápido: abra um documento por título, alias ou seção"
 
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Quick-add a card in the board column"
@@ -5599,6 +5653,7 @@ msgstr "Não testado"
 #: ../../apps/web/src/components/docs/doc-tree.tsx
 #: ../../apps/web/src/components/docs/docs-page.tsx
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
 msgid "Untitled"
 msgstr "Sem título"
 

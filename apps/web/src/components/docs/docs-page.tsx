@@ -51,6 +51,7 @@ import { OutlinePane } from "./outline-pane.tsx"
 import { LinksPane } from "./links-pane.tsx"
 import { NewDocDialog } from "./new-doc-dialog.tsx"
 import { commentsQuery, docQuery, docTreeQuery } from "./queries.ts"
+import { headingsFromDoc } from "./outline.ts"
 
 interface DocsWorkspaceProps {
   /** `null` for the workspace space, otherwise the project whose docs are shown. */
@@ -62,6 +63,9 @@ interface DocsWorkspaceProps {
   readonly onSplitChange: (split: DocId | undefined) => void
   /** Template chosen when the doc was created; applied by the editor on first open. */
   readonly template?: string | undefined
+  /** Heading to scroll the main doc to once it loads (route search `heading`). */
+  readonly heading?: string | undefined
+  readonly onHeadingDone?: (() => void) | undefined
   /** Id of a new-doc request from elsewhere (for example the command palette). */
   readonly newRequest?: string | undefined
 }
@@ -93,6 +97,8 @@ export const DocsWorkspace = ({
   split,
   onSplitChange,
   template,
+  heading,
+  onHeadingDone,
   newRequest,
 }: DocsWorkspaceProps) => {
   const { t } = useLingui()
@@ -170,6 +176,31 @@ export const DocsWorkspace = ({
     document.addEventListener("keydown", onBodyKey)
     return () => document.removeEventListener("keydown", onBodyKey)
   }, [docId, reading])
+
+  // A heading picked in the quick switcher: jump to it once the doc's content has arrived.
+  useEffect(() => {
+    if (editor === null || heading === undefined) return
+    const jump = () => {
+      const target = headingsFromDoc(editor.getJSON()).find((item) => item.text === heading.trim())
+      if (target === undefined) return false
+      editor
+        .chain()
+        .focus()
+        .setTextSelection(target.pos + 1)
+        .scrollIntoView()
+        .run()
+      onHeadingDone?.()
+      return true
+    }
+    if (jump()) return
+    const onUpdate = () => {
+      if (jump()) editor.off("update", onUpdate)
+    }
+    editor.on("update", onUpdate)
+    return () => {
+      editor.off("update", onUpdate)
+    }
+  }, [editor, heading, onHeadingDone])
 
   const openSide = (id: DocId) => {
     if (id === docId) return

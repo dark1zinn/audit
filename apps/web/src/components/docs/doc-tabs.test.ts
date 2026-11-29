@@ -9,6 +9,7 @@ import {
   neighbourAfterClose,
   openTabIn,
   parseTabs,
+  replaceTabIn,
   setReadingIn,
 } from "./doc-tabs.ts"
 
@@ -92,5 +93,32 @@ describe("doc tab reducers", () => {
       }),
     )
     expect(ids(parsed)).toEqual(["a"])
+  })
+
+  test("replace opens the doc in the slot of the current tab", () => {
+    let state = EMPTY_TABS
+    for (let n = 1; n <= 3; n++) state = openTabIn(state, { id: id(n), projectKey: null }, n)
+    state = setReadingIn(state, id(2), true)
+    const replaced = replaceTabIn(state, id(2), { id: id(9), projectKey: "OPS" }, 10)
+    expect(ids(replaced)).toEqual([id(1), id(9), id(3)])
+    expect(replaced.tabs[1]).toEqual({
+      id: id(9),
+      projectKey: "OPS",
+      reading: false,
+      lastActive: 10,
+    })
+  })
+
+  test("replace activates a doc that is already open, and opens one without a current tab", () => {
+    let state = EMPTY_TABS
+    for (let n = 1; n <= 2; n++) state = openTabIn(state, { id: id(n), projectKey: null }, n)
+    const activated = replaceTabIn(state, id(1), { id: id(2), projectKey: null }, 5)
+    expect(ids(activated)).toEqual([id(1), id(2)])
+    expect(activated.tabs[1]?.lastActive).toBe(5)
+    expect(ids(replaceTabIn(state, null, { id: id(3), projectKey: null }, 6))).toEqual([
+      id(1),
+      id(2),
+      id(3),
+    ])
   })
 })

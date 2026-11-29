@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_app/p/$key/docs/$docId")({
 
 function ProjectDocPage() {
   const { key, docId } = Route.useParams()
-  const { template, split } = Route.useSearch()
+  const { template, split, heading } = Route.useSearch()
   const navigate = Route.useNavigate()
   return (
     <WithProject projectKey={key}>
@@ -21,6 +21,10 @@ function ProjectDocPage() {
           projectKey={key}
           docId={docId as DocId}
           template={template}
+          heading={heading}
+          onHeadingDone={() =>
+            void navigate({ search: (prev) => ({ ...prev, heading: undefined }), replace: true })
+          }
           split={split as DocId | undefined}
           onSplitChange={(next) => void navigate({ search: (prev) => ({ ...prev, split: next }) })}
         />

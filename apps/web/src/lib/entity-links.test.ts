@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { EntityRef } from "@audit/domain/docs/schema"
 import type { EntityId } from "@audit/domain/ids"
-import { docHref, entityHref, taskHref } from "./entity-links.ts"
+import { docHref, docLocation, entityHref, taskHref } from "./entity-links.ts"
 
 const id = "00000000-0000-4000-8000-000000000001" as EntityId
 const ref = (fields: Partial<EntityRef>): EntityRef => ({
@@ -47,5 +47,12 @@ describe("helpers", () => {
   test("taskHref and docHref", () => {
     expect(taskHref("OPS", 7)).toBe("/p/OPS/t/7")
     expect(docHref(id, null)).toBe(`/docs/${id}`)
+  })
+
+  test("docLocation reads the doc and project of a route path", () => {
+    expect(docLocation(`/p/OPS/docs/${id}`)).toEqual({ docId: id, projectKey: "OPS" })
+    expect(docLocation(`/docs/${id}/`)).toEqual({ docId: id, projectKey: null })
+    expect(docLocation("/docs")).toEqual({ docId: null, projectKey: null })
+    expect(docLocation("/p/OPS/board")).toEqual({ docId: null, projectKey: "OPS" })
   })
 })
