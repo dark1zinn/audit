@@ -42,6 +42,8 @@ export const docsHandlers: GroupHandlers<"docs", ServerServices> = {
     docComments.updateDocComment.execute({ commentId: params.commentId, ...payload }),
   deleteComment: ({ params }) =>
     docComments.deleteDocComment.execute({ commentId: params.commentId }),
+  setProperties: ({ params, payload }) =>
+    docCommands.setDocProperties.execute({ docId: params.docId, ...payload }),
   openDaily: ({ payload }) => docDaily.openDailyNote(payload),
   adminRead: ({ params }) => docQueries.adminReadDoc(params.docId),
   dailySetting: ({ params }) => docDaily.projectDailyNoteSetting(params.projectId),

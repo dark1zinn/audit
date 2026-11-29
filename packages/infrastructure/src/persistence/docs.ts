@@ -17,7 +17,7 @@ import {
   projects,
   userProfiles,
 } from "@audit/db/schema"
-import type { DocComment } from "@audit/domain/docs/schema"
+import type { DocComment, DocProperties } from "@audit/domain/docs/schema"
 import type { CommentId, DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
@@ -294,6 +294,7 @@ export const DocsReadsLive = Layer.effect(
           personalOwnerId: docs.personalOwnerId,
           dailyDate: docs.dailyDate,
           dailyFolder: docs.dailyFolder,
+          properties: docs.properties,
         })
         .from(docs)
         .innerJoin(entities, eq(entities.id, docs.id))
@@ -321,6 +322,7 @@ export const DocsReadsLive = Layer.effect(
               personalOwnerId: row.personalOwnerId as UserId | null,
               dailyDate: row.dailyDate,
               dailyFolder: row.dailyFolder,
+              properties: row.properties as DocProperties,
             })),
           ),
           Effect.orDie,

@@ -20,6 +20,55 @@ export type DocTitle = typeof DocTitle.Type
 /** An emoji or icon name; `null` clears it. */
 export const DocIcon = Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))
 
+/** Most properties one doc may carry. */
+export const MAX_DOC_PROPERTIES = 50
+
+/**
+ * One typed property value: text, number, date (`YYYY-MM-DD`), checkbox, list of text, or a link to
+ * an entity (doc, task, person…), as in Obsidian's property types.
+ */
+export const DocPropertyValue = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("text"),
+    value: Schema.String.check(Schema.isMaxLength(2000)),
+  }),
+  Schema.Struct({ type: Schema.Literal("number"), value: Schema.Finite }),
+  Schema.Struct({
+    type: Schema.Literal("date"),
+    value: Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)),
+  }),
+  Schema.Struct({ type: Schema.Literal("checkbox"), value: Schema.Boolean }),
+  Schema.Struct({
+    type: Schema.Literal("list"),
+    value: Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(Schema.isMaxLength(50)),
+  }),
+  Schema.Struct({ type: Schema.Literal("link"), value: EntityId }),
+])
+export type DocPropertyValue = typeof DocPropertyValue.Type
+export type DocPropertyType = DocPropertyValue["type"]
+
+/** A property name: letters, digits, spaces, `_` and `-`, starting with a letter or digit. */
+const PROPERTY_KEY = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,63}$/u
+
+export const DocPropertyKey = Schema.String.check(Schema.isPattern(PROPERTY_KEY))
+
+export const DocProperties = Schema.Record(Schema.String, DocPropertyValue).check(
+  Schema.makeFilter<Readonly<Record<string, unknown>>>(
+    // A refined key schema would silently drop bad names; checking them here rejects them.
+    (record) => {
+      const keys = Object.keys(record)
+      return keys.length <= MAX_DOC_PROPERTIES && keys.every((key) => PROPERTY_KEY.test(key))
+    },
+  ),
+)
+export type DocProperties = typeof DocProperties.Type
+
+export const SetDocPropertiesInput = Schema.Struct({
+  properties: DocProperties,
+  version: Schema.optionalKey(Schema.Int),
+})
+export type SetDocPropertiesInput = typeof SetDocPropertiesInput.Type
+
 /** One doc in a tree listing; the client nests them by `parentId`. */
 export const DocNode = Schema.Struct({
   id: DocId,
@@ -41,6 +90,8 @@ export const DocNode = Schema.Struct({
   dailyDate: Schema.NullOr(Schema.String),
   /** A person's private doc (their daily notes): admins cannot reach it without the recorded read. */
   personal: Schema.Boolean,
+  /** Typed properties, Obsidian style; mapped to YAML front matter on export. */
+  properties: DocProperties,
 })
 export type DocNode = typeof DocNode.Type
 

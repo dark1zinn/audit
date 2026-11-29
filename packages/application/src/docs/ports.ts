@@ -3,7 +3,7 @@
  * (the doc, version and comment read models used by commands, queries and the collab server).
  */
 import type { Actor } from "@audit/domain/actor"
-import type { DocComment, VersionKind } from "@audit/domain/docs/schema"
+import type { DocComment, DocProperties, VersionKind } from "@audit/domain/docs/schema"
 import type { EntityType } from "@audit/domain/entity"
 import type { CommentId, DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import type { ProjectStatus } from "@audit/domain/projects/schema"
@@ -31,6 +31,7 @@ export interface DocRow {
   readonly personalOwnerId: UserId | null
   readonly dailyDate: string | null
   readonly dailyFolder: boolean
+  readonly properties: DocProperties
 }
 
 /** A doc's stored Yjs state and JSON content; both null when the doc has none (or no row). */
@@ -104,6 +105,7 @@ export interface DocPatch {
   readonly ownerUserId?: UserId | null
   readonly verifiedAt?: Date | null
   readonly reviewNotifiedAt?: Date | null
+  readonly properties?: DocProperties
 }
 
 /** One principal of a doc access grant. */

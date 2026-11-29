@@ -16,6 +16,8 @@ import {
   SetDocIconInput,
   SetDocRestrictedInput,
   SetDocReviewInput,
+  SetDocPropertiesInput,
+  DocProperties,
 } from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
@@ -105,6 +107,7 @@ const CHANGE_FIELDS = [
   "reviewEveryDays",
   "ownerUserId",
   "verifiedAt",
+  "properties",
 ] as const
 
 /** Checks the version lock, applies entity and doc-row changes, records the trail and emits. */
@@ -427,6 +430,42 @@ export const setDocRestricted = Command.make("doc.restrict", {
       action: "doc.restrict",
       kind: "restricted",
       entity: { restricted: input.restricted },
+    }),
+})
+
+/**
+ * Replaces a doc's typed properties. A link property must name an entity the caller may read, so
+ * nobody can pin a hidden item's id (or learn it exists) through a property.
+ */
+export const setDocProperties = Command.make("doc.properties", {
+  input: Schema.Struct({ docId: DocId, ...SetDocPropertiesInput.fields }),
+  output: DocNode,
+  authorize: onDoc("doc.update"),
+  run: (input) =>
+    Effect.gen(function* () {
+      const authz = yield* Authz
+      // Checked here too, not only at the HTTP boundary: every caller gets the same rules.
+      if (!Schema.is(DocProperties)(input.properties)) {
+        return yield* new ValidationError({
+          message: "Properties must be typed values with valid names (at most 50)",
+          field: "properties",
+        })
+      }
+      for (const [key, property] of Object.entries(input.properties)) {
+        if (property.type === "link" && !(yield* authz.couldRead(property.value))) {
+          return yield* new ValidationError({
+            message: "The linked item does not exist",
+            field: `properties.${key}`,
+          })
+        }
+      }
+      return yield* changeDoc({
+        docId: input.docId,
+        version: input.version,
+        action: "doc.properties",
+        kind: "properties_changed",
+        patch: { properties: input.properties },
+      })
     }),
 })
 

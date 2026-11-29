@@ -28,6 +28,7 @@ import {
   SetDocIconInput,
   SetDocRestrictedInput,
   SetDocReviewInput,
+  SetDocPropertiesInput,
   UpdateDocCommentInput,
 } from "@audit/domain/docs/schema"
 
@@ -201,6 +202,14 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.post("deleteComment", "/api/doc-comments/:commentId/delete", {
       ...commentParams,
       success: Schema.Void,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("setProperties", "/api/docs/:docId/properties", {
+      ...docParams,
+      payload: SetDocPropertiesInput,
+      success: DocNode,
       error: CommandErrors,
     }),
   )

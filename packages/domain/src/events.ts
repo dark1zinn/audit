@@ -123,6 +123,7 @@ export const DocChanged = Schema.TaggedStruct("DocChanged", {
     "review_changed",
     "verified",
     "access_changed",
+    "properties_changed",
     "edited",
     /** A save whose unsafe content was dropped; live sessions take the stored state. */
     "repaired",

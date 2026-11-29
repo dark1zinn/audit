@@ -26,6 +26,7 @@ import { openTab } from "./doc-tabs.ts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@audit/ui/components/ui/tooltip.tsx"
 import { PropertiesPanel } from "./properties-panel.tsx"
 import { DailyNotePanel } from "./daily-note.tsx"
+import { TypedProperties } from "./typed-properties.tsx"
 import { commentsQuery, docQuery, invalidateDoc } from "./queries.ts"
 
 /** Stable caret colour per user, so co-editors can tell each other apart. */
@@ -336,6 +337,7 @@ const DocPaneBody = ({
             canWrite={canWrite}
             isManager={isManager}
           />
+          <TypedProperties doc={doc} canWrite={canWrite} timezone={me.timezone} />
         </div>
       )}
 

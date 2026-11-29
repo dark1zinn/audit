@@ -69,6 +69,7 @@ const serveSwitcher = () =>
           version: 1,
           dailyDate: null,
           personal: false,
+          properties: {},
         }),
       )
     }

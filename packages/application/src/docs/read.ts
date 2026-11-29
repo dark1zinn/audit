@@ -36,6 +36,7 @@ export const toNode = (row: DocRow): DocNode => ({
   createdBy: row.createdBy,
   dailyDate: row.dailyDate,
   personal: row.personalOwnerId !== null,
+  properties: row.properties,
 })
 
 /**

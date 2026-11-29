@@ -62,6 +62,8 @@ export const docs = pgTable(
     dailyDate: date("daily_date", { mode: "string" }),
     /** The "Daily notes" folder of a person or a project. */
     dailyFolder: boolean("daily_folder").notNull().default(false),
+    /** Typed properties (Obsidian front matter): key → `{ type, value }`, validated by the app. */
+    properties: jsonb("properties").notNull().$type<Record<string, unknown>>().default({}),
     createdAt: createdAt(),
   },
   (t) => [

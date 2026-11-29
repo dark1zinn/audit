@@ -185,6 +185,11 @@ msgstr "{first} is typing…"
 msgid "{imported, plural, one {# event imported.} other {# events imported.}}"
 msgstr "{imported, plural, one {# event imported.} other {# events imported.}}"
 
+#. placeholder {0}: typeLabels[property.type]
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "{key} ({0})"
+msgstr "{key} ({0})"
+
 #. js-lingui-explicit-id
 #: ../../apps/server/src/notify-messages.ts
 msgid "notify.task_due_soon"
@@ -386,6 +391,7 @@ msgid "Actor"
 msgstr "Actor"
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
+#: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/routes/_app.admin.teams.tsx
 msgid "Add"
 msgstr "Add"
@@ -397,6 +403,10 @@ msgstr "Add a comment"
 #: ../../apps/web/src/components/task-panel/description.tsx
 msgid "Add a description…"
 msgstr "Add a description…"
+
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Add a property"
+msgstr "Add a property"
 
 #: ../../apps/web/src/components/task-panel/subtasks.tsx
 msgid "Add a subtask"
@@ -1069,6 +1079,10 @@ msgstr "Check the highlighted fields and try again."
 msgid "Check your email"
 msgstr "Check your email"
 
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Checkbox"
+msgstr "Checkbox"
+
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 #: ../../apps/web/src/components/editor/rich-toolbar.tsx
 msgid "Checklist"
@@ -1594,6 +1608,10 @@ msgstr "Dark"
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Dark theme"
 msgstr "Dark theme"
+
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Date"
+msgstr "Date"
 
 #: ../../apps/web/src/components/calendar/recurrence-fields.tsx
 msgid "Days of the week"
@@ -2756,6 +2774,7 @@ msgid "Light theme"
 msgstr "Light theme"
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
+#: ../../apps/web/src/components/docs/typed-properties.tsx
 msgid "Link"
 msgstr "Link"
 
@@ -2786,6 +2805,10 @@ msgstr "Link items without review"
 msgid "Link task"
 msgstr "Link task"
 
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Link the new property to"
+msgstr "Link the new property to"
+
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Link to another doc or task"
 msgstr "Link to another doc or task"
@@ -2807,6 +2830,7 @@ msgid "Links"
 msgstr "Links"
 
 #: ../../apps/web/src/components/actions/project-actions.ts
+#: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.p.$key.tsx
 msgid "List"
@@ -3322,6 +3346,14 @@ msgstr "New password"
 msgid "New project"
 msgstr "New project"
 
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "New property name"
+msgstr "New property name"
+
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "New property type"
+msgstr "New property type"
+
 #. js-lingui-explicit-id
 #: ../../apps/server/src/notify-messages.ts
 msgid "notify.thread_reply"
@@ -3662,6 +3694,10 @@ msgstr "Notifications"
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
 msgid "Notifications are blocked for this site. Allow them in your browser settings."
 msgstr "Notifications are blocked for this site. Allow them in your browser settings."
+
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Number"
+msgstr "Number"
 
 #: ../../apps/web/src/components/calendar/recurrence-fields.tsx
 msgid "Number of occurrences"
@@ -4145,6 +4181,7 @@ msgstr "Projects"
 
 #: ../../apps/web/src/components/actions/doc-actions.ts
 #: ../../apps/web/src/components/docs/properties-panel.tsx
+#: ../../apps/web/src/components/docs/typed-properties.tsx
 msgid "Properties"
 msgstr "Properties"
 
@@ -4350,6 +4387,10 @@ msgstr "Reminders"
 msgid "Remove"
 msgstr "Remove"
 
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Remove {key}"
+msgstr "Remove {key}"
+
 #: ../../apps/web/src/components/chat/message-item.tsx
 #~ msgid "Remove from saved"
 #~ msgstr "Remove from saved"
@@ -4471,6 +4512,7 @@ msgstr "Restricted"
 msgid "Restricted boundary"
 msgstr "Restricted boundary"
 
+#: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
 msgid "Restricted item"
 msgstr "Restricted item"
@@ -4683,6 +4725,10 @@ msgstr "Search tasks"
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Search tasks to link"
 msgstr "Search tasks to link"
+
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Search to link…"
+msgstr "Search to link…"
 
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 msgid "Searching…"
@@ -5170,6 +5216,10 @@ msgstr "Test"
 #: ../../apps/web/src/routes/_app.admin.email.tsx
 msgid "Test email sent"
 msgstr "Test email sent"
+
+#: ../../apps/web/src/components/docs/typed-properties.tsx
+msgid "Text"
+msgstr "Text"
 
 #: ../../apps/web/src/components/actions/message-actions.ts
 msgid "Text copied"
@@ -5708,6 +5758,7 @@ msgstr "Untested"
 #: ../../apps/web/src/components/docs/docs-page.tsx
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
+#: ../../apps/web/src/components/docs/typed-properties.tsx
 msgid "Untitled"
 msgstr "Untitled"
 
