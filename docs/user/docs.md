@@ -20,6 +20,32 @@ Start from a blank document, a template (**meeting-notes**, **rfc**, **decision-
 **runbook**, **project-brief**), or a Markdown file import. Use the slash menu inside the editor to
 insert blocks.
 
+## Writing with Markdown
+
+Markdown typed in the editor turns into formatting as you type, in docs, task and event
+descriptions and comments:
+
+| Type                                               | You get                                 |
+| -------------------------------------------------- | --------------------------------------- |
+| `# ` to `###### `                                  | Headings                                |
+| `- `, `* `, `1. `                                  | Bulleted and numbered lists (Tab nests) |
+| `[ ] `, `[x] `, `- [ ] `                           | Checklist items                         |
+| `> `                                               | Quote                                   |
+| ` ``` ` then Enter (or ` ```ts ` for a language)   | Code block                              |
+| `---`                                              | Divider                                 |
+| `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` | Inline formatting                       |
+| `[text](https://…)`, or a pasted URL               | Link                                    |
+
+Pasting text that reads as Markdown inserts it formatted; text copied from a web page or another
+editor keeps its formatting, and plain sentences stay plain. Images from other sites become links,
+since only uploaded files are shown as images. **Copy as Markdown** copies the selection (next to
+**Comment on selection**), the whole document (in the document header), or the selection or whole
+text of a description or comment (toolbar).
+
+Links are underlined in the link colour. While editing, a click places the cursor in the link and
+Ctrl/⌘-click opens it; in reading mode and everywhere text is shown read-only, a click opens it.
+Links to pages of audit open in the app; other sites open in a new tab.
+
 ## Organizing
 
 The document tree shows nested documents. Reorder with move up and move down, nest or un-nest, or
