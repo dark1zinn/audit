@@ -1,7 +1,13 @@
 name: Version
 
-# Turns pending changesets into a "Version packages" pull request (versions + CHANGELOG.md).
-# After merging it, pushing the matching `v<version>` tag starts the release workflow.
+# Turns pending changesets into a "Version packages" pull request (versions + CHANGELOG.md), and
+# tags each released version so it gets published.
+#
+# Release: on a push to main with no pending changesets (the version PR was merged, or nothing
+# changed), the `v<version>` tag for apps/server/package.json is created on that commit if it does
+# not exist yet. Pushes made with GITHUB_TOKEN start no workflows, so this job then dispatches
+# release.yml on the tag (`gh workflow run release.yml --ref v<version>`) instead of relying on its
+# tag-push trigger.
 
 on:
   push:
@@ -14,6 +20,7 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 jobs:
   version:
@@ -24,10 +31,24 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - uses: changesets/action@v1
+      - id: changesets
+        uses: changesets/action@v1
         with:
           version: bun run version
           title: "chore(release): version packages"
           commit: "chore(release): version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag and release the version
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(jq -r .version apps/server/package.json)"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+            echo "${tag} already exists"
+            exit 0
+          fi
+          git tag "${tag}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${tag}"
+          gh workflow run release.yml --ref "${tag}"
