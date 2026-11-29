@@ -98,6 +98,61 @@ test("the calendar follows the dark theme from the account menu", async ({ page 
   expect(painted).not.toBe("rgb(255, 255, 255)")
 })
 
+test("the calendar board is built once, after its calendars load", async ({ page }) => {
+  const listed = await api<CalendarList | ReadonlyArray<CalendarSummary>>(
+    page.request,
+    "GET",
+    "/api/calendars",
+  )
+  const calendars = Array.isArray(listed) ? listed : ((listed as CalendarList).calendars ?? [])
+  const calendar = calendars[0]
+  if (calendar === undefined) throw new Error("no calendar for the owner")
+  const start = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000)
+  const title = unique("Board event")
+  await api(page.request, "POST", `/api/calendars/${calendar.id}/events`, {
+    calendarId: calendar.id,
+    title,
+    startsAt: start.toISOString(),
+    endsAt: new Date(start.getTime() + 60 * 60 * 1000).toISOString(),
+    allDay: false,
+    timezone: "UTC",
+    rrule: null,
+    location: "",
+    description: null,
+    attendees: [],
+    reminders: [],
+  })
+
+  // Count Schedule-X boards added to and removed from the page.
+  await page.addInitScript(() => {
+    const boards = { built: 0, torn: 0 }
+    Object.assign(window, { boards })
+    const isBoard = (node: Node) =>
+      node instanceof HTMLElement && node.classList.contains("sx__calendar-wrapper")
+    new MutationObserver((records) => {
+      for (const record of records) {
+        boards.built += [...record.addedNodes].filter(isBoard).length
+        boards.torn += [...record.removedNodes].filter(isBoard).length
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  // Answer the calendar list only after the events: a board mounted before its calendars
+  // arrive is then always on screen, and rebuilt, by the time they do.
+  const eventsAnswered = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/events",
+  )
+  await page.route("**/api/calendars", async (route) => {
+    await eventsAnswered
+    await route.continue()
+  })
+
+  await page.goto("/calendar")
+  // Events reach the board only once the calendars are known, so the final board is in place.
+  // Attached, not visible: earlier runs' events share the hour and can squeeze this chip's text.
+  await expect(page.locator(".sx__calendar-wrapper").getByText(title).first()).toBeAttached()
+  expect(await page.evaluate(() => Reflect.get(window, "boards"))).toEqual({ built: 1, torn: 0 })
+})
+
 test("an event link opens the event dialog on the calendar", async ({ page }) => {
   const listed = await api<CalendarList | ReadonlyArray<CalendarSummary>>(
     page.request,
