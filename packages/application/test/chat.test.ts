@@ -562,6 +562,69 @@ describe("admin reads of private channels", () => {
       expect(await trailCount("admin.read_private")).toBe(before)
     }
   })
+
+  test("the admin listing of a member's channels holds exactly the private channels the admin path opens", async () => {
+    const gus = await addPerson(database, owner, "Gwen Listed", "member")
+    const own = await runAs(
+      database,
+      gus.actor,
+    )(chat.createChannel.execute({ name: "gus-private", kind: "private" }))
+    const archived = await runAs(
+      database,
+      gus.actor,
+    )(chat.createChannel.execute({ name: "gus-archived", kind: "private" }))
+    await runAs(database, gus.actor)(chat.archiveChannel.execute({ channelId: archived.id }))
+    const invited = await runAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "mia-invites-gus", kind: "private" }))
+    await runAs(
+      database,
+      mia.actor,
+    )(chat.addMembers.execute({ channelId: invited.id, userIds: [gus.userId] }))
+    const left = await runAs(
+      database,
+      mia.actor,
+    )(chat.createChannel.execute({ name: "gus-was-here", kind: "private" }))
+    await runAs(
+      database,
+      mia.actor,
+    )(chat.addMembers.execute({ channelId: left.id, userIds: [gus.userId] }))
+    await runAs(
+      database,
+      mia.actor,
+    )(chat.removeMember.execute({ channelId: left.id, userIds: [gus.userId] }))
+    await runAs(
+      database,
+      gus.actor,
+    )(chat.createChannel.execute({ name: "gus-public", kind: "public" }))
+    const dm = await runAs(database, gus.actor)(chat.openDm.execute({ userIds: [sam.userId] }))
+    const group = await runAs(
+      database,
+      gus.actor,
+    )(chat.openDm.execute({ userIds: [sam.userId, owner.userId] }))
+
+    const before = await trailCount("admin.private_channels_listed")
+    const listed = await runAs(database, owner.actor)(chatQueries.adminMemberChannels(gus.userId))
+    expect(listed.map((channel) => channel.id).toSorted()).toEqual(
+      [own.id, archived.id, invited.id].toSorted(),
+    )
+    expect(listed.map((channel) => channel.id)).not.toContain(dm.id)
+    expect(listed.map((channel) => channel.id)).not.toContain(group.id)
+    expect(await trailCount("admin.private_channels_listed")).toBe(before + 1)
+
+    for (const channel of listed) {
+      const header = await runAs(
+        database,
+        owner.actor,
+      )(chatQueries.adminChannel(channel.id, owner.userId as UserId))
+      expect(header.channel.id).toBe(channel.id)
+      expect(header.adminRead).toBe(true)
+    }
+
+    const member = await exitAs(database, mia.actor)(chatQueries.adminMemberChannels(gus.userId))
+    expect(failureTag(member)).toBe("Forbidden")
+  })
 })
 
 describe("turning talk into work", () => {
