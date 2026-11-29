@@ -294,7 +294,8 @@ const applyTaskEvent = (queryClient: QueryClient, event: TaskChangedEvent) => {
   }
 }
 
-const applyMessage = (queryClient: QueryClient, message: RealtimeMessage) => {
+/** Applies one realtime message to the query cache: patches board views, invalidates the rest. */
+export const applyMessage = (queryClient: QueryClient, message: RealtimeMessage) => {
   if (message._tag === "Resync") {
     void queryClient.invalidateQueries()
     return
