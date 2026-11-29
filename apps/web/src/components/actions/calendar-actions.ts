@@ -39,25 +39,23 @@ export const useCalendarMutations = () => {
         },
         { onSuccess: () => toast.success(t`Feed link regenerated`) },
       ),
-    /** Turns the feed off; its link answers 404 until a new one is generated. */
+    /**
+     * Turns the feed off; its link answers 404 until a new one is generated. Follow-ups run in
+     * the request, not `mutate`'s onSuccess, which React Query drops once the caller unmounts.
+     */
     disableFeed: (onDisabled?: () => void) =>
-      run.mutate(() => callApi((api) => api.calendar.disableIcalFeed()), {
-        onSuccess: () => {
-          toast.success(t`Feed link turned off`)
-          onDisabled?.()
-        },
+      run.mutate(async () => {
+        await callApi((api) => api.calendar.disableIcalFeed())
+        toast.success(t`Feed link turned off`)
+        onDisabled?.()
       }),
+    /** `onDeleted` runs in the request: the delete's refetch can unmount the caller first. */
     remove: (calendar: CalendarSummary, onDeleted?: () => void) =>
-      run.mutate(
-        () =>
-          callApi((api) => api.calendar.deleteCalendar({ params: { calendarId: calendar.id } })),
-        {
-          onSuccess: () => {
-            toast.success(t`Calendar deleted`)
-            onDeleted?.()
-          },
-        },
-      ),
+      run.mutate(async () => {
+        await callApi((api) => api.calendar.deleteCalendar({ params: { calendarId: calendar.id } }))
+        toast.success(t`Calendar deleted`)
+        onDeleted?.()
+      }),
   }
 }
 

@@ -36,7 +36,12 @@ export function BulkBar({ boardId, taskIds, columns, labels, members, onDone }: 
   const bulk = useBulkAction(boardId)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const run = (action: BulkAction) => bulk.mutate(action, { onSuccess: onDone })
+  // Not `mutate`'s onSuccess: the refetch after a delete removes the selected cards, which
+  // unmounts this bar first, and React Query drops callbacks of unmounted observers. The
+  // promise settles regardless; the hook's onError already reports failures.
+  const run = (action: BulkAction) => {
+    bulk.mutateAsync(action).then(onDone, () => {})
+  }
 
   return (
     <section

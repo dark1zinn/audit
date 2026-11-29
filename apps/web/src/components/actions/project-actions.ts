@@ -79,19 +79,17 @@ export const useProjectActions = (target: ProjectTarget | null): ReadonlyArray<A
             confirmLabel: t`Delete`,
             typeToConfirm: key,
           },
+          // `onDeleted` runs in the request, not `mutate`'s onSuccess: the refetched project
+          // list drops this project's row (and its menu) first, and React Query skips callbacks
+          // of unmounted observers.
           run: () =>
-            run.mutate(
-              () =>
-                callApi((api) =>
-                  api.projects.delete({ params: { projectId }, payload: { confirm: key } }),
-                ),
-              {
-                onSuccess: () => {
-                  toast.success(t`Project deleted`)
-                  target.onDeleted?.()
-                },
-              },
-            ),
+            run.mutate(async () => {
+              await callApi((api) =>
+                api.projects.delete({ params: { projectId }, payload: { confirm: key } }),
+              )
+              toast.success(t`Project deleted`)
+              target.onDeleted?.()
+            }),
         },
       ]
 
