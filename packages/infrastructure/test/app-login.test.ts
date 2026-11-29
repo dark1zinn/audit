@@ -66,15 +66,27 @@ test("a login that already works is not touched", async () => {
   expect(await ensure(role, urlFor(role, "kept"))).toEqual(Exit.succeed(false))
 })
 
+const failsWithAppLoginError = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) &&
+  exit.cause.reasons.some(
+    (reason) => reason._tag === "Fail" && reason.error instanceof AppLoginError,
+  )
+
 test("an owner login that may not manage roles gets a clear error, not a crash", async () => {
   const role = await freshRole("nologin")
   const weak = await freshRole("login password 'weak' nocreaterole")
-  const exit = await ensure(role, urlFor(role, "secret"), urlFor(weak, "weak"))
-  expect(Exit.isFailure(exit)).toBe(true)
-  if (Exit.isFailure(exit)) {
-    const error = exit.cause.reasons.find((reason) => reason._tag === "Fail")
-    expect(error?._tag === "Fail" && error.error instanceof AppLoginError).toBe(true)
-  }
+  expect(
+    failsWithAppLoginError(await ensure(role, urlFor(role, "secret"), urlFor(weak, "weak"))),
+  ).toBe(true)
+})
+
+test("without a separate owner login, or with one the database refuses, the error says what to run", async () => {
+  const role = await freshRole("nologin")
+  const url = urlFor(role, "secret")
+  // DATABASE_MIGRATOR_URL unset: it defaults to DATABASE_URL.
+  expect(failsWithAppLoginError(await ensure(role, url, url))).toBe(true)
+  const owner = await freshRole("nologin")
+  expect(failsWithAppLoginError(await ensure(role, url, urlFor(owner, "nope")))).toBe(true)
 })
 
 test("the stored password is a SCRAM verifier Postgres accepts", async () => {

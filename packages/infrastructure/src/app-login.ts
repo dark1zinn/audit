@@ -75,11 +75,23 @@ export const ensureAppLogin = (options: {
         message: `The database refused ${role} and DATABASE_URL has no password to give it. ${manualFix(role)}`,
       })
     }
+    // Without DATABASE_MIGRATOR_URL the owner login defaults to DATABASE_URL: nobody can repair it.
+    if (decodeURIComponent(new URL(Redacted.value(options.migratorUrl)).username) === role) {
+      return yield* new AppLoginError({
+        message: `The database refused ${role}, and DATABASE_MIGRATOR_URL (the owner login that could fix it) is not set. ${manualFix(role)}`,
+      })
+    }
     yield* grantLogin(options.migratorUrl, role, password).pipe(
       Effect.catchCause(
         refusedAs(
           INSUFFICIENT_PRIVILEGE,
           `The database refused ${role}, and the DATABASE_MIGRATOR_URL login may not manage roles. ${manualFix(role)}`,
+        ),
+      ),
+      Effect.catchCause(
+        refusedAs(
+          SIGN_IN_REFUSED,
+          `The database refused ${role}, and also refused the DATABASE_MIGRATOR_URL login that could fix it. ${manualFix(role)}`,
         ),
       ),
     )
