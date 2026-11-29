@@ -4,7 +4,7 @@ import { detectLocale } from "@audit/i18n"
 import { Toaster } from "@audit/ui/components/ui/sonner.tsx"
 import { ThemeProvider } from "@audit/ui/theme.tsx"
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
-import { i18n } from "../i18n.ts"
+import { hasCatalog, i18n, loadCatalog } from "../i18n.ts"
 import { sessionQuery } from "../lib/queries.ts"
 
 const PSEUDO_LOCALE = "pseudo"
@@ -44,9 +44,19 @@ export function AppProviders({ children }: { readonly children: ReactNode }) {
     workspaceDefault: me?.workspace.defaultLocale ?? null,
   })
 
+  // The current language stays on screen until the next catalog arrives, so nothing flashes blank.
   useLayoutEffect(() => {
-    i18n.activate(pseudo ? PSEUDO_LOCALE : locale)
-    document.documentElement.lang = locale
+    let current = true
+    const apply = () => {
+      if (!current) return
+      i18n.activate(pseudo ? PSEUDO_LOCALE : locale)
+      document.documentElement.lang = locale
+    }
+    if (hasCatalog(locale)) apply()
+    else void loadCatalog(locale).then(apply)
+    return () => {
+      current = false
+    }
   }, [locale, pseudo])
 
   return (

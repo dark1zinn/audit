@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router"
 import { render } from "@testing-library/react"
 import type { ReactElement } from "react"
-import { createI18n } from "@audit/i18n"
+import { createI18n } from "@audit/i18n/catalogs"
 import { TooltipProvider } from "@audit/ui/components/ui/tooltip.tsx"
 import { ThemeProvider } from "@audit/ui/theme.tsx"
 
