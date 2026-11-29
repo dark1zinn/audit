@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent } from "react"
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
 import { Trans, useLingui } from "@lingui/react/macro"
@@ -26,6 +26,7 @@ import { SlashCommand, type SlashItem, type SlashState } from "./slash.ts"
 import { SlashMenu } from "./slash-menu.tsx"
 import { anchorFor, CommentHighlight, type AnchorRange } from "./comments-anchor.ts"
 import { findTemplate } from "@audit/editor/templates"
+import { applyTemplateVars, type TemplateVars } from "@audit/editor/template-vars"
 import { MentionShortcuts } from "../mentions/mention-shortcuts.ts"
 import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-menu.tsx"
 import { MentionPicker, WikilinkPicker } from "../mentions/mention-picker.ts"
@@ -97,6 +98,8 @@ interface DocEditorProps {
     quote: string,
   ) => void
   readonly template?: string | undefined
+  /** Values for the template's variables (`{{date}}`, `{{title}}`…), read when it is applied. */
+  readonly templateVars?: (() => TemplateVars) | undefined
   /** Lets the surrounding page act on the live editor (AI insert, selection reads). */
   readonly editorRef?: { current: Editor | null } | undefined
   /** Reports the live co-editors (awareness states) so the page can show presence. */
@@ -435,6 +438,8 @@ const LiveEditor = (
   }, [editor, writable, synced])
 
   const appliedTemplate = useRef(false)
+  // Read when the template is applied, so the variables carry the values of that moment.
+  const readTemplateVars = useEffectEvent(() => props.templateVars?.() ?? {})
   useEffect(() => {
     if (editor === null || props.template === undefined || !writable) return
     const seed = () => {
@@ -442,7 +447,9 @@ const LiveEditor = (
       const found = findTemplate(props.template ?? "")
       if (found === undefined) return
       appliedTemplate.current = true
-      editor.commands.setContent(found.content as JSONContent)
+      editor.commands.setContent(
+        applyTemplateVars(found.content, readTemplateVars()) as JSONContent,
+      )
     }
     if (provider.isSynced) seed()
     provider.on("synced", seed)

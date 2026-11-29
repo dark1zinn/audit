@@ -10,7 +10,8 @@ import { Button } from "@audit/ui/components/ui/button.tsx"
 import { Input } from "@audit/ui/components/ui/input.tsx"
 import { ToggleGroup, ToggleGroupItem } from "@audit/ui/components/ui/toggle-group.tsx"
 import { callApi } from "../../lib/api.ts"
-import { sessionQuery } from "../../lib/queries.ts"
+import { clockVars } from "@audit/editor/template-vars"
+import { projectsQuery, sessionQuery } from "../../lib/queries.ts"
 import { useRecordRecent } from "../../lib/search.ts"
 import { ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { EntityActionsButton } from "../actions/entity-menu.tsx"
@@ -86,7 +87,12 @@ export const DocEditorPane = (props: DocEditorPaneProps) => {
     <DocPaneBody
       {...props}
       doc={detail.data}
-      me={{ id: session.data.userId, name: session.data.displayName }}
+      me={{
+        id: session.data.userId,
+        name: session.data.displayName,
+        timezone: session.data.timezone,
+        workspaceName: session.data.workspace.name,
+      }}
     />
   )
 }
@@ -110,7 +116,12 @@ const DocPaneBody = ({
   onSplit,
 }: DocEditorPaneProps & {
   readonly doc: DocDetail
-  readonly me: { readonly id: string; readonly name: string }
+  readonly me: {
+    readonly id: string
+    readonly name: string
+    readonly timezone: string
+    readonly workspaceName: string
+  }
 }) => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -119,6 +130,7 @@ const DocPaneBody = ({
   const canComment = canWrite || role === "commenter"
   const isManager = role === "manager"
   const comments = useQuery(commentsQuery(docId))
+  const projects = useQuery({ ...projectsQuery, enabled: projectId !== null })
   const [title, setTitle] = useState(doc.title)
   const [error, setError] = useState<unknown>(null)
   const [presence, setPresence] = useState<
@@ -338,6 +350,13 @@ const DocPaneBody = ({
           user={{ name: me.name, color: colorFor(me.id) }}
           comments={anchors}
           template={template}
+          templateVars={() => ({
+            ...clockVars(new Date(), me.timezone),
+            title: doc.title,
+            user: me.name,
+            project:
+              projects.data?.find((project) => project.id === projectId)?.name ?? me.workspaceName,
+          })}
           editorRef={editorRef}
           reading={readingMode}
           onPresence={setPresence}

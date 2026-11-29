@@ -1,6 +1,8 @@
 /**
  * Starter documents for the templates picker. `titleKey` is the i18n message id; `title` is the
- * English fallback used by the server when it creates a doc from a template.
+ * English fallback used by the server when it creates a doc from a template. Template text may use
+ * the variables of `template-vars.ts` (`{{date}}`, `{{time}}`, `{{title}}`, `{{user}}`,
+ * `{{project}}`), filled in when the doc is created.
  */
 import type { JsonNode } from "./json.ts"
 
@@ -35,9 +37,9 @@ export const TEMPLATES: ReadonlyArray<Template> = [
     titleKey: "template.meetingNotes",
     title: "Meeting notes",
     content: doc(
-      heading(1, "Meeting notes"),
-      paragraph("Date:"),
-      paragraph("Attendees:"),
+      heading(1, "{{title}}"),
+      paragraph("Date: {{date}} {{time}}"),
+      paragraph("Attendees: {{user}}"),
       heading(2, "Agenda"),
       bullets([""]),
       heading(2, "Discussion"),
@@ -54,8 +56,10 @@ export const TEMPLATES: ReadonlyArray<Template> = [
     titleKey: "template.rfc",
     title: "RFC",
     content: doc(
-      heading(1, "RFC: title"),
+      heading(1, "RFC: {{title}}"),
       paragraph("Status: draft"),
+      paragraph("Author: {{user}}"),
+      paragraph("Created: {{date}}"),
       heading(2, "Summary"),
       paragraph(),
       heading(2, "Motivation"),
@@ -73,8 +77,10 @@ export const TEMPLATES: ReadonlyArray<Template> = [
     titleKey: "template.decisionRecord",
     title: "Decision record",
     content: doc(
-      heading(1, "Decision: title"),
+      heading(1, "Decision: {{title}}"),
       paragraph("Status: proposed"),
+      paragraph("Date: {{date}}"),
+      paragraph("Deciders: {{user}}"),
       heading(2, "Context"),
       paragraph(),
       heading(2, "Decision"),
@@ -88,7 +94,8 @@ export const TEMPLATES: ReadonlyArray<Template> = [
     titleKey: "template.runbook",
     title: "Runbook",
     content: doc(
-      heading(1, "Runbook: service"),
+      heading(1, "Runbook: {{title}}"),
+      paragraph("Last reviewed: {{date}} by {{user}}"),
       heading(2, "Symptoms"),
       bullets([""]),
       heading(2, "Steps"),
@@ -104,7 +111,8 @@ export const TEMPLATES: ReadonlyArray<Template> = [
     titleKey: "template.projectBrief",
     title: "Project brief",
     content: doc(
-      heading(1, "Project brief"),
+      heading(1, "Project brief: {{project}}"),
+      paragraph("Owner: {{user}}"),
       heading(2, "Goal"),
       paragraph(),
       heading(2, "Scope"),
@@ -116,6 +124,23 @@ export const TEMPLATES: ReadonlyArray<Template> = [
     ),
   },
 ]
+
+/**
+ * The daily note: one per person per day (and per project when a project turns its shared note
+ * on). Its title is the day, so `{{title}}` is the date.
+ */
+export const DAILY_NOTE: JsonNode = doc(
+  heading(1, "{{title}}"),
+  heading(2, "Focus"),
+  {
+    type: "taskList",
+    content: [{ type: "taskItem", attrs: { checked: false }, content: [paragraph()] }],
+  },
+  heading(2, "Notes"),
+  paragraph(),
+  heading(2, "Log"),
+  bullets(["{{time}} "]),
+)
 
 /** The template with this id, or undefined. */
 export const findTemplate = (id: string): Template | undefined =>
