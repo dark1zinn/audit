@@ -25,6 +25,11 @@ Coolify's generated `SERVICE_*` values, so you do not manage secrets by hand.
 Deploy the resource. The `app` service builds `deploy/Dockerfile`, waits for the `postgres`
 service to be healthy, and starts `audit serve`. The app health check calls `/readyz`.
 
+Postgres creates the `audit_app` login from `APP_DB_PASSWORD` when its volume is first
+initialized. If that did not happen (a volume created by an earlier template, or an init script the
+platform skipped), `audit serve` gives `audit_app` its login and the password from `DATABASE_URL`
+through the owner login at startup, and logs a warning saying so.
+
 Open the assigned domain and complete setup as described in [Docker Compose install](/install/docker#3-build-and-start).
 
 ## Notes

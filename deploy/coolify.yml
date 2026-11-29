@@ -35,9 +35,18 @@ services:
       APP_DB_PASSWORD: ${SERVICE_PASSWORD_APPDB}
     volumes:
       - pgdata:/var/lib/postgresql
-    configs:
-      - source: app-role-init
+      # Coolify writes this file from `content:`, its way to ship a file with a compose stack. It
+      # runs once, when the Postgres volume is first created, and creates the login the server uses
+      # for requests (DATABASE_URL); the server also repairs that login at startup if it is missing.
+      # The script avoids `$` so neither Compose nor Coolify interpolates it; Postgres sources it.
+      - type: bind
+        source: ./coolify/10-app-role.sh
         target: /docker-entrypoint-initdb.d/10-app-role.sh
+        content: |
+          psql -v ON_ERROR_STOP=1 -v app_pw="`printenv APP_DB_PASSWORD`" \
+            --username "`printenv POSTGRES_USER`" --dbname "`printenv POSTGRES_DB`" <<'EOSQL'
+          CREATE ROLE audit_app LOGIN PASSWORD :'app_pw';
+          EOSQL
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U audit -d audit"]
       interval: 5s
@@ -47,14 +56,3 @@ services:
 volumes:
   pgdata:
   files:
-configs:
-  app-role-init:
-    content: |
-      #!/bin/sh
-      # Runs once, when the Postgres volume is first created: creates the login the server uses
-      # for requests (DATABASE_URL). The migrator login (POSTGRES_USER) runs migrations.
-      set -eu
-      psql -v ON_ERROR_STOP=1 -v app_pw="$APP_DB_PASSWORD" \
-        --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'EOSQL'
-      CREATE ROLE audit_app LOGIN PASSWORD :'app_pw';
-      EOSQL
