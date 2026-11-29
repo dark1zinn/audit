@@ -51,7 +51,7 @@ audit restore <backup-directory> [--age-identity <file>] [--force]
   otherwise. Database-level settings and grants on the old database (`ALTER DATABASE … SET`,
   `GRANT CONNECT`) are not carried over; reapply them after the restore if you use them.
 
-Deployments created before the separate app login have one login, and `audit_app` is not a login role. Before upgrading, run as the owner: `ALTER ROLE audit_app LOGIN PASSWORD '<password>';`. Then set `DATABASE_URL` to the `audit_app` login and `DATABASE_MIGRATOR_URL` to the owner login. The migration adds the trail key and the purge function.
+Deployments created before the separate app login have one login, and `audit_app` is not a login role. Set `DATABASE_URL` to the `audit_app` login (with the password you want it to have) and `DATABASE_MIGRATOR_URL` to the owner login. On startup, `audit serve` and `audit migrate` give `audit_app` its login and that password when it can't sign in. If the owner login may not manage roles, they stop and ask you to run, as the owner: `ALTER ROLE audit_app LOGIN PASSWORD '<password>';`. The migration adds the trail key and the purge function.
 
 Restore into a fresh PostgreSQL database and a fresh file store. The repository includes a restore
 drill: `bun run drill` seeds demo data, backs it up, restores it into a new database, starts the

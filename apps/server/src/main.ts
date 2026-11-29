@@ -12,6 +12,7 @@ import { loadTrailKey } from "@audit/application/trail"
 import type { UserId } from "@audit/domain/ids"
 import type { AppConfigShape } from "@audit/application/shared/config"
 import { migrateDatabase, migrationStatus } from "@audit/infrastructure/database"
+import { ensureAppLogin } from "@audit/infrastructure/app-login"
 import type { ServerWebSocket } from "bun"
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect"
 import { type AuthHandle, makeAuth } from "@audit/infrastructure/auth/better-auth"
@@ -67,6 +68,9 @@ export const startServer = async (
   { gracefulStopMs = 10_000 }: ServerOptions = {},
 ): Promise<RunningServer> => {
   await Effect.runPromise(migrateDatabase(config.databaseMigratorUrl))
+  await Effect.runPromise(
+    ensureAppLogin({ url: config.databaseUrl, migratorUrl: config.databaseMigratorUrl }),
+  )
   // Staged uploads a crash or kill left behind; an upload still being written is never this old.
   await sweepStaging(stagingDir(config.dataDir), STALE_STAGING_MS)
 
