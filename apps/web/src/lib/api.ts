@@ -1,5 +1,5 @@
 import { AuditApi } from "@audit/contracts/api"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 
@@ -7,6 +7,18 @@ import { HttpApiClient } from "effect/http-api"
 const makeClient = () => HttpApiClient.make(AuditApi, { baseUrl: window.location.origin })
 
 export type ApiClient = Effect.Success<ReturnType<typeof makeClient>>
+
+/**
+ * Effect's default `Fetch` is `globalThis.fetch` as first seen by any Effect HTTP client in the
+ * process, cached for good. Reading it at call time instead keeps the client on the page's current
+ * `fetch`, whichever code touched Effect's client first (in tests: other packages' suites).
+ */
+// The cast only drops Bun's `fetch.preconnect`, which the type carries and Effect never calls.
+const currentFetch = ((input, init) => globalThis.fetch(input, init)) as typeof globalThis.fetch
+
+const fetchLayer = FetchHttpClient.layer.pipe(
+  Layer.provide(Layer.succeed(FetchHttpClient.Fetch, currentFetch)),
+)
 
 /** Promise-shaped failure. `_tag` is the typed domain error tag, or the transport error tag. */
 export class ApiError extends Error {
@@ -34,7 +46,7 @@ export const callApi = <A>(call: (client: ApiClient) => Effect.Effect<A, unknown
   Effect.runPromise(
     makeClient().pipe(
       Effect.flatMap(call),
-      Effect.provide(FetchHttpClient.layer),
+      Effect.provide(fetchLayer),
       Effect.scoped,
       Effect.match({
         onSuccess: (value) => ({ ok: true as const, value }),

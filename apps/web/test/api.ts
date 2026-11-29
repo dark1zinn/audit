@@ -1,8 +1,8 @@
 /**
- * Stand-in server for component tests. Every `callApi` request goes through `globalThis.fetch`, and
- * Effect's fetch client keeps the first `fetch` it sees, so `dom.ts` installs this one right after
- * happy-dom (which replaces `fetch`), before any request. Tests answer with `serveApi`; anything
- * unanswered gets the API's own 404 (`NotFound`), which the client decodes like a real one.
+ * Stand-in server for component tests. `callApi` reads `globalThis.fetch` on every request, so
+ * `dom.ts` installs this one right after happy-dom (which replaces `fetch`). Tests answer with
+ * `serveApi`; anything unanswered gets the API's own 404 (`NotFound`), which the client decodes
+ * like a real one.
  */
 export interface ApiRequest {
   readonly method: string
