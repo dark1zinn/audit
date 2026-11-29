@@ -7,6 +7,10 @@ import { defaultWorkspaceSettings } from "@audit/domain/identity/schema"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, PASSWORD, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { type RunningServer, startServer } from "../src/main.ts"
+import { Hono } from "hono"
+import type { AppEnv } from "../src/presentation/http/env.ts"
+import { requestId } from "../src/presentation/http/middleware/request-id.ts"
+import { securityHeaders } from "../src/presentation/http/middleware/security-headers.ts"
 
 let db: TestDatabase
 let running: RunningServer
@@ -303,6 +307,41 @@ describe("HTTP shell", () => {
     const response = await fetch(`${origin}/rpc`)
     expect(response.status).toBe(426)
     expect(response.headers.get("upgrade")).toBe("websocket")
+  })
+})
+
+/** The shell's header middleware alone, for public URLs the shared server does not use. */
+const headersApp = (url: string, hsts: boolean) => {
+  const app = new Hono<AppEnv>()
+  app.use(requestId, securityHeaders({ url: new URL(url), hsts }))
+  app.get("/healthz", (c) => c.text("ok"))
+  return app
+}
+
+describe("Strict-Transport-Security", () => {
+  test("an HTTPS public URL sends HSTS on every response", async () => {
+    const app = headersApp("https://audit.example.com", true)
+    for (const path of ["/healthz", "/api/missing"]) {
+      const response = await app.request(path)
+      expect(response.headers.get("strict-transport-security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      )
+    }
+  })
+
+  test("a plain HTTP public URL never sends HSTS", async () => {
+    for (const path of ["/healthz", "/", "/api/setup"]) {
+      const response = await fetch(`${origin}${path}`)
+      expect(response.headers.get("strict-transport-security")).toBeNull()
+    }
+    const response = await headersApp("http://audit.example.com", true).request("/healthz")
+    expect(response.headers.get("strict-transport-security")).toBeNull()
+  })
+
+  test("HSTS=false keeps it off on an HTTPS public URL", async () => {
+    const response = await headersApp("https://audit.example.com", false).request("/healthz")
+    expect(response.headers.get("strict-transport-security")).toBeNull()
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff")
   })
 })
 

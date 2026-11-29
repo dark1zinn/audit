@@ -106,13 +106,18 @@ Responses from the web app carry:
 - `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: strict-origin-when-cross-origin`
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains`, only when `AUDIT_URL` starts
+  with `https://`
 
 Downloaded files are served with `Content-Security-Policy: sandbox; default-src 'none'`.
 
 Client IP handling: the server sets `x-audit-client-ip` itself. A value sent by the client is
 removed. The forwarded header is trusted only when `TRUST_PROXY=true`.
 
-HSTS is **not** set by the application; configure it at your reverse proxy.
+HSTS is never sent when `AUDIT_URL` is plain `http://`. Set `HSTS=false` to turn it off when your
+reverse proxy already sets the header, or when another host under the same domain must stay
+reachable over plain HTTP (`includeSubDomains` makes browsers refuse HTTP on every subdomain for a
+year after a visit).
 
 ## Rich text and exports
 
