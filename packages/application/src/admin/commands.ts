@@ -147,7 +147,9 @@ export const sendEmailTest = Command.make("admin.emailTest", {
   input: EmailTestInput,
   output: EmailTestInput,
   authorize: () => requireSettings(),
-  run: (input) =>
+  // The mail goes out before the transaction: SMTP holds no connection and a retried
+  // transaction does not send it twice.
+  prepare: (input) =>
     Effect.gen(function* () {
       const mailer = yield* Mailer
       if (!mailer.enabled) {
@@ -164,6 +166,9 @@ export const sendEmailTest = Command.make("admin.emailTest", {
             Effect.fail(new ValidationError({ message: "The test email could not be sent" })),
           ),
         )
+    }),
+  run: (input) =>
+    Effect.gen(function* () {
       yield* record({ action: "email.test_sent", details: {} })
       return input
     }),
