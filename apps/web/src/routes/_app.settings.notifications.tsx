@@ -363,7 +363,8 @@ function ModerationCard() {
         </CardTitle>
         <CardDescription>
           <Trans>
-            Owners and admins can read private channels and direct messages for moderation. Other
+            Owners and admins can read private channels for moderation, and every read is recorded
+            in the audit log. They cannot read direct messages or group direct messages. Other
             members see only what they are part of.
           </Trans>
         </CardDescription>

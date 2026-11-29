@@ -1026,8 +1026,8 @@ msgstr "Canais"
 
 #. placeholder {0}: member.displayName
 #: ../../apps/web/src/routes/_app.admin.members.tsx
-msgid "Channels that {0} belongs to. Opening one is read-only."
-msgstr "Canais dos quais {0} faz parte. Abrir um deles é somente leitura."
+#~ msgid "Channels that {0} belongs to. Opening one is read-only."
+#~ msgstr "Canais dos quais {0} faz parte. Abrir um deles é somente leitura."
 
 #: ../../apps/web/src/components/chat/chat-nav.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -3439,8 +3439,12 @@ msgid "No priority"
 msgstr "Sem prioridade"
 
 #: ../../apps/web/src/routes/_app.admin.members.tsx
-msgid "No private channels or direct messages."
-msgstr "Nenhum canal privado ou mensagem direta."
+#~ msgid "No private channels or direct messages."
+#~ msgstr "Nenhum canal privado ou mensagem direta."
+
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+msgid "No private channels."
+msgstr "Nenhum canal privado."
 
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "No projects yet"
@@ -3672,8 +3676,12 @@ msgstr "Abrir em nova aba"
 #~ msgstr "Abrir navegação"
 
 #: ../../apps/web/src/components/actions/member-actions.ts
-msgid "Open private channel or DM"
-msgstr "Abrir canal privado ou mensagem direta"
+msgid "Open private channel"
+msgstr "Abrir canal privado"
+
+#: ../../apps/web/src/components/actions/member-actions.ts
+#~ msgid "Open private channel or DM"
+#~ msgstr "Abrir canal privado ou mensagem direta"
 
 #: ../../apps/web/src/routes/_app.index.tsx
 #~ msgid "Open profile"
@@ -3783,8 +3791,12 @@ msgid "Owner"
 msgstr "Proprietário"
 
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
-msgid "Owners and admins can read private channels and direct messages for moderation. Other members see only what they are part of."
-msgstr "Proprietários e administradores podem ler canais privados e mensagens diretas para moderação. Os demais membros veem apenas o que fazem parte."
+#~ msgid "Owners and admins can read private channels and direct messages for moderation. Other members see only what they are part of."
+#~ msgstr "Proprietários e administradores podem ler canais privados e mensagens diretas para moderação. Os demais membros veem apenas o que fazem parte."
+
+#: ../../apps/web/src/routes/_app.settings.notifications.tsx
+msgid "Owners and admins can read private channels for moderation, and every read is recorded in the audit log. They cannot read direct messages or group direct messages. Other members see only what they are part of."
+msgstr "Proprietários e administradores podem ler canais privados para moderação, e cada leitura fica anotada no registro de auditoria. Eles não podem ler mensagens diretas nem mensagens diretas em grupo. Os demais membros veem apenas aquilo de que fazem parte."
 
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 #~ msgid "Ownership moves to this member. Only the current owner can do this."
@@ -3946,8 +3958,17 @@ msgid "Private"
 msgstr "Privado"
 
 #: ../../apps/web/src/routes/_app.admin.members.tsx
-msgid "Private channels and DMs"
-msgstr "Canais privados e mensagens diretas"
+msgid "Private channels"
+msgstr "Canais privados"
+
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+#~ msgid "Private channels and DMs"
+#~ msgstr "Canais privados e mensagens diretas"
+
+#. placeholder {0}: member.displayName
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+msgid "Private channels that {0} belongs to. Opening one is read-only and recorded in the audit log. Direct messages stay private."
+msgstr "Canais privados dos quais {0} faz parte. Abrir um é somente leitura e fica anotado no registro de auditoria. As mensagens diretas continuam privadas."
 
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/routes/_app.settings.profile.tsx
@@ -5693,8 +5714,8 @@ msgid "Viewer"
 msgstr "Leitor"
 
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
-msgid "Viewing as an administrator. Read-only."
-msgstr "Visualizando como administrador. Somente leitura."
+#~ msgid "Viewing as an administrator. Read-only."
+#~ msgstr "Visualizando como administrador. Somente leitura."
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
 #: ../../apps/web/src/components/project-create-dialog.tsx
@@ -5819,7 +5840,7 @@ msgstr "Você está em dia."
 msgid "You are not following any threads yet."
 msgstr "Você ainda não segue nenhuma thread."
 
-#: ../../apps/web/src/components/chat/channel-view.tsx
+#: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 msgid "You are reading this private channel as an administrator. Access is logged."
 msgstr "Você está lendo este canal privado como administrador. O acesso é registrado."
 
