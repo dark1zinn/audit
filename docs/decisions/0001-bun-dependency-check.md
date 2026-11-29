@@ -4,6 +4,8 @@ Status: accepted · 2026-11-19
 
 Phase 0 week 1 checked every dependency the plan names on Bun 1.4.4 before code depended on it.
 Each item below was executed in a scratch project; the patterns that worked are now in the codebase.
+HTTP routing later moved from Effect's router to Hono; see
+[0002](./0002-hono-layered-architecture.md).
 
 | Dependency                                                          | Result on Bun                                                                                                                                                                                                                                                             | Decision                                                                                                                                      |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
