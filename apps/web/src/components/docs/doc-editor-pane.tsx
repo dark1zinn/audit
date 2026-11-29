@@ -18,6 +18,9 @@ import { useAiPageContext } from "../ai/ai-store.ts"
 import type { AnchorRange } from "./comments-anchor.ts"
 import { DocEditor } from "./collab-editor.tsx"
 import { DocAiMenu } from "./doc-ai-menu.tsx"
+import { useCopyText } from "../actions/shared.ts"
+import { toMarkdown } from "../editor/markdown-clipboard.ts"
+import type { JsonNode } from "@audit/editor/json"
 import { openTab } from "./doc-tabs.ts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@audit/ui/components/ui/tooltip.tsx"
 import { PropertiesPanel } from "./properties-panel.tsx"
@@ -123,6 +126,7 @@ const DocPaneBody = ({
   >([])
   const editorRef = useRef<Editor | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
+  const copy = useCopyText()
   useAiPageContext(docId)
   const anchors = anchorsOf(comments.data ?? [])
   const editing = canWrite && !reading
@@ -281,6 +285,17 @@ const DocPaneBody = ({
           >
             <Trans>Export HTML</Trans>
           </a>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center text-link underline md:min-h-6"
+            onClick={() => {
+              const editor = editorRef.current
+              if (editor !== null)
+                copy(toMarkdown(editor.state.doc.toJSON() as JsonNode), t`Copied as Markdown`)
+            }}
+          >
+            <Trans>Copy as Markdown</Trans>
+          </button>
           {presence.length > 0 && (
             <ul aria-label={t`Also here`} className="ms-auto flex items-center -space-x-1">
               {presence.map((user, index) => (

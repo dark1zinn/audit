@@ -1212,7 +1212,6 @@ msgstr ""
 
 #: ../../apps/web/src/components/docs/comments-panel.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
-#: ../../apps/web/src/components/task-panel/comments.tsx
 msgid "Comment"
 msgstr ""
 
@@ -1315,6 +1314,12 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+#: ../../apps/web/src/components/editor/rich-toolbar.tsx
+msgid "Copied as Markdown"
+msgstr ""
+
 #: ../../apps/web/src/components/ai/ai-text-dialog.tsx
 msgid "Copied."
 msgstr ""
@@ -1323,6 +1328,16 @@ msgstr ""
 #: ../../apps/web/src/components/calendar/calendar-list.tsx
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 msgid "Copy"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+#: ../../apps/web/src/components/editor/rich-toolbar.tsx
+msgid "Copy as Markdown"
+msgstr ""
+
+#: ../../apps/web/src/components/editor/rich-toolbar.tsx
+msgid "Copy as Markdown (the selection, or everything)"
 msgstr ""
 
 #: ../../apps/web/src/components/actions/member-actions.ts

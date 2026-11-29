@@ -1212,7 +1212,6 @@ msgstr "Command palette"
 
 #: ../../apps/web/src/components/docs/comments-panel.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
-#: ../../apps/web/src/components/task-panel/comments.tsx
 msgid "Comment"
 msgstr "Comment"
 
@@ -1315,6 +1314,12 @@ msgstr "Conversations unused for longer than this are deleted, with their messag
 msgid "Copied"
 msgstr "Copied"
 
+#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+#: ../../apps/web/src/components/editor/rich-toolbar.tsx
+msgid "Copied as Markdown"
+msgstr "Copied as Markdown"
+
 #: ../../apps/web/src/components/ai/ai-text-dialog.tsx
 msgid "Copied."
 msgstr "Copied."
@@ -1324,6 +1329,16 @@ msgstr "Copied."
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 msgid "Copy"
 msgstr "Copy"
+
+#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+#: ../../apps/web/src/components/editor/rich-toolbar.tsx
+msgid "Copy as Markdown"
+msgstr "Copy as Markdown"
+
+#: ../../apps/web/src/components/editor/rich-toolbar.tsx
+msgid "Copy as Markdown (the selection, or everything)"
+msgstr "Copy as Markdown (the selection, or everything)"
 
 #: ../../apps/web/src/components/actions/member-actions.ts
 msgid "Copy email"

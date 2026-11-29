@@ -30,6 +30,8 @@ import { MentionShortcuts } from "../mentions/mention-shortcuts.ts"
 import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-menu.tsx"
 import { MentionPicker, WikilinkPicker } from "../mentions/mention-picker.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
+import { selectionDoc, toMarkdown } from "../editor/markdown-clipboard.ts"
+import { useCopyText } from "../actions/shared.ts"
 
 /** Hocuspocus endpoint on the page's own origin; the session cookie authenticates it. */
 const collabUrl = () => {
@@ -302,6 +304,7 @@ const LiveEditor = (
     },
   })
   const links = useLinkNavigation()
+  const copy = useCopyText()
   const editor = useEditor(
     {
       extensions: [
@@ -480,20 +483,33 @@ const LiveEditor = (
       {slash !== null && <SlashMenu state={slash} />}
       <MentionPickerMenu picker={picker} />
       <MentionPickerMenu picker={wikilink} />
-      {selectionState !== null && !selectionState.empty && props.onSelectionComment && (
-        <Button
-          size="sm"
-          className="mt-2"
-          onClick={() => {
-            if (editor === null) return
-            const { from, to } = editor.state.selection
-            const quote = editor.state.doc.textBetween(from, to, " ")
-            const anchor = anchorFor(editor, from, to)
-            if (anchor !== null) props.onSelectionComment?.(anchor, quote)
-          }}
-        >
-          <Trans>Comment on selection</Trans>
-        </Button>
+      {selectionState !== null && !selectionState.empty && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {props.onSelectionComment && (
+            <Button
+              size="sm"
+              onClick={() => {
+                if (editor === null) return
+                const { from, to } = editor.state.selection
+                const quote = editor.state.doc.textBetween(from, to, " ")
+                const anchor = anchorFor(editor, from, to)
+                if (anchor !== null) props.onSelectionComment?.(anchor, quote)
+              }}
+            >
+              <Trans>Comment on selection</Trans>
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (editor !== null)
+                copy(toMarkdown(selectionDoc(editor.state)), t`Copied as Markdown`)
+            }}
+          >
+            <Trans>Copy as Markdown</Trans>
+          </Button>
+        </div>
       )}
       <TaskEmbedDialog
         open={taskDialog !== null}

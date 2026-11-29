@@ -5,6 +5,7 @@ import type { HocuspocusProvider } from "@hocuspocus/provider"
 import type * as Y from "yjs"
 import { extensions as sharedExtensions } from "@audit/editor/extensions"
 import { isSafeHref } from "../../lib/links.ts"
+import { MarkdownPaste } from "../editor/markdown-clipboard.ts"
 import { MarkdownShortcuts } from "../editor/markdown-shortcuts.ts"
 import { taskEmbedNode, fileAttachmentNode } from "./nodes.tsx"
 import { mentionNode } from "../mentions/mention-node.tsx"
@@ -37,6 +38,7 @@ export const baseExtensions = [
   mentionNode,
   taskEmbedNode,
   fileAttachmentNode,
+  MarkdownPaste,
   MarkdownShortcuts,
 ]
 
