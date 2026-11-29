@@ -10,6 +10,8 @@
   "dependencies": {
     "@hocuspocus/transformer": "4.8.0",
     "@tiptap/core": "3.34.0",
+    "@tiptap/extension-document": "3.34.0",
+    "@tiptap/extension-highlight": "3.34.0",
     "@tiptap/extension-image": "3.34.0",
     "@tiptap/extension-table": "3.34.0",
     "@tiptap/extension-task-item": "3.34.0",
@@ -17,5 +19,8 @@
     "@tiptap/pm": "3.34.0",
     "@tiptap/starter-kit": "3.34.0",
     "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0"
   }
 }

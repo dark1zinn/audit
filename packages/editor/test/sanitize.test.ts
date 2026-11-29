@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { RICH_DOC_LIMITS, RichDocError, isValidRichDoc, sanitizeRichDoc } from "../src/sanitize.ts"
+import {
+  RICH_DOC_LIMITS,
+  RichDocError,
+  isSafeHref,
+  isValidRichDoc,
+  sanitizeRichDoc,
+} from "../src/sanitize.ts"
 
 const ID = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b"
 const FILE = "/files/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4c"
@@ -175,5 +181,96 @@ describe("sanitizeRichDoc", () => {
   test("refuses a document with a non-doc root", () => {
     expect(isValidRichDoc(para(text("x")), "doc")).toBe(false)
     expect(isValidRichDoc("nope", "doc")).toBe(false)
+  })
+})
+
+const wikilink = (attrs: Record<string, unknown>) => ({
+  type: "wikilink",
+  attrs: { targetType: "doc", targetId: ID, anchor: null, title: "Plan", alias: null, ...attrs },
+})
+const refuses = (node: unknown) =>
+  expect(() => sanitizeRichDoc(doc(node), "doc")).toThrow(RichDocError)
+
+describe("sanitizeRichDoc: Obsidian-style nodes", () => {
+  test("keeps every new node and the highlight mark with valid attributes", () => {
+    const input = doc(
+      {
+        type: "paragraph",
+        attrs: { id: "a1b2c3" },
+        content: [
+          text("hi", [{ type: "highlight" }]),
+          wikilink({ anchor: "^b1", alias: "the plan" }),
+          { type: "tag", attrs: { path: "area/sub-tag" } },
+          { type: "mathInline", attrs: { latex: "x^2 \\$" } },
+          { type: "footnoteRef", attrs: { id: "1" } },
+        ],
+      },
+      { type: "mathBlock", attrs: { id: null, latex: "a\n\tb" } },
+      {
+        type: "embed",
+        attrs: { id: "e-1", targetType: "file", targetId: null, anchor: null, title: "x.png" },
+      },
+      {
+        type: "footnotes",
+        content: [{ type: "footnote", attrs: { id: "1" }, content: [para(text("note"))] }],
+      },
+    )
+    expect(sanitizeRichDoc(input, "doc")).toEqual(input as never)
+  })
+
+  test("refuses malformed block ids, footnote ids, tag paths and targets", () => {
+    refuses({ type: "paragraph", attrs: { id: "has space" } })
+    refuses({ type: "heading", attrs: { level: 1, id: "x".repeat(65) } })
+    refuses(para({ type: "footnoteRef", attrs: { id: "a b" } }))
+    for (const path of ["Upper", "a//b", "123", "a/", "#a", ""]) {
+      refuses(para({ type: "tag", attrs: { path } }))
+    }
+    refuses(para(wikilink({ targetType: "secret" })))
+    refuses(para(wikilink({ targetId: "not-an-id" })))
+    refuses(para(wikilink({ title: "", anchor: null })))
+    refuses(para(wikilink({ title: "x".repeat(RICH_DOC_LIMITS.mentionLabel + 1) })))
+  })
+
+  test("refuses inline math that Markdown cannot hold, and over-long math", () => {
+    for (const latex of ["", "a$b", "a\\", "x".repeat(RICH_DOC_LIMITS.latexInline + 1)]) {
+      refuses(para({ type: "mathInline", attrs: { latex } }))
+    }
+    refuses({ type: "mathBlock", attrs: { latex: "a\n$$\nb" } })
+    refuses({ type: "mathBlock", attrs: { latex: "x".repeat(RICH_DOC_LIMITS.latex + 1) } })
+  })
+
+  test("normalises callouts: empty title, folded without foldable, kept type", () => {
+    const out = sanitizeRichDoc(
+      doc({
+        type: "callout",
+        attrs: { type: "custom-kind", title: "", foldable: false, folded: true },
+        content: [para(text("x"))],
+      }),
+      "doc",
+    )
+    expect(out.content![0]!.attrs).toEqual({
+      id: null,
+      type: "custom-kind",
+      title: null,
+      foldable: false,
+      folded: false,
+    })
+    refuses({ type: "callout", attrs: { type: "Bad Type" }, content: [para(text("x"))] })
+  })
+
+  test("footnotes must come last", () => {
+    const footnotes = {
+      type: "footnotes",
+      content: [{ type: "footnote", attrs: { id: "1" }, content: [para(text("n"))] }],
+    }
+    expect(isValidRichDoc(doc(footnotes, para(text("after"))), "doc")).toBe(false)
+  })
+
+  test("isSafeHref matches the link mark rule", () => {
+    expect(isSafeHref("https://example.test")).toBe(true)
+    expect(isSafeHref("/docs/a")).toBe(true)
+    expect(isSafeHref("java\tscript:alert(1)")).toBe(false)
+    expect(isSafeHref("//evil.test")).toBe(false)
+    expect(isSafeHref(`https://x.test/${"a".repeat(RICH_DOC_LIMITS.href)}`)).toBe(false)
   })
 })

@@ -6,7 +6,7 @@
  * image, a link to a script URL) loses that element and keeps its text. Nothing is stored
  * half-cleaned.
  */
-import { STORED_FILE_SRC } from "./extensions.ts"
+import { BLOCK_ID_TYPES, STORED_FILE_SRC, WIKILINK_TARGETS } from "./extensions.ts"
 import { schema } from "./schema.ts"
 import { type JsonNode, isJsonNode } from "./json.ts"
 
@@ -28,10 +28,13 @@ export const RICH_DOC_LIMITS = {
   depth: 32,
   /** Maximum length of a free-text attribute. */
   text: 2_000,
-  /** Maximum length of a mention label. */
+  /** Maximum length of a mention label, and of a wikilink's title, alias and anchor. */
   mentionLabel: 300,
   /** Longer link destinations lose their link mark. */
   href: 2_048,
+  /** TeX source of inline and block math. */
+  latexInline: 1_000,
+  latex: 10_000,
 } as const
 
 /** Mention targets the web editor can insert. Anything else is refused. */
@@ -60,6 +63,45 @@ const isControl = (char: string) => {
   return code < 0x20 || code === 0x7f
 }
 
+/** A block id, the `^id` of `[[Doc#^id]]`: Latin letters, digits and dashes, as in Obsidian. */
+export const BLOCK_ID = /^[A-Za-z0-9-]{1,64}$/
+/** A footnote label, `[^label]`. */
+export const FOOTNOTE_ID = /^[\p{L}\p{N}_-]{1,64}$/u
+/** A tag path: lowercase segments of letters, digits, `_` and `-`, joined by `/`. */
+export const TAG_PATH = /^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u
+/** A callout type: known types, aliases and unknown ones (which render as `note`). */
+const CALLOUT_TYPE = /^[a-z][a-z0-9-]{0,31}$/
+/** A code block language: one fence info word. */
+const CODE_LANGUAGE = /^[^\s`~]{1,64}$/
+const TABLE_ALIGN: ReadonlyArray<unknown> = ["left", "center", "right"]
+const ID_TYPES: ReadonlyArray<string> = BLOCK_ID_TYPES
+
+/** Whether a tag path is valid: `TAG_PATH`, lowercase, not only digits, at most 200 characters. */
+export const isTagPath = (path: unknown): path is string =>
+  typeof path === "string" &&
+  path.length <= 200 &&
+  TAG_PATH.test(path) &&
+  path === path.toLowerCase() &&
+  /[^\d/]/.test(path)
+
+/**
+ * Whether a link destination is safe to navigate to: `http(s)`, `mailto`, `tel` or a same-host
+ * relative path, at most `RICH_DOC_LIMITS.href` long. Browsers ignore control characters and
+ * spaces inside a URL, so the check strips them first.
+ */
+export const isSafeHref = (href: string): boolean => {
+  if (href.length > RICH_DOC_LIMITS.href) return false
+  const effective = [...href].filter((char) => char.charCodeAt(0) > 0x20).join("")
+  return SCHEME.test(effective) ? LINK_SCHEME.test(effective) : !HOST_RELATIVE.test(effective)
+}
+
+/** Whether a `$` at `index` is escaped by an odd run of backslashes before it. */
+const isEscaped = (source: string, index: number): boolean => {
+  let count = 0
+  for (let at = index - 1; at >= 0 && source[at] === "\\"; at--) count += 1
+  return count % 2 === 1
+}
+
 export class RichDocError extends Error {
   readonly _tag = "RichDocError"
   constructor(readonly reason: string) {
@@ -82,10 +124,62 @@ const boundedText = (value: unknown, field: string, max: number = RICH_DOC_LIMIT
 const optionalText = (value: unknown, field: string, max?: number): string | null =>
   value === null || value === undefined ? null : boundedText(value, field, max)
 
+/** Optional text where the empty string means absent. */
+const optionalLabel = (value: unknown, field: string, max?: number): string | null => {
+  const text = optionalText(value, field, max)
+  return text === null || text.length === 0 ? null : text
+}
+
 /** Table column widths: one finite number or `null` per column. */
 const isColumnWidths = (value: unknown): value is ReadonlyArray<number | null> =>
   Array.isArray(value) &&
   value.every((width) => width === null || (typeof width === "number" && Number.isFinite(width)))
+
+const blockId = (value: unknown): string | null => {
+  if (value === null || value === undefined) return null
+  if (typeof value !== "string" || !BLOCK_ID.test(value)) return fail("block id is invalid")
+  return value
+}
+
+const footnoteId = (value: unknown): string => {
+  if (typeof value !== "string" || !FOOTNOTE_ID.test(value)) return fail("footnote id is invalid")
+  return value
+}
+
+/** `targetType`, `targetId`, `anchor` and `title` of a wikilink or embed. */
+const targetAttrs = (attrs: Record<string, unknown>, kind: string): Record<string, unknown> => {
+  if (!(WIKILINK_TARGETS as ReadonlyArray<unknown>).includes(attrs.targetType)) {
+    fail(`${kind} target type is not allowed`)
+  }
+  const targetId = attrs.targetId ?? null
+  if (targetId !== null && !isUuid(targetId)) fail(`${kind} target is not an id`)
+  const anchor = optionalLabel(attrs.anchor, `${kind} anchor`, RICH_DOC_LIMITS.mentionLabel)
+  const title = boundedText(attrs.title ?? "", `${kind} title`, RICH_DOC_LIMITS.mentionLabel)
+  if (title.length === 0 && anchor === null) fail(`${kind} has no title`)
+  return { targetType: attrs.targetType, targetId, anchor, title }
+}
+
+/** TeX source: bounded, no control characters except line breaks and tabs in display math. */
+const latexText = (value: unknown, display: boolean): string => {
+  if (typeof value !== "string") return fail("math must be text")
+  const max = display ? RICH_DOC_LIMITS.latex : RICH_DOC_LIMITS.latexInline
+  if (value.length > max) return fail("math is too long")
+  const kept = [...value]
+    .filter((char) => (display && (char === "\n" || char === "\t")) || !isControl(char))
+    .join("")
+  if (display) {
+    // A `$$` line would close the block early in Markdown.
+    if (kept.split("\n").some((line) => line.trim() === "$$")) fail("math contains a $$ line")
+    return kept
+  }
+  const latex = kept.trim()
+  if (latex.length === 0) fail("inline math is empty")
+  for (let at = latex.indexOf("$"); at !== -1; at = latex.indexOf("$", at + 1)) {
+    if (!isEscaped(latex, at)) fail("inline math contains an unescaped $")
+  }
+  if (isEscaped(latex, latex.length)) fail("inline math ends with a backslash")
+  return latex
+}
 
 /** The allowlisted attributes of one node type, validated; unknown keys are dropped. */
 const sanitizeAttrs = (type: string, attrs: Record<string, unknown>): Record<string, unknown> => {
@@ -97,6 +191,10 @@ const sanitizeAttrs = (type: string, attrs: Record<string, unknown>): Record<str
       const out: Record<string, unknown> = { src }
       if (attrs.alt !== undefined) out.alt = optionalText(attrs.alt, "alt")
       if (attrs.title !== undefined) out.title = optionalText(attrs.title, "title")
+      for (const key of ["width", "height"] as const) {
+        const value = attrs[key]
+        if (typeof value === "number" && Number.isInteger(value) && value > 0) out[key] = value
+      }
       return out
     }
     case "mention": {
@@ -126,13 +224,51 @@ const sanitizeAttrs = (type: string, attrs: Record<string, unknown>): Record<str
         size,
       }
     }
+    case "callout": {
+      const kind = attrs.type ?? "info"
+      if (typeof kind !== "string" || !CALLOUT_TYPE.test(kind)) fail("callout type is invalid")
+      const foldable = attrs.foldable === true
+      return {
+        id: blockId(attrs.id),
+        type: kind,
+        // Markdown cannot keep spaces around a title.
+        title: optionalLabel(
+          typeof attrs.title === "string" ? attrs.title.trim() : attrs.title,
+          "callout title",
+          RICH_DOC_LIMITS.mentionLabel,
+        ),
+        foldable,
+        folded: foldable && attrs.folded === true,
+      }
+    }
+    case "footnoteRef":
+    case "footnote":
+      return { id: footnoteId(attrs.id) }
+    case "mathInline":
+      return { latex: latexText(attrs.latex, false) }
+    case "mathBlock":
+      return { id: blockId(attrs.id), latex: latexText(attrs.latex ?? "", true) }
+    case "wikilink":
+      return {
+        ...targetAttrs(attrs, "wikilink"),
+        alias: optionalLabel(attrs.alias, "wikilink alias", RICH_DOC_LIMITS.mentionLabel),
+      }
+    case "embed":
+      return { id: blockId(attrs.id), ...targetAttrs(attrs, "embed") }
+    case "tag":
+      if (!isTagPath(attrs.path)) fail("tag path is invalid")
+      return { path: attrs.path }
     default: {
       const schemaAttrs = schema.nodes[type]?.spec.attrs ?? {}
       const out: Record<string, unknown> = {}
       for (const key of Object.keys(schemaAttrs)) {
         const value = attrs[key]
         if (value === undefined) continue
-        if (value === null || typeof value === "boolean") out[key] = value
+        if (key === "id" && ID_TYPES.includes(type)) out[key] = blockId(value)
+        else if (key === "language") {
+          out[key] = typeof value === "string" && CODE_LANGUAGE.test(value) ? value : null
+        } else if (key === "align") out[key] = TABLE_ALIGN.includes(value) ? value : null
+        else if (value === null || typeof value === "boolean") out[key] = value
         else if (typeof value === "number" && Number.isFinite(value)) out[key] = value
         else if (typeof value === "string") out[key] = boundedText(value, key)
         else if (key === "colwidth" && isColumnWidths(value)) out[key] = value
@@ -145,10 +281,7 @@ const sanitizeAttrs = (type: string, attrs: Record<string, unknown>): Record<str
 
 type JsonMark = NonNullable<JsonNode["marks"]>[number]
 
-/**
- * The mark, or `null` when its destination is unsafe to navigate to. The caller keeps the text.
- * Browsers ignore control characters and spaces inside a URL, so the check strips them first.
- */
+/** The mark, or `null` when its destination is unsafe to navigate to. The caller keeps the text. */
 const sanitizeMark = (mark: unknown): JsonMark | null => {
   if (!isJsonNode(mark) || typeof mark.type !== "string") fail("mark is malformed")
   const type = mark.type
@@ -157,9 +290,7 @@ const sanitizeMark = (mark: unknown): JsonMark | null => {
   const attrs = mark.attrs ?? {}
   if (typeof attrs.href !== "string") fail("link destination must be text")
   const href = attrs.href
-  const effective = [...href].filter((char) => char.charCodeAt(0) > 0x20).join("")
-  const safe = SCHEME.test(effective) ? LINK_SCHEME.test(effective) : !HOST_RELATIVE.test(effective)
-  if (!safe || href.length > RICH_DOC_LIMITS.href) return null
+  if (!isSafeHref(href)) return null
   return { type, attrs: { href } }
 }
 
