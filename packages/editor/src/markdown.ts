@@ -1,6 +1,6 @@
 /**
  * Markdown import and export for the editor's document model, in the dialect specified in
- * `docs/reference/markdown-dialect.md`: GFM plus Obsidian syntax plus lossless `<!--audit:…-->`
+ * `docs/user/markdown.md`: GFM plus Obsidian syntax plus lossless `<!--audit:…-->`
  * comments. `jsonToMarkdown(doc, { mode: "lossless" })` followed by `markdownToJson` gives the
  * same document back; `portable` output is what Obsidian and other tools read.
  *

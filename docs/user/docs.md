@@ -76,7 +76,9 @@ the timer.
 
 ## Export
 
-Export a document as Markdown or HTML from its menu.
+Export a document as Markdown or HTML from its menu. Markdown export is portable by default, for
+Obsidian and other tools; `?mode=lossless` on the export URL keeps every link target and block id
+so a re-import gives back the same document. See [Markdown dialect](./markdown.md) for the syntax.
 
 ## AI
 

@@ -35,6 +35,7 @@ export default defineConfig({
         items: [
           { text: "Projects and board", link: "/user/projects-and-board" },
           { text: "Docs", link: "/user/docs" },
+          { text: "Markdown dialect", link: "/user/markdown" },
           { text: "Chat", link: "/user/chat" },
           { text: "Calendar", link: "/user/calendar" },
           { text: "Inbox", link: "/user/inbox" },

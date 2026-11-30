@@ -1,5 +1,5 @@
 /**
- * Inline half of the Markdown dialect (`docs/reference/markdown-dialect.md`): text with marks and
+ * Inline half of the Markdown dialect (`docs/user/markdown.md`): text with marks and
  * inline atoms, parsed from and written to one textblock's source.
  *
  * Parsing takes time linear in the input. Every lookup either moves forward through a cache
