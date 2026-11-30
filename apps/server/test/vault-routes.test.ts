@@ -84,7 +84,7 @@ describe("vault routes", () => {
       await Bun.sleep(200)
       const response = await fetch(`${origin}/api/vault/imports/${id}`, { headers: { cookie } })
       expect(response.status).toBe(200)
-      status = await response.json()
+      status = (await response.json()) as typeof status
     } while (status.status !== "done" && status.status !== "failed" && Date.now() < deadline)
     expect(status.status).toBe("done")
     expect(status.report.unresolvedLinks).toBe(0)
@@ -109,7 +109,7 @@ describe("vault routes", () => {
       }),
     )
     // The exported folder's own note sits inside it, as the import reads it back.
-    expect(names.sort()).toEqual(["Team/Guide.md", "Team/Home.md", "Team/Team.md"])
+    expect(names.toSorted()).toEqual(["Team/Guide.md", "Team/Home.md", "Team/Team.md"])
   }, 60_000)
 
   test("refuses an import without access before reading the body", async () => {

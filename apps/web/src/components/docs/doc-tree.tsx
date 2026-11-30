@@ -25,10 +25,19 @@ interface DocTreeProps {
   readonly hrefFor: (docId: DocId) => string
   /** Opens a doc beside the current one (Shift+Enter, or the row's action menu). */
   readonly onOpenSide?: ((docId: DocId) => void) | undefined
+  /** Opens the vault import dialog with the doc as the folder to import under. */
+  readonly onImportVault?: ((docId: DocId) => void) | undefined
 }
 
 /** Lists docs as an indented tree. Drag to reorder or nest; each row has a menu with the same actions. */
-export const DocTree = ({ docs, activeDocId, projectKey, hrefFor, onOpenSide }: DocTreeProps) => {
+export const DocTree = ({
+  docs,
+  activeDocId,
+  projectKey,
+  hrefFor,
+  onOpenSide,
+  onImportVault,
+}: DocTreeProps) => {
   const { t } = useLingui()
   const move = useMoveDoc()
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
@@ -80,6 +89,9 @@ export const DocTree = ({ docs, activeDocId, projectKey, hrefFor, onOpenSide }: 
               onOpenSide={
                 onOpenSide === undefined ? undefined : () => onOpenSide(node.doc.id as DocId)
               }
+              onImportVault={
+                onImportVault === undefined ? undefined : () => onImportVault(node.doc.id as DocId)
+              }
               onToggle={() =>
                 setCollapsed((current) => {
                   const next = new Set(current)
@@ -104,6 +116,7 @@ interface TreeRowProps {
   readonly projectKey: string | undefined
   readonly onToggle: () => void
   readonly onOpenSide: (() => void) | undefined
+  readonly onImportVault: (() => void) | undefined
 }
 
 const TreeRow = ({
@@ -114,6 +127,7 @@ const TreeRow = ({
   projectKey,
   onToggle,
   onOpenSide,
+  onImportVault,
 }: TreeRowProps) => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -150,6 +164,7 @@ const TreeRow = ({
     projectKey,
     onRename: startRename,
     onOpenSide,
+    onImportVault,
     onOpenTab: () => openTab({ id: docId, projectKey: projectKey ?? null }),
   }
   return (

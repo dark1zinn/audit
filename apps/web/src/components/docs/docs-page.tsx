@@ -55,6 +55,8 @@ import { OutlinePane } from "./outline-pane.tsx"
 import { LinksPane } from "./links-pane.tsx"
 import { LocalGraphPane } from "../graph/local-graph-pane.tsx"
 import { NewDocDialog } from "./new-doc-dialog.tsx"
+import { VaultImportDialog } from "./vault-import-dialog.tsx"
+import { VaultMenu } from "./vault-menu.tsx"
 import { commentsQuery, docQuery, docTreeQuery } from "./queries.ts"
 import { headingsFromDoc } from "./outline.ts"
 import { scrollToAnchor } from "./anchor-scroll.ts"
@@ -146,6 +148,8 @@ export const DocsWorkspace = ({
   } | null>(null)
   // A sub-doc request only applies to the `new` request it was created for.
   const activeSubNew = subNew !== null && subNew.forNewRequest === newRequest ? subNew : null
+  // The folder a vault import goes under while its dialog is open.
+  const [vaultParent, setVaultParent] = useState<EntityId | null>(null)
   const sidebarBeforeFocus = useRef<boolean | null>(null)
   const splitPaneRef = useRef<HTMLDivElement>(null)
   const [draggingTab, setDraggingTab] = useState(false)
@@ -389,17 +393,23 @@ export const DocsWorkspace = ({
           label={t`Today's project note`}
         />
       )}
-      <NewDocDialog
-        parentId={activeSubNew?.parent ?? parentId}
-        hrefFor={hrefFor}
-        requestId={activeSubNew?.request ?? newRequest}
-      />
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <NewDocDialog
+            parentId={activeSubNew?.parent ?? parentId}
+            hrefFor={hrefFor}
+            requestId={activeSubNew?.request ?? newRequest}
+          />
+        </div>
+        <VaultMenu projectId={projectId} onImport={() => setVaultParent(parentId)} />
+      </div>
       <DocTree
         docs={tree.data}
         activeDocId={docId}
         hrefFor={hrefFor}
         projectKey={projectKey ?? undefined}
         onOpenSide={openSide}
+        onImportVault={setVaultParent}
       />
     </div>
   )
@@ -423,6 +433,7 @@ export const DocsWorkspace = ({
         onNewSubDoc={() =>
           setSubNew({ parent: docId, request: crypto.randomUUID(), forNewRequest: newRequest })
         }
+        onImportVault={() => setVaultParent(docId)}
         focused={focused}
         onToggleFocus={toggleDocFocus}
       />
@@ -606,6 +617,13 @@ export const DocsWorkspace = ({
           {editorColumn}
         </div>
       )}
+      <VaultImportDialog
+        parentId={vaultParent}
+        onOpenChange={(open) => {
+          if (!open) setVaultParent(null)
+        }}
+        hrefFor={hrefFor}
+      />
     </div>
   )
 }

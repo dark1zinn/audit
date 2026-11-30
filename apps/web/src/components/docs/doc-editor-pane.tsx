@@ -72,6 +72,7 @@ export interface DocEditorPaneProps {
     | undefined
   readonly onOpenSide?: (() => void) | undefined
   readonly onNewSubDoc?: (() => void) | undefined
+  readonly onImportVault?: (() => void) | undefined
   readonly focused?: boolean | undefined
   readonly onToggleFocus?: (() => void) | undefined
   readonly onSplit?: { readonly onClose: () => void; readonly onSwap: () => void } | undefined
@@ -116,6 +117,7 @@ const DocPaneBody = ({
   onSelectionComment,
   onOpenSide,
   onNewSubDoc,
+  onImportVault,
   focused,
   onToggleFocus,
   onSplit,
@@ -222,6 +224,7 @@ const DocPaneBody = ({
               onOpenTab: () => openTab({ id: docId, projectKey }),
               onOpenSide,
               onNewSubDoc,
+              onImportVault,
               onOpenProperties: () => {
                 const panel = document.getElementById("doc-properties")
                 panel?.scrollIntoView({ block: "start" })

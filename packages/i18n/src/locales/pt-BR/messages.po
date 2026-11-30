@@ -7,6 +7,22 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: pt-BR\n"
 
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "“{subject}” appears twice in the vault; only the first was imported."
+msgstr "“{subject}” aparece duas vezes no cofre; só a primeira foi importada."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "“{subject}” has an unsafe path and was skipped."
+msgstr "“{subject}” tem um caminho inseguro e foi ignorado."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "“{subject}” is a hidden or system entry and was skipped."
+msgstr "“{subject}” é uma entrada oculta ou do sistema e foi ignorada."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "“{subject}” is a symlink, encrypted or unsupported entry and was skipped."
+msgstr "“{subject}” é um link simbólico, uma entrada criptografada ou não suportada, e foi ignorada."
+
 #: ../../apps/web/src/components/chat/message-item.tsx
 #: ../../apps/web/src/components/task-panel/comments.tsx
 msgid "(edited)"
@@ -209,6 +225,14 @@ msgstr "{imported, plural, one {# evento importado.} other {# eventos importados
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 msgid "{key} ({0})"
 msgstr "{key} ({0})"
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "{more, plural, one {And # more issue.} other {And # more issues.}}"
+msgstr "{more, plural, one {E mais # problema.} other {E mais # problemas.}}"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "{phase}: {done} of {total}"
+msgstr "{phase}: {done} de {total}"
 
 #. js-lingui-explicit-id
 #: ../../apps/server/src/notify-messages.ts
@@ -552,6 +576,14 @@ msgstr "A IA está desativada neste espaço de trabalho."
 msgid "AI settings saved"
 msgstr "Configurações de IA salvas"
 
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Alias “{subject}” is not a valid title, repeats another or the title itself, and was left out."
+msgstr "O alias “{subject}” não é um título válido, repete outro ou o próprio título, e foi deixado de fora."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Alias “{subject}” was left out: a doc keeps at most 20 aliases."
+msgstr "O alias “{subject}” foi deixado de fora: um documento aceita no máximo 20 aliases."
+
 #. placeholder {0}: hit.text
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
 msgid "Alias: {0}"
@@ -816,6 +848,18 @@ msgstr "Anexar arquivo"
 #: ../../apps/web/src/components/docs/nodes.tsx
 msgid "Attachment"
 msgstr "Anexo"
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Attachment “{subject}” could not be stored."
+msgstr "Não foi possível guardar o anexo “{subject}”."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Attachment “{subject}” is too large and was skipped."
+msgstr "O anexo “{subject}” é grande demais e foi ignorado."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Attachments"
+msgstr "Anexos"
 
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
 msgid "Attendees"
@@ -1181,6 +1225,10 @@ msgstr "Escolher"
 msgid "Choose .ics file"
 msgstr "Escolher arquivo .ics"
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Choose .zip file"
+msgstr "Escolher arquivo .zip"
+
 #: ../../apps/web/src/components/chat/dialogs.tsx
 msgid "Choose a board"
 msgstr "Escolha um quadro"
@@ -1240,6 +1288,7 @@ msgstr "Limpar seleção"
 msgid "Click to edit the formula"
 msgstr "Clique para editar a fórmula"
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
 #: ../ui/src/components/ui/dialog.tsx
 msgid "Close"
 msgstr "Fechar"
@@ -1407,6 +1456,10 @@ msgstr "Conexão funcionando ({0} ms)"
 msgid "Container"
 msgstr "Contêiner"
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Continue in background"
+msgstr "Continuar em segundo plano"
+
 #: ../../apps/web/src/components/docs/doc-ai-menu.tsx
 msgid "Continue the document \"{title}\" (id {docId}) from where it ends. Propose the addition as a document edit."
 msgstr "Continue o documento \"{title}\" (id {docId}) a partir do ponto em que termina. Proponha a adição como uma edição do documento."
@@ -1516,6 +1569,10 @@ msgstr "Não foi possível criar a tarefa."
 #: ../../apps/web/src/components/board/saved-filters.tsx
 msgid "Could not delete the view."
 msgstr "Não foi possível excluir a visualização."
+
+#: ../../apps/web/src/components/docs/vault-export.ts
+msgid "Could not export the vault."
+msgstr "Não foi possível exportar o cofre."
 
 #: ../../apps/web/src/components/board/board-mutations.ts
 msgid "Could not load more tasks."
@@ -2437,6 +2494,14 @@ msgstr "Exportar HTML"
 msgid "Export Markdown"
 msgstr "Exportar Markdown"
 
+#: ../../apps/web/src/components/docs/vault-menu.tsx
+msgid "Export project vault"
+msgstr "Exportar o projeto como cofre"
+
+#: ../../apps/web/src/components/docs/vault-menu.tsx
+msgid "Export the workspace as a vault"
+msgstr "Exportar o espaço de trabalho como cofre"
+
 #: ../../apps/web/src/components/docs/doc-ai-menu.tsx
 msgid "Extract tasks in assistant"
 msgstr "Extrair tarefas no assistente"
@@ -2526,6 +2591,10 @@ msgstr "Encontre um documento pelo título, apelido ou cabeçalho; tag:area/sub 
 msgid "Find a document…"
 msgstr "Encontrar um documento…"
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Finishing"
+msgstr "Finalizando"
+
 #: ../../apps/web/src/components/docs/doc-ai-menu.tsx
 msgid "Fix grammar in selection"
 msgstr "Corrigir gramática da seleção"
@@ -2542,6 +2611,10 @@ msgstr "Recolher {label}"
 #: ../../apps/web/src/components/graph/global-graph.tsx
 msgid "Folder"
 msgstr "Pasta"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Folders"
+msgstr "Pastas"
 
 #: ../../apps/web/src/components/chat/thread-panel.tsx
 msgid "Follow"
@@ -2747,6 +2820,7 @@ msgid "Image"
 msgstr "Imagem"
 
 #: ../../apps/web/src/components/calendar/calendar-dialogs.tsx
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
 msgid "Import"
 msgstr "Importar"
 
@@ -2758,9 +2832,45 @@ msgstr "Importar .ics"
 msgid "Import events"
 msgstr "Importar eventos"
 
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Import issues"
+msgstr "Problemas da importação"
+
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
 msgid "Import Markdown file"
 msgstr "Importar arquivo Markdown"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Import of “{name}” failed."
+msgstr "A importação de “{name}” falhou."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Import progress"
+msgstr "Progresso da importação"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Import vault"
+msgstr "Importar cofre"
+
+#: ../../apps/web/src/components/actions/doc-actions.ts
+msgid "Import vault here…"
+msgstr "Importar cofre aqui…"
+
+#: ../../apps/web/src/components/docs/vault-menu.tsx
+msgid "Import vault…"
+msgstr "Importar cofre…"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Imported “{name}”."
+msgstr "“{name}” foi importado."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Importing “{name}”…"
+msgstr "Importando “{name}”…"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Imports an Obsidian vault exported as a .zip: its notes become docs, its folders parent docs, and its links and attachments are kept."
+msgstr "Importa um cofre do Obsidian exportado como .zip: as notas viram documentos, as pastas viram documentos pai, e os links e anexos são mantidos."
 
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
 msgid "In app"
@@ -3028,6 +3138,18 @@ msgstr "Tema claro"
 msgid "Link"
 msgstr "Vincular"
 
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Link “{subject}” matches no note, heading, block or file."
+msgstr "O link “{subject}” não corresponde a nenhuma nota, título, bloco ou arquivo."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Link “{subject}” matches several notes with the same title."
+msgstr "O link “{subject}” corresponde a várias notas com o mesmo título."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Link “{subject}” points at a heading or block that does not exist."
+msgstr "O link “{subject}” aponta para um título ou bloco que não existe."
+
 #. placeholder {0}: candidate.title
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 msgid "Link {0}"
@@ -3160,6 +3282,11 @@ msgstr "Logo atualizado"
 #: ../../apps/web/src/routes/_app.admin.access.tsx
 msgid "Look up"
 msgstr "Buscar"
+
+#: ../../apps/web/src/components/actions/doc-actions.ts
+#: ../../apps/web/src/components/docs/vault-menu.tsx
+msgid "Lossless vault for re-import (.zip)"
+msgstr "Cofre sem perdas para reimportar (.zip)"
 
 #: ../../apps/web/src/components/actions/task-actions.ts
 #: ../../apps/web/src/components/board/hooks.ts
@@ -3744,6 +3871,7 @@ msgid "No explicit grants."
 msgstr "Sem concessões explícitas."
 
 #: ../../apps/web/src/components/calendar/calendar-dialogs.tsx
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
 msgid "No file chosen"
 msgstr "Nenhum arquivo escolhido"
 
@@ -3762,6 +3890,10 @@ msgstr "Sem agrupamento"
 #: ../../apps/web/src/components/docs/outline-pane.tsx
 msgid "No headings yet."
 msgstr "Ainda não há títulos."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "No issues."
+msgstr "Nenhum problema."
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "No key"
@@ -3963,9 +4095,17 @@ msgstr "Não vou"
 msgid "Not restricted"
 msgstr "Sem restrição"
 
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Note “{subject}” is larger than 1 MiB and was skipped."
+msgstr "A nota “{subject}” passa de 1 MiB e foi ignorada."
+
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 msgid "Note (optional)"
 msgstr "Observação (opcional)"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Notes"
+msgstr "Notas"
 
 #: ../../apps/web/src/components/actions/channel-actions.ts
 #: ../../apps/web/src/components/chat/dialogs.tsx
@@ -4004,6 +4144,10 @@ msgstr "Nada para limpar"
 #: ../../apps/web/src/components/graph/global-graph.tsx
 msgid "Nothing to show."
 msgstr "Nada para mostrar."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Nothing was imported."
+msgstr "Nada foi importado."
 
 #: ../../apps/web/src/components/tags/tags-pane.tsx
 msgid "Nothing you can see carries #{path}."
@@ -4046,6 +4190,11 @@ msgstr "Número de ocorrências"
 #: ../../apps/web/src/components/editor/rich-toolbar.tsx
 msgid "Numbered list"
 msgstr "Lista numerada"
+
+#: ../../apps/web/src/components/actions/doc-actions.ts
+#: ../../apps/web/src/components/docs/vault-menu.tsx
+msgid "Obsidian vault (.zip)"
+msgstr "Cofre do Obsidian (.zip)"
 
 #: ../../apps/web/src/components/docs/properties-panel.tsx
 #: ../../apps/web/src/routes/_app.admin.members.tsx
@@ -4124,6 +4273,10 @@ msgstr "Abrir ações do item em foco"
 msgid "Open and completed"
 msgstr "Abertas e concluídas"
 
+#: ../../apps/web/src/components/docs/new-doc-dialog.tsx
+msgid "Open doc"
+msgstr "Abrir documento"
+
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Open documents"
 msgstr "Documentos abertos"
@@ -4135,6 +4288,10 @@ msgstr "Abrir comandos do editor"
 #: ../../apps/web/src/components/graph/local-graph-pane.tsx
 msgid "Open graph"
 msgstr "Abrir grafo"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Open imported doc"
+msgstr "Abrir documento importado"
 
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "Open in new tab"
@@ -4437,6 +4594,10 @@ msgstr "Publicar resposta"
 msgid "Preparing file…"
 msgstr "Preparando arquivo…"
 
+#: ../../apps/web/src/components/docs/vault-export.ts
+msgid "Preparing the vault…"
+msgstr "Preparando o cofre…"
+
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 msgid "Primary"
 msgstr "Principal"
@@ -4552,6 +4713,22 @@ msgstr "Projetos"
 msgid "Properties"
 msgstr "Propriedades"
 
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Property “{subject}” has an invalid name or value and was left out."
+msgstr "A propriedade “{subject}” tem nome ou valor inválido e foi deixada de fora."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Property “{subject}” is empty and was left out."
+msgstr "A propriedade “{subject}” está vazia e foi deixada de fora."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Property “{subject}” was left out: a doc keeps at most 50 properties."
+msgstr "A propriedade “{subject}” foi deixada de fora: um documento aceita no máximo 50 propriedades."
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Property link “{subject}” names nothing you can see and was kept as text."
+msgstr "O link de propriedade “{subject}” não aponta para nada que você possa ver e foi mantido como texto."
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Protect your account and manage sign-ins."
 msgstr "Proteja sua conta e gerencie os acessos."
@@ -4653,6 +4830,10 @@ msgstr "Lidas"
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "Reading mode. Choose Edit to change this document."
 msgstr "Modo de leitura. Escolha Editar para alterar este documento."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Reading the vault"
+msgstr "Lendo o cofre"
 
 #: ../../apps/web/src/routes/_app.admin.maintenance.tsx
 msgid "Rebalance all boards"
@@ -4857,6 +5038,10 @@ msgstr "Resolver"
 #: ../../apps/web/src/components/task-panel/comments.tsx
 msgid "Resolved"
 msgstr "Resolvido"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Resolved links"
+msgstr "Links resolvidos"
 
 #: ../../apps/web/src/components/actions/project-actions.ts
 msgid "Restore"
@@ -5485,6 +5670,10 @@ msgstr "Armazenamento usado"
 msgid "Stored on this device only."
 msgstr "Salvo apenas neste dispositivo."
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Storing attachments"
+msgstr "Guardando anexos"
+
 #: ../../apps/web/src/components/calendar/calendar-list.tsx
 msgid "Subscribe in another app"
 msgstr "Assinar em outro app"
@@ -5546,6 +5735,10 @@ msgstr "Tabela"
 #: ../../apps/web/src/components/tags/tag-filter.tsx
 msgid "Tag"
 msgstr "Etiqueta"
+
+#: ../../apps/web/src/components/docs/import-issues.tsx
+msgid "Tag “{subject}” is not a valid tag and was left out."
+msgstr "A etiqueta “{subject}” não é válida e foi deixada de fora."
 
 #: ../../apps/web/src/components/tags/tag-chip.tsx
 msgid "Tag {path}"
@@ -5706,6 +5899,10 @@ msgstr "Este não é um ID de item válido."
 msgid "That item no longer exists."
 msgstr "Este item não existe mais."
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The .zip is larger than 1 GiB."
+msgstr "O .zip passa de 1 GiB."
+
 #: ../../apps/web/src/components/ai/assistant-panel.tsx
 msgid "The assistant is turned off for this workspace."
 msgstr "O assistente está desativado neste espaço de trabalho."
@@ -5742,6 +5939,10 @@ msgstr "O link atual do feed deixa de funcionar até você gerar um novo."
 msgid "The current feed link stops working."
 msgstr "O link atual do feed deixa de funcionar."
 
+#: ../../apps/web/src/components/docs/new-doc-dialog.tsx
+msgid "The doc was imported, but some of its front matter could not be kept:"
+msgstr "O documento foi importado, mas parte do front matter não pôde ser mantida:"
+
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "The doc will be removed from the tree."
 msgstr "O documento será removido da árvore."
@@ -5765,6 +5966,18 @@ msgstr "O evento é removido do calendário para todos."
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "The file could not be uploaded."
 msgstr "Não foi possível enviar o arquivo."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The file is not a readable .zip archive."
+msgstr "O arquivo não é um .zip legível."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The file is not a vault .zip, or it is too large."
+msgstr "O arquivo não é um .zip de cofre ou é grande demais."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The import stopped on an unexpected error. Try again."
+msgstr "A importação parou por um erro inesperado. Tente de novo."
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "The key is stored sealed and is never shown again."
@@ -5839,9 +6052,33 @@ msgstr "A data final da repetição é anterior ao início."
 msgid "The task will be removed from its board."
 msgstr "A tarefa será removida do quadro."
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The vault has more than {VAULT_MAX_ENTRIES} files and folders."
+msgstr "O cofre tem mais de {VAULT_MAX_ENTRIES} arquivos e pastas."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The vault has more than {VAULT_MAX_NOTES} notes."
+msgstr "O cofre tem mais de {VAULT_MAX_NOTES} notas."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The vault holds a path that leads outside it."
+msgstr "O cofre contém um caminho que sai dele."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The vault is too large once unpacked."
+msgstr "O cofre é grande demais depois de descompactado."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The vault's folders are nested more than {VAULT_MAX_DEPTH} levels deep."
+msgstr "As pastas do cofre têm mais de {VAULT_MAX_DEPTH} níveis de aninhamento."
+
 #: ../../apps/web/src/components/calendar/confirm-dialogs.tsx
 msgid "The whole series."
 msgstr "A série inteira."
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "The workspace's storage is full."
+msgstr "O armazenamento do espaço de trabalho está cheio."
 
 #: ../../apps/web/src/components/actions/member-actions.ts
 msgid "Their account and access are removed."
@@ -6248,6 +6485,10 @@ msgstr "Desafixado"
 msgid "Unread"
 msgstr "Não lidas"
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Unresolved links"
+msgstr "Links não resolvidos"
+
 #: ../../apps/web/src/components/actions/message-actions.ts
 msgid "Unsave"
 msgstr "Remover dos salvos"
@@ -6320,6 +6561,10 @@ msgstr "Limite de envio por arquivo: {0}"
 msgid "Upload logo"
 msgstr "Enviar logo"
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Uploading…"
+msgstr "Enviando…"
+
 #: ../../apps/web/src/components/actions/task-actions.ts
 #: ../../apps/web/src/components/board/hooks.ts
 #: ../../apps/web/src/components/list/task-labels.ts
@@ -6352,6 +6597,18 @@ msgstr "Usado"
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 msgid "Uses"
 msgstr "Usos"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Vault .zip file"
+msgstr "Arquivo .zip do cofre"
+
+#: ../../apps/web/src/components/docs/vault-export.ts
+msgid "Vault downloaded."
+msgstr "Cofre baixado."
+
+#: ../../apps/web/src/components/docs/vault-menu.tsx
+msgid "Vault import and export"
+msgstr "Importar e exportar cofres"
 
 #: ../../apps/web/src/components/docs/properties-panel.tsx
 msgid "Verified"
@@ -6430,6 +6687,10 @@ msgstr "Aguardando outro editor pausar neste bloco…"
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Waiting for approval"
 msgstr "Aguardando aprovação"
+
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Waiting to start"
+msgstr "Aguardando para começar"
 
 #: ../../apps/web/src/components/actions/task-actions.ts
 #: ../../apps/web/src/components/task-panel/task-panel.tsx
@@ -6531,6 +6792,10 @@ msgstr "Configurações do espaço de trabalho salvas"
 msgid "Workspace teams"
 msgstr "Equipes do espaço de trabalho"
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "Writing notes"
+msgstr "Gravando notas"
+
 #: ../../apps/web/src/components/calendar/recurrence-fields.tsx
 msgid "Yearly"
 msgstr "Anualmente"
@@ -6567,6 +6832,10 @@ msgstr "Você passa a ser administrador. Isso só pode ser desfeito pelo novo pr
 msgid "You can comment on this document but not edit it."
 msgstr "Você pode comentar neste documento, mas não editá-lo."
 
+#: ../../apps/web/src/components/docs/vault-import-dialog.tsx
+msgid "You can no longer add docs there."
+msgstr "Você não pode mais adicionar documentos ali."
+
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "You can read this document. Ask an editor to change it."
 msgstr "Você pode ler este documento. Peça a um editor para alterá-lo."
@@ -6584,6 +6853,7 @@ msgid "You do not have permission to do that."
 msgstr "Você não tem permissão para isso."
 
 #: ../../apps/web/src/components/actions/shared.ts
+#: ../../apps/web/src/components/docs/vault-export.ts
 msgid "You don't have permission to do that."
 msgstr "Você não tem permissão para fazer isso."
 

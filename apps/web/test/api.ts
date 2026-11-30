@@ -7,7 +7,7 @@
 export interface ApiRequest {
   readonly method: string
   readonly url: URL
-  /** The parsed JSON body, if any. */
+  /** The parsed JSON body, or the `FormData` of a multipart upload, if any. */
   readonly body: unknown
 }
 
@@ -26,11 +26,12 @@ export const serveApi = (next: ApiHandler) => {
 
 const fakeFetch = async (input: string | URL | Request, init?: RequestInit) => {
   const request = new Request(input, init)
-  const text = await request.text()
+  const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data") === true
+  const text = multipart ? "" : await request.text()
   const recorded: ApiRequest = {
     method: request.method,
     url: new URL(request.url),
-    body: text === "" ? undefined : JSON.parse(text),
+    body: multipart ? await request.formData() : text === "" ? undefined : JSON.parse(text),
   }
   apiRequests.push(recorded)
   return (

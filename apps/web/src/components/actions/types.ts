@@ -62,6 +62,7 @@ export type EntityTarget =
       readonly projectKey?: string | undefined
       readonly onRename?: (() => void) | undefined
       readonly onNewSubDoc?: (() => void) | undefined
+      readonly onImportVault?: (() => void) | undefined
       readonly onOpenSide?: (() => void) | undefined
       readonly onOpenTab?: (() => void) | undefined
       readonly onOpenProperties?: (() => void) | undefined
