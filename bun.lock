@@ -105,7 +105,10 @@
         "tailwindcss": "4.3.5",
         "vite": "8.3.8",
         "vite-plugin-pwa": "2.0.0",
+        "workbox-expiration": "7.4.1",
         "workbox-precaching": "7.4.1",
+        "workbox-routing": "7.4.1",
+        "workbox-strategies": "7.4.1",
       },
     },
     "packages/application": {
