@@ -546,7 +546,7 @@ export const createTask = Command.make("task.create", {
           description: (description ?? null) as JsonNode | null,
           field: input.tags,
         })
-        yield* setEntityTags(id, tagged.tags)
+        yield* setEntityTags(id, board.projectId, tagged.tags)
       }
       yield* watch(id, userId)
       if (description !== undefined && description !== null) {
@@ -653,7 +653,7 @@ export const updateTask = Command.make("task.update", {
           input.labels.filter((id) => !current.includes(id)),
         )
       }
-      if (tagged !== undefined) yield* setEntityTags(input.taskId, tagged.tags)
+      if (tagged !== undefined) yield* setEntityTags(input.taskId, state.projectId, tagged.tags)
 
       const nextTitle = input.title ?? state.title
       const version = yield* touchEntity(input.taskId, {

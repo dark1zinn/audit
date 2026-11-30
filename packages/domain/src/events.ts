@@ -48,6 +48,11 @@ export const ProfileUpdated = Schema.TaggedStruct("ProfileUpdated", { ...base, u
  * actor, which the reader may not be allowed to see.
  */
 export const BacklinksChanged = Schema.TaggedStruct("BacklinksChanged", base)
+/**
+ * The tags `entityId` (a doc or task) carries changed. Sent to workspace subscribers who may read
+ * the entity, so open tag views refresh; it names no tag, which would tell about the entity.
+ */
+export const TagsChanged = Schema.TaggedStruct("TagsChanged", base)
 
 /** Project lifecycle, access and settings. `entityId` is the project id. */
 export const ProjectChanged = Schema.TaggedStruct("ProjectChanged", {
@@ -213,6 +218,7 @@ export const DomainEvent = Schema.Union([
   WorkspaceUpdated,
   ProfileUpdated,
   BacklinksChanged,
+  TagsChanged,
   ProjectChanged,
   BoardChanged,
   TaskChanged,

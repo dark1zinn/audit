@@ -22,17 +22,28 @@ import type { JsonNode } from "@audit/editor/json"
 import { extractTags, unlinkTags } from "@audit/editor/tags"
 import { Effect } from "effect"
 import { loadDoc } from "../docs/read.ts"
+import { emit } from "../trail.ts"
 import { TagStore } from "./ports.ts"
 
-/** Makes the tags of `entityId` exactly `wanted`. */
-export const setEntityTags = (entityId: EntityId, wanted: ReadonlyArray<string>) =>
+/**
+ * Makes the tags of `entityId` (in `projectId`, null for a space doc) exactly `wanted`, and
+ * announces a change with `TagsChanged` so open tag views refresh.
+ */
+export const setEntityTags = (
+  entityId: EntityId,
+  projectId: ProjectId | null,
+  wanted: ReadonlyArray<string>,
+) =>
   Effect.gen(function* () {
     const store = yield* TagStore
     const current = new Set(yield* store.listEntityTags(entityId))
     const next = new Set(wanted)
     const add = [...next].filter((path) => !current.has(path))
     const remove = [...current].filter((path) => !next.has(path))
-    if (add.length > 0 || remove.length > 0) yield* store.changeEntityTags(entityId, add, remove)
+    if (add.length > 0 || remove.length > 0) {
+      yield* store.changeEntityTags(entityId, add, remove)
+      yield* emit({ _tag: "TagsChanged", entityId, projectId, actorId: null, version: null })
+    }
     return { add, remove }
   })
 
@@ -49,7 +60,10 @@ export const propertyTags = (properties: DocProperties): string[] => {
 export const syncDocTags = (docId: DocId, json: JsonNode) =>
   Effect.gen(function* () {
     const doc = yield* loadDoc(docId)
-    yield* setEntityTags(docId, [...extractTags(json), ...propertyTags(doc.properties)])
+    yield* setEntityTags(docId, doc.projectId, [
+      ...extractTags(json),
+      ...propertyTags(doc.properties),
+    ])
   })
 
 /**

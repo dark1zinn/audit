@@ -6,6 +6,10 @@ import {
   setDocRestricted,
 } from "@audit/application/docs/commands"
 import { exportDoc, saveDocContent } from "@audit/application/docs/content"
+import { EventBus } from "@audit/application/shared/event-bus"
+import { CurrentActor } from "@audit/domain/actor"
+import type { DomainEvent } from "@audit/domain/events"
+import { Effect } from "effect"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { search, switchDocs } from "@audit/application/search/queries"
@@ -243,6 +247,32 @@ describe("task tags: the description's #tags and the tag field are one set", () 
     expect(board.columns.flatMap((column) => column.tasks.map((card) => card.id))).toEqual([a.id])
     expect(board.columns.reduce((sum, column) => sum + column.taskCount, 0)).toBe(1)
     expect(b.tags).toEqual(["area"])
+  })
+})
+
+describe("tag changes and other content writers", () => {
+  test("a tag change announces TagsChanged naming the entity, not the tag", async () => {
+    const task = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "Ann" }))
+    const published: Array<DomainEvent> = []
+    await database.runtime.runPromise(
+      Effect.gen(function* () {
+        const bus = yield* EventBus
+        const capturing = EventBus.of({
+          ...bus,
+          publish: (events) => Effect.sync(() => published.push(...events)),
+        })
+        yield* updateTask
+          .execute({ taskId: task.id as TaskId, tags: ["announced"] })
+          .pipe(Effect.provideService(EventBus, capturing))
+        // Saving the same set again changes nothing and announces nothing.
+        yield* updateTask
+          .execute({ taskId: task.id as TaskId, tags: ["announced"] })
+          .pipe(Effect.provideService(EventBus, capturing))
+      }).pipe(Effect.provideService(CurrentActor, owner.actor)),
+    )
+    expect(published.filter((event) => event._tag === "TagsChanged")).toEqual([
+      { _tag: "TagsChanged", entityId: task.id, projectId, actorId: null, version: null },
+    ])
   })
 })
 

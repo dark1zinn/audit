@@ -44,6 +44,7 @@ const workspaceEvents: Partial<Record<DomainEvent["_tag"], true>> = {
   TeamsChanged: true,
   WorkspaceUpdated: true,
   ProfileUpdated: true,
+  TagsChanged: true,
 }
 
 /** Event kinds announcing a soft deletion, after which `entity.read` fails for everyone. */

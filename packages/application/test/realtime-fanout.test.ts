@@ -164,4 +164,26 @@ describe("realtime fan-out", () => {
     expect(kinds(workspace.received)).toEqual(["renamed"])
     expect(kinds(open.received)).toEqual(["edited", "comment_created", "renamed"])
   })
+
+  test("a tag change reaches workspace subscribers who can read the entity, and no one else", async () => {
+    const { roles, publish, subscribe } = harness()
+    roles.set(`${ana}:${task}`, "viewer")
+    const reader = await subscribe(ana, ["workspace"])
+    const outsider = await subscribe(ben, ["workspace"])
+    roles.set(`${ben}:${doc}`, "viewer")
+    const tagsChanged = (entityId: EntityId): DomainEvent => ({
+      _tag: "TagsChanged",
+      entityId,
+      projectId: null,
+      actorId: null,
+      version: null,
+    })
+    await publish(tagsChanged(task))
+    // Ben can read the doc: its change arriving alone shows the task's was held back.
+    await publish(tagsChanged(doc))
+    await eventually(() => reader.received.length > 0 && outsider.received.length > 0)
+
+    expect(reader.received.map((event) => event.entityId)).toEqual([task])
+    expect(outsider.received.map((event) => event.entityId)).toEqual([doc])
+  })
 })
