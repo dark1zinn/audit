@@ -24,17 +24,18 @@ export const cleanRichDoc = (input: unknown, field: string, kind: RichDocKind) =
   })
 
 /**
- * A clean doc from Markdown. Markdown longer than a stored doc's JSON may be is refused before it
- * is parsed: its text alone would make the doc too large.
+ * A clean doc (or message body, `kind`) from Markdown. Markdown longer than the stored JSON may be
+ * is refused before it is parsed: its text alone would make the document too large.
  */
 export const markdownDoc = (
   markdown: string,
   field: string,
+  kind: RichDocKind = "doc",
 ): Effect.Effect<JsonNode, ValidationError> =>
   Effect.suspend(() =>
-    markdown.length > RICH_DOC_LIMITS.doc.chars
+    markdown.length > RICH_DOC_LIMITS[kind].chars
       ? Effect.fail(new ValidationError({ message: "document is too large", field }))
-      : cleanRichDoc(markdownToJson(markdown), field, "doc"),
+      : cleanRichDoc(markdownToJson(markdown), field, kind),
   )
 
 /** Images and link marks: the only things cleaning drops (everything else is kept or refused). */

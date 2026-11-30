@@ -21,6 +21,7 @@ import type { ToolRequirements } from "./requirements.ts"
 import { findTool, toolkit } from "./tools.ts"
 import { Transactions } from "../shared/transactions.ts"
 import { visibleHistory } from "./history.ts"
+import { writtenReply } from "./links.ts"
 import { estimateTokens, reportedTokens, reserveUsage, settleUsage, type Tokens } from "./usage.ts"
 import type { ProviderConfig } from "@audit/domain/ai/provider"
 
@@ -64,6 +65,11 @@ const systemPrompt = (locale: string) =>
     `You are the workspace assistant. Answer in the user's interface language (${locale}).`,
     "Read data with the read tools. For changes call the write tools: they create proposals that",
     "the user must approve. Never say a change happened unless a tool reported it was approved.",
+    "Write your replies and every text you give a tool in Markdown: $…$ for math, `> [!note]`",
+    "callouts. Link workspace items with wikilinks by the exact name a tool showed you:",
+    "[[Doc title]], [[Doc title#Heading]], [[ENG-142]] for a task key, [[@Person name]],",
+    "[[~channel]]. The workspace turns each into a link to the item the user can see; a name it",
+    "cannot find stays plain. Never put ids in links.",
   ].join(" ")
 
 const textOf = (parts: ReadonlyArray<AiPartRow>) =>
@@ -220,7 +226,8 @@ const steps = (
           outputTokens: usage.outputTokens,
         }
         const assistantParts: Array<AiPartRow> = [
-          ...(text.length > 0 ? [{ type: "text" as const, text }] : []),
+          // Wikilinks resolve for the person: the stored reply renders them as live links.
+          ...(text.length > 0 ? [{ type: "text" as const, text: yield* writtenReply(text) }] : []),
           ...calls.map((call) => ({
             type: "tool-call" as const,
             callId: call.id,

@@ -37,6 +37,16 @@ Proposals expire after 24 hours. You receive an inbox notification when a propos
 Two tools can be approved automatically if you add them to **Auto-approve tools** in your
 preferences: `link_entities` and `draft_message`. All other tools always need your approval.
 
+## Links the assistant writes
+
+The assistant writes its replies, task descriptions, messages and document edits in the
+[Markdown dialect](./markdown.md), linking items as `[[Doc title]]`, `[[Doc title#Heading]]`,
+`[[ENG-142]]`, `[[@Person]]` or `[[~channel]]`. The server resolves each name among what you can
+see (docs: same folder first, then the project, then the workspace), so a link always points at a
+real item. A name that matches nothing you can see, or several equally close items, stays an
+unresolved link; an id the model wrote itself is kept only when you can see that item. Approving a
+document edit checks the links again with your permissions.
+
 ## One-shot actions
 
 - **Docs**: rewrite, summarize, translate, fix grammar. Output is text you can copy.

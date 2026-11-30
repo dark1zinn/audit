@@ -129,6 +129,10 @@ const writeTool = <I>(spec: {
 const Title = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(300))
 const Body = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8000))
 
+/** How every text a write tool takes is written; the server resolves the links. */
+const MARKDOWN_NOTE =
+  "Text is Markdown; link workspace items as [[Doc title]], [[Doc title#Heading]], [[ENG-142]], [[@Person]] or [[~channel]]."
+
 /** No-input tools need an explicit empty object schema; a bare empty struct breaks OpenAI tools. */
 const EmptyParams = Schema.Record(Schema.String, Schema.Never)
 
@@ -180,7 +184,7 @@ export const readTools: ReadonlyArray<ReadTool> = [
 export const writeTools: ReadonlyArray<WriteTool> = [
   writeTool({
     name: "create_task",
-    description: "Propose creating a task in a board column. Needs a person's approval.",
+    description: `Propose creating a task in a board column. Needs a person's approval. ${MARKDOWN_NOTE}`,
     input: Schema.Struct({
       columnId: ColumnId,
       title: Title,
@@ -191,7 +195,7 @@ export const writeTools: ReadonlyArray<WriteTool> = [
   }),
   writeTool({
     name: "update_task",
-    description: "Propose changing a task's title or description.",
+    description: `Propose changing a task's title or description. ${MARKDOWN_NOTE}`,
     input: Schema.Struct({
       taskId: TaskId,
       title: Schema.optionalKey(Title),
@@ -230,8 +234,7 @@ export const writeTools: ReadonlyArray<WriteTool> = [
   }),
   writeTool({
     name: "propose_doc_edit",
-    description:
-      "Propose replacing a document's content with the given Markdown. Shows a text diff; nothing changes until approved.",
+    description: `Propose replacing a document's content with the given Markdown. Shows a text diff; nothing changes until approved. ${MARKDOWN_NOTE}`,
     input: Schema.Struct({
       docId: DocId,
       markdown: Schema.String.check(Schema.isMaxLength(2_000_000)),
@@ -253,7 +256,7 @@ export const writeTools: ReadonlyArray<WriteTool> = [
   }),
   writeTool({
     name: "draft_message",
-    description: "Post a message to a channel. Always needs the user's approval.",
+    description: `Post a message to a channel. Always needs the user's approval. ${MARKDOWN_NOTE}`,
     input: Schema.Struct({ channelId: ChannelId, text: Body }),
     autoApprovable: false,
     prepare: Commands.draftMessageRequest,
