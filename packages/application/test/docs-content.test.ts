@@ -202,6 +202,64 @@ describe("doc content", () => {
     expect(exported.body).toContain("**world**")
   })
 
+  test("portable export shows live titles and heading text, but only for targets the exporter sees", async () => {
+    const roadmap = await createOwnedDoc("Roadmap")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      saveDocContent.execute({
+        docId: roadmap,
+        ydocState: jsonToState({
+          type: "doc",
+          content: [
+            {
+              type: "heading",
+              attrs: { level: 2, id: "g1" },
+              content: [{ type: "text", text: "Goals" }],
+            },
+          ],
+        }),
+      }),
+    )
+    const secret = await createOwnedDoc("Secret reorg")
+    await runAs(
+      database,
+      owner.actor,
+    )(setDocRestricted.execute({ docId: secret, restricted: true }))
+    const link = (targetId: string, title: string, anchor: string | null) => ({
+      type: "wikilink",
+      attrs: { targetType: "doc", targetId, anchor, title, alias: null },
+    })
+    const docId = await createOwnedDoc("Linking")
+    await runAs(
+      database,
+      owner.actor,
+    )(
+      saveDocContent.execute({
+        docId,
+        ydocState: jsonToState({
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                link(roadmap, "Old roadmap", "g1"),
+                { type: "text", text: " " },
+                link(secret, "Stale title", null),
+              ],
+            },
+          ],
+        }),
+      }),
+    )
+    const byOwner = await runAs(database, owner.actor)(exportDoc(docId, "md"))
+    expect(byOwner.body).toBe("[[Roadmap#Goals]] [[Secret reorg]]\n")
+    // The member cannot see the restricted doc: its stored title stays, nothing new is revealed.
+    const byMember = await runAs(database, member.actor)(exportDoc(docId, "md"))
+    expect(byMember.body).toBe("[[Roadmap#Goals]] [[Stale title]]\n")
+  })
+
   test("lossless export round-trips ids that portable export leaves out", async () => {
     // A target the importer can see: carried ids of hidden or missing docs are not kept.
     const target = await createOwnedDoc("Roadmap")

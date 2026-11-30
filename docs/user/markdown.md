@@ -7,7 +7,9 @@ is GFM plus Obsidian syntax, with one audit addition: HTML comments that carry i
 There are two export modes:
 
 - **Portable** (the default) is plain Markdown that Obsidian, GitHub and other tools read. Links are
-  written as `[[Title]]`, mentions as `@name`, and block ids only when something links to them.
+  written as `[[Title]]` with the target's current title and heading text (a task's key), mentions
+  as `@name`, and block ids only when something links to them. A link to something you cannot see
+  keeps the title stored in the doc.
 - **Lossless** adds `<!--audit:…-->` comments with every id. Importing lossless output gives back
   exactly the same document, and exporting that document again gives the same bytes.
 

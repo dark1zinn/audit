@@ -15,7 +15,8 @@ import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/do
 import { NotFound, ValidationError } from "@audit/domain/errors"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
-import { jsonToMarkdown } from "@audit/editor/markdown"
+import { extractLinks } from "@audit/editor/links"
+import { jsonToMarkdown, type LinkTarget } from "@audit/editor/markdown"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, readState, replaceContent } from "@audit/editor/ydoc"
 import { createHash } from "node:crypto"
@@ -25,6 +26,7 @@ import { cleanRichDoc, droppedContent } from "../rich-text.ts"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, touchEntity } from "../entities.ts"
+import { resolveEntities } from "../references.ts"
 import { resolveLinkTitles, resolveSameNoteLinks, syncDocLinks, vetLinkTargets } from "./links.ts"
 import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
@@ -230,8 +232,49 @@ const slugOf = (title: string) => {
 }
 
 /**
+ * Portable export's link text: the current title (a task's key) and heading text of each target
+ * the exporter can see. A target they cannot see, or a deleted one, keeps the title stored in the
+ * doc, which its readers already have, so nothing new is revealed.
+ */
+const liveLinkText = (json: JsonNode) =>
+  Effect.gen(function* () {
+    const reads = yield* DocsReads
+    const links = extractLinks(json)
+    const ids = [
+      ...new Set(links.flatMap((link) => (link.targetId === null ? [] : [link.targetId]))),
+    ] as EntityId[]
+    const refs = yield* resolveEntities(ids)
+    const visible = (id: string) => {
+      const ref = refs[id]
+      return ref !== undefined && !ref.restricted && !ref.deleted ? ref : undefined
+    }
+    const headings = new Map<string, ReadonlyMap<string, string>>()
+    for (const link of links) {
+      const id = link.targetId
+      if (id === null || link.anchor === null || headings.has(id) || visible(id)?.type !== "doc") {
+        continue
+      }
+      const anchors = yield* reads.listAnchors(id as DocId)
+      headings.set(
+        id,
+        new Map(
+          anchors.filter((row) => row.kind === "heading").map((row) => [row.anchorId, row.text]),
+        ),
+      )
+    }
+    return {
+      resolveTitle: ({ targetType, targetId }: LinkTarget) => {
+        const ref = targetId === null ? undefined : visible(targetId)
+        return targetType === "task" ? (ref?.key ?? ref?.title) : ref?.title
+      },
+      resolveAnchor: ({ targetId, anchor }: LinkTarget & { readonly anchor: string }) =>
+        targetId === null ? undefined : headings.get(targetId)?.get(anchor),
+    }
+  })
+
+/**
  * Renders the doc as Markdown (`portable` by default, or `lossless` with every id) or HTML.
- * Links show the titles stored in the doc, which its readers can already see.
+ * Portable links show their targets' current titles where the exporter may see them.
  */
 export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode = "portable") =>
   Effect.gen(function* () {
@@ -241,10 +284,11 @@ export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode
     const json: JsonNode = isJsonNode(row.content) ? row.content : EMPTY_DOC
     const slug = slugOf(row.title)
     if (format === "md") {
+      const live = mode === "portable" ? yield* liveLinkText(json) : {}
       return {
         filename: `${slug}.md`,
         contentType: "text/markdown; charset=utf-8",
-        body: jsonToMarkdown(json, { mode }),
+        body: jsonToMarkdown(json, { mode, docId, ...live }),
       } satisfies ExportedDoc
     }
     const title = row.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
