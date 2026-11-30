@@ -23374,8 +23374,22 @@
                             "sourceTitle": {
                               "type": "string"
                             },
-                            "kind": {
-                              "type": "string"
+                            "kinds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "mention",
+                                  "link",
+                                  "embed",
+                                  "blocks",
+                                  "relates",
+                                  "duplicates",
+                                  "scheduled_for",
+                                  "wikilink",
+                                  "tag"
+                                ]
+                              }
                             },
                             "snippet": {
                               "type": "string"
@@ -23388,7 +23402,7 @@
                             "sourceId",
                             "sourceType",
                             "sourceTitle",
-                            "kind",
+                            "kinds",
                             "snippet",
                             "updatedAt"
                           ],

@@ -6,6 +6,7 @@ import type { EntityId } from "@audit/domain/ids"
 import { docHref } from "../../lib/entity-links.ts"
 import { EmptyState, ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { backlinksQuery } from "./queries.ts"
+import { BacklinkKinds } from "./backlink-kinds.tsx"
 
 interface BacklinksPanelProps {
   readonly entityId: EntityId
@@ -29,10 +30,12 @@ export const BacklinksPanel = ({ entityId, projectKey }: BacklinksPanelProps) =>
         .filter((group) => group.items.length > 0)
         .map((group) => (
           <section key={group.type} className="space-y-2">
-            <h3 className="text-xs font-medium uppercase text-muted-foreground">{group.type}</h3>
+            <h3 className="text-xs font-medium uppercase text-muted-foreground">
+              {group.type} <span className="tabular-nums">({group.items.length})</span>
+            </h3>
             <ul className="space-y-2">
               {group.items.map((item) => (
-                <li key={`${item.sourceId}-${item.kind}`} className="rounded-md border p-2 text-sm">
+                <li key={item.sourceId} className="rounded-md border p-2 text-sm">
                   {item.sourceType !== "doc" ? (
                     <span className="font-medium">{item.sourceTitle}</span>
                   ) : (
@@ -42,7 +45,8 @@ export const BacklinksPanel = ({ entityId, projectKey }: BacklinksPanelProps) =>
                     >
                       {item.sourceTitle}
                     </Link>
-                  )}
+                  )}{" "}
+                  <BacklinkKinds kinds={item.kinds} />
                   {item.snippet !== "" && (
                     <p className="mt-1 text-xs text-muted-foreground">{item.snippet}</p>
                   )}

@@ -12,6 +12,7 @@ import { EmptyState, ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { backlinksQuery } from "./queries.ts"
 import { useEditorDoc } from "./outline-pane.tsx"
 import { UnlinkedMentions } from "./unlinked-mentions.tsx"
+import { BacklinkKinds } from "./backlink-kinds.tsx"
 
 const SectionTitle = ({ children }: { readonly children: ReactNode }) => (
   <h3 className="text-xs font-medium uppercase text-muted-foreground">{children}</h3>
@@ -82,6 +83,7 @@ export const LinksPane = ({
       <section className="space-y-2" aria-label={t`Linked mentions`}>
         <SectionTitle>
           <Trans>Linked mentions</Trans>
+          {linked.length > 0 && <span className="ml-1 tabular-nums">({linked.length})</span>}
         </SectionTitle>
         {backlinks.isPending ? (
           <LoadingRows />
@@ -96,8 +98,9 @@ export const LinksPane = ({
         ) : (
           <ul className="flex flex-col items-start gap-2">
             {linked.map((item) => (
-              <li key={`${item.sourceId}-${item.kind}`} className="max-w-full">
+              <li key={item.sourceId} className="flex max-w-full items-center gap-2">
                 <EntityChip id={item.sourceId} type={item.sourceType} label={item.sourceTitle} />
+                <BacklinkKinds kinds={item.kinds} />
               </li>
             ))}
           </ul>

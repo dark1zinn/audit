@@ -259,8 +259,9 @@ export const resolveEntities = (ids: ReadonlyArray<EntityId>) =>
   })
 
 /**
- * Live sources the caller can see that reference `entityId`, grouped by source type. A source
- * linking several headings or blocks of the target is listed once per kind.
+ * Live sources the caller can see that reference `entityId`, grouped by source type. Each source is
+ * listed once, with every kind of reference it makes (a doc that links and embeds the target is one
+ * item with both kinds) and the snippet of its most recent one.
  */
 export const backlinks = (entityId: EntityId) =>
   Effect.gen(function* () {
@@ -269,17 +270,22 @@ export const backlinks = (entityId: EntityId) =>
     const [target] = yield* store.filterVisible(actor, [entityId])
     if (target === undefined) return []
     const rows = yield* store.listBacklinkSources(actor, entityId)
-    const groups = new Map<string, Backlink[]>()
-    const listed = new Set<string>()
+    const sources = new Map<
+      string,
+      { readonly row: BacklinkSource; readonly kinds: ReferenceKind[] }
+    >()
     for (const row of rows) {
-      const key = `${row.sourceId}\u0000${row.kind}`
-      if (listed.has(key)) continue
-      listed.add(key)
+      const listed = sources.get(row.sourceId)
+      if (listed === undefined) sources.set(row.sourceId, { row, kinds: [row.kind] })
+      else if (!listed.kinds.includes(row.kind)) listed.kinds.push(row.kind)
+    }
+    const groups = new Map<string, Backlink[]>()
+    for (const { row, kinds } of sources.values()) {
       const item: Backlink = {
         sourceId: row.sourceId,
         sourceType: row.sourceType,
         sourceTitle: row.sourceTitle,
-        kind: row.kind,
+        kinds,
         snippet: row.snippet ?? "",
         updatedAt: row.updatedAt,
       }

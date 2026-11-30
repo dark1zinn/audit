@@ -3,6 +3,7 @@ import { ResourceRole } from "../roles.ts"
 import { PrincipalInput, RevokeAccessInput } from "../projects/schema.ts"
 import { CommentId, DocId, DocVersionId, EntityId, ProjectId, UserId } from "../ids.ts"
 import { RichDoc } from "../tasks/schema.ts"
+import { ReferenceKind } from "../entity.ts"
 
 /** The workspace-wide doc space: one `space` entity, created by migration. Parent of space docs. */
 export const WORKSPACE_SPACE_ID = "018f0000-0000-7000-8000-000000000001" as EntityId
@@ -372,11 +373,14 @@ export const ResolveEntitiesInput = Schema.Struct({
 })
 export type ResolveEntitiesInput = typeof ResolveEntitiesInput.Type
 
+/** A source referencing the target, listed once however many ways it does. */
 export const Backlink = Schema.Struct({
   sourceId: EntityId,
   sourceType: Schema.String,
   sourceTitle: Schema.String,
-  kind: Schema.String,
+  /** Every way the source references the target (mention, wikilink, embed, …), each once. */
+  kinds: Schema.Array(ReferenceKind),
+  /** The text around the source's most recent reference. */
   snippet: Schema.String,
   updatedAt: Schema.Date,
 })

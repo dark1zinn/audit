@@ -896,6 +896,10 @@ msgstr "Blank"
 msgid "Block"
 msgstr "Block"
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "blocks"
+msgstr "blocks"
+
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Blocks"
 msgstr "Blocks"
@@ -2118,6 +2122,10 @@ msgstr "Due from"
 msgid "Due on or after"
 msgstr "Due on or after"
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "duplicates"
+msgstr "duplicates"
+
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Duplicates"
 msgstr "Duplicates"
@@ -2259,6 +2267,10 @@ msgstr "Embedding model (optional)"
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Embedding provider"
 msgstr "Embedding provider"
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "embeds"
+msgstr "embeds"
 
 #: ../../apps/web/src/components/docs/embed.tsx
 msgid "Embeds stop at three levels."
@@ -3076,6 +3088,10 @@ msgstr "Linked items"
 msgid "Linked mentions"
 msgstr "Linked mentions"
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "links"
+msgstr "links"
+
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Links"
 msgstr "Links"
@@ -3290,6 +3306,10 @@ msgstr "Mention a person"
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 msgid "Mention type"
 msgstr "Mention type"
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "mentions"
+msgstr "mentions"
 
 #: ../../apps/web/src/components/docs/links-pane.tsx
 msgid "Mentions and [[links]] in this doc appear here."
@@ -4708,6 +4728,10 @@ msgstr "Rejected"
 msgid "Rejects passwords found in known breaches. Minimum length is {MIN_PASSWORD_LENGTH} characters."
 msgstr "Rejects passwords found in known breaches. Minimum length is {MIN_PASSWORD_LENGTH} characters."
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "relates to"
+msgstr "relates to"
+
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Relates to"
 msgstr "Relates to"
@@ -5044,6 +5068,10 @@ msgstr "Saving…"
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Scan the code with your authenticator app, or enter this key:"
 msgstr "Scan the code with your authenticator app, or enter this key:"
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "schedules"
+msgstr "schedules"
 
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
@@ -5518,6 +5546,10 @@ msgstr "Tag"
 #: ../../apps/web/src/components/tags/tag-chip.tsx
 msgid "Tag {path}"
 msgstr "Tag {path}"
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "tags"
+msgstr "tags"
 
 #: ../../apps/web/src/components/graph/global-graph.tsx
 #: ../../apps/web/src/components/graph/graph-view.tsx

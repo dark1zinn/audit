@@ -218,7 +218,7 @@ describe("embeds", () => {
 
     const groups = await runAs(database, member.actor)(backlinks(target))
     expect(groups.flatMap((group) => group.items)).toEqual([
-      expect.objectContaining({ sourceId: source, sourceTitle: "Onboarding", kind: "embed" }),
+      expect.objectContaining({ sourceId: source, sourceTitle: "Onboarding", kinds: ["embed"] }),
     ])
   })
 })

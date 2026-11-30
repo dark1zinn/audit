@@ -841,6 +841,10 @@ msgstr ""
 msgid "Block"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "blocks"
+msgstr ""
+
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Blocks"
 msgstr ""
@@ -2041,6 +2045,10 @@ msgstr ""
 msgid "Due on or after"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "duplicates"
+msgstr ""
+
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Duplicates"
 msgstr ""
@@ -2177,6 +2185,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Embedding provider"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "embeds"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/embed.tsx
@@ -2983,6 +2995,10 @@ msgstr ""
 msgid "Linked mentions"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "links"
+msgstr ""
+
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Links"
 msgstr ""
@@ -3192,6 +3208,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 msgid "Mention type"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "mentions"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/links-pane.tsx
@@ -4542,6 +4562,10 @@ msgstr ""
 msgid "Rejects passwords found in known breaches. Minimum length is {MIN_PASSWORD_LENGTH} characters."
 msgstr ""
 
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "relates to"
+msgstr ""
+
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Relates to"
 msgstr ""
@@ -4868,6 +4892,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Scan the code with your authenticator app, or enter this key:"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "schedules"
 msgstr ""
 
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
@@ -5338,6 +5366,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/tags/tag-chip.tsx
 msgid "Tag {path}"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/backlink-kinds.tsx
+msgid "tags"
 msgstr ""
 
 #: ../../apps/web/src/components/graph/global-graph.tsx

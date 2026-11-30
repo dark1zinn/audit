@@ -171,7 +171,8 @@ in the backlinks panel. Chat shows an embed as a link.
 ## Organizing
 
 The document tree shows nested documents. Reorder with move up and move down, nest or un-nest, or
-drag and drop. The backlinks panel lists documents and tasks that link to the current document.
+drag and drop. The backlinks panel lists documents and tasks that link to the current document,
+each once, with how it refers to it (for example "links, embeds") and the count per section.
 
 ## Comments
 

@@ -139,12 +139,12 @@ describe("doc links and anchors", () => {
       { anchor_id: "e1", kind: "block", text: "Roadmap", position: 2 },
     ])
 
-    // The target lists the source once per kind, though it links three times.
+    // The target lists the source once, with both kinds, though it links three times.
     const groups = await runAs(database, owner.actor)(backlinks(target))
     const listed = groups.flatMap((group) =>
-      group.items.map((item) => `${item.sourceId}:${item.kind}`),
+      group.items.map((item) => [item.sourceId, item.kinds.toSorted()]),
     )
-    expect(listed.toSorted()).toEqual([`${source}:embed`, `${source}:wikilink`])
+    expect(listed).toEqual([[source, ["embed", "wikilink"]]])
 
     // Renaming the heading keeps its anchor; dropping the links drops their rows.
     await save(owner, source, [heading("h1", "Plan, revised"), paragraph(text("plain"))])
