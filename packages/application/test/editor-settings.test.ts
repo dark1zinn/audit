@@ -74,6 +74,10 @@ const eventually = async (check: () => boolean) => {
   for (let i = 0; i < 400 && !check(); i++) await Bun.sleep(5)
 }
 
+/** Whether a subscriber received an event of this kind. */
+const seen = (watcher: { received: Array<DomainEvent> }, tag: DomainEvent["_tag"]) =>
+  watcher.received.some((event) => event._tag === tag)
+
 describe("workspace source-mode switch", () => {
   test("is off by default", async () => {
     for (const person of [owner, member]) {
@@ -199,8 +203,6 @@ describe("personal source-mode opt-in", () => {
       )(updateEditorPrefs.execute({ sourceMode: true, vimKeys: true }))
       // A workspace event both receive, after which theirs would have arrived too.
       await runAs(database, admin.actor)(updateEditor.execute({ sourceMode: false }))
-      const seen = (watcher: { received: Array<DomainEvent> }, tag: DomainEvent["_tag"]) =>
-        watcher.received.some((event) => event._tag === tag)
       await eventually(() => seen(mine, "WorkspaceUpdated") && seen(theirs, "WorkspaceUpdated"))
       expect(mine.received.filter((event) => event._tag === "PreferencesChanged")).toMatchObject([
         { userId: member.userId },
