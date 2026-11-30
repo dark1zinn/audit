@@ -13,7 +13,8 @@ const EDGES = 10_000
  *
  * - drawn within 10 s of navigation, layout settled within 60 s;
  * - wall-clock median frame under 50 ms while panning and while zooming (CI: 16.7 ms);
- * - an arrow key moving the focus within 200 ms (CI: at most 65 ms);
+ * - arrow keys: the JavaScript each key costs (its handler and focus commit, then the Sigma
+ *   renders it caused) under 50 ms, and the wall-clock median under 100 ms (CI: 25–31 ms);
  * - the JavaScript in each frame (the traced `graph:render`, `graph:layout-apply` and other
  *   `graph:*` entries) at p95 under 50 ms and at most 250 ms.
  *
@@ -23,6 +24,12 @@ const EDGES = 10_000
  * on the CPU (and the GPU process, shader compilation or GC around it), which a real GPU does in
  * milliseconds. Long frames whose traced JavaScript is under `TRIVIAL_JS_MS` are printed as
  * "rasteriser/compositor (software WebGL on CI)".
+ *
+ * Key latency is wall-clock too, so a key pressed while such a frame is being rasterised waits
+ * for it: on CI one arrow key took 235 ms while the others took 25–31 ms, in a run with 2,367 ms
+ * and 1,133 ms rasteriser frames. So each key is budgeted on its JavaScript, measured in the page
+ * from the keydown's dispatch to the focus commit (one task, no frame in between) plus the traced
+ * `graph:render` work until the next key; only the median of the wall-clock times is budgeted.
  */
 const BUDGET = {
   firstDrawMs: 10_000,
@@ -30,7 +37,8 @@ const BUDGET = {
   frameMedianMs: 50,
   frameJsP95Ms: 50,
   frameJsMaxMs: 250,
-  keyMs: 200,
+  keyJsMs: 50,
+  keyMedianMs: 100,
 }
 
 /** Frames longer than this are listed with what ran in them. */
@@ -49,6 +57,12 @@ interface TraceEntry {
   readonly ms: number
   readonly moving?: boolean
   readonly events?: ReadonlyArray<string>
+}
+
+/** A keydown's dispatch and the commit of the focus it moved (page clock). */
+interface KeyEvent {
+  readonly start: number
+  committed?: number
 }
 
 const nodeId = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`
@@ -145,15 +159,30 @@ test("a graph of 5,000 nodes stays interactive", async ({ page }) => {
   const zoomFrames = await zooming
 
   await view.focus()
+  // Each keydown's dispatch, and when its new focus reached the DOM (a MutationObserver callback
+  // runs in the same task as React's commit, so no frame or rasterisation falls in between).
+  const recorded = await view.evaluateHandle((element) => {
+    const keys: KeyEvent[] = []
+    window.addEventListener("keydown", () => keys.push({ start: performance.now() }), {
+      capture: true,
+    })
+    new MutationObserver(() => {
+      const last = keys.at(-1)
+      if (last !== undefined && last.committed === undefined) last.committed = performance.now()
+    }).observe(element, { attributes: true, attributeFilter: ["data-focused"] })
+    return keys
+  })
   await view.press("Home")
+  const arrows = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "ArrowRight"]
   const keyMs: number[] = []
-  for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "ArrowRight"]) {
+  for (const key of arrows) {
     const before = (await view.getAttribute("data-focused")) ?? ""
     const pressed = Date.now()
     await view.press(key)
-    await expect(view).not.toHaveAttribute("data-focused", before, { timeout: BUDGET.keyMs * 4 })
+    await expect(view).not.toHaveAttribute("data-focused", before, { timeout: 2000 })
     keyMs.push(Date.now() - pressed)
   }
+  const keyEvents = (await recorded.jsonValue()).slice(-arrows.length)
 
   const trace = await page.evaluate(() =>
     performance.getEntriesByType("measure").flatMap((entry): TraceEntry[] => {
@@ -220,6 +249,16 @@ test("a graph of 5,000 nodes stays interactive", async ({ page }) => {
 
   const interaction = [...panFrames, ...zoomFrames]
   const frameJs = interaction.map(jsIn)
+  /** Each key's JavaScript: dispatch to focus commit, then the renders until the next key. */
+  const keyJsMs = keyEvents.map((key, index) => {
+    if (key.committed === undefined) return Number.POSITIVE_INFINITY
+    const until = keyEvents[index + 1]?.start ?? Number.POSITIVE_INFINITY
+    const renders = trace
+      .filter((entry) => entry.name === "graph:render")
+      .filter((entry) => entry.start >= key.start && entry.start < until)
+      .reduce((sum, entry) => sum + entry.ms, 0)
+    return Math.round((key.committed - key.start + renders) * 10) / 10
+  })
   const numbers = {
     nodes: graph.nodes.length,
     edges: graph.edges.length,
@@ -235,6 +274,7 @@ test("a graph of 5,000 nodes stays interactive", async ({ page }) => {
       .filter((frame) => frame.jsMs < TRIVIAL_JS_MS)
       .map((frame) => frame.frameMs),
     keyMs,
+    keyJsMs,
   }
   console.log(`graph performance: ${JSON.stringify(numbers)}`)
   console.log(`graph long frames while panning: ${JSON.stringify(panLong)}`)
@@ -246,5 +286,6 @@ test("a graph of 5,000 nodes stays interactive", async ({ page }) => {
   expect(percentile(ms(zoomFrames), 0.5)).toBeLessThan(BUDGET.frameMedianMs)
   expect(numbers.frameJsP95Ms).toBeLessThan(BUDGET.frameJsP95Ms)
   expect(numbers.frameJsMaxMs).toBeLessThan(BUDGET.frameJsMaxMs)
-  for (const key of keyMs) expect(key).toBeLessThan(BUDGET.keyMs)
+  expect(percentile(keyMs, 0.5)).toBeLessThan(BUDGET.keyMedianMs)
+  for (const js of keyJsMs) expect(js).toBeLessThan(BUDGET.keyJsMs)
 })
