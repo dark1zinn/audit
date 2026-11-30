@@ -24,6 +24,7 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppMyTasksRouteImport } from './routes/_app.my-tasks'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppTagsRouteImport } from './routes/_app.tags'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as AppChatSavedRouteImport } from './routes/_app._chat.saved'
 import { Route as AppChatThreadsRouteImport } from './routes/_app._chat.threads'
@@ -135,6 +136,11 @@ const AppSearchRoute = AppSearchRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTagsRoute = AppTagsRouteImport.update({
+  id: '/tags',
+  path: '/tags',
   getParentRoute: () => AppRoute,
 } as any)
 const JoinTokenRoute = JoinTokenRouteImport.update({
@@ -350,6 +356,7 @@ export interface FileRoutesByFullPath {
   '/my-tasks': typeof AppMyTasksRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/tags': typeof AppTagsRoute
   '/join/$token': typeof JoinTokenRoute
   '/saved': typeof AppChatSavedRoute
   '/threads': typeof AppChatThreadsRoute
@@ -403,6 +410,7 @@ export interface FileRoutesByTo {
   '/my-tasks': typeof AppMyTasksRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/tags': typeof AppTagsRoute
   '/join/$token': typeof JoinTokenRoute
   '/saved': typeof AppChatSavedRoute
   '/threads': typeof AppChatThreadsRoute
@@ -459,6 +467,7 @@ export interface FileRoutesById {
   '/_app/my-tasks': typeof AppMyTasksRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/tags': typeof AppTagsRoute
   '/join/$token': typeof JoinTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/_chat/saved': typeof AppChatSavedRoute
@@ -516,6 +525,7 @@ export interface FileRouteTypes {
     | '/my-tasks'
     | '/search'
     | '/settings'
+    | '/tags'
     | '/join/$token'
     | '/saved'
     | '/threads'
@@ -569,6 +579,7 @@ export interface FileRouteTypes {
     | '/my-tasks'
     | '/search'
     | '/settings'
+    | '/tags'
     | '/join/$token'
     | '/saved'
     | '/threads'
@@ -624,6 +635,7 @@ export interface FileRouteTypes {
     | '/_app/my-tasks'
     | '/_app/search'
     | '/_app/settings'
+    | '/_app/tags'
     | '/join/$token'
     | '/_app/'
     | '/_app/_chat/saved'
@@ -781,6 +793,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tags': {
+      id: '/_app/tags'
+      path: '/tags'
+      fullPath: '/tags'
+      preLoaderRoute: typeof AppTagsRouteImport
       parentRoute: typeof AppRoute
     }
     '/join/$token': {
@@ -1183,6 +1202,7 @@ interface AppRouteChildren {
   AppMyTasksRoute: typeof AppMyTasksRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppTagsRoute: typeof AppTagsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDocsDocIdRoute: typeof AppDocsDocIdRoute
   AppPKeyRoute: typeof AppPKeyRouteWithChildren
@@ -1199,6 +1219,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMyTasksRoute: AppMyTasksRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppTagsRoute: AppTagsRoute,
   AppIndexRoute: AppIndexRoute,
   AppDocsDocIdRoute: AppDocsDocIdRoute,
   AppPKeyRoute: AppPKeyRouteWithChildren,

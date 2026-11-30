@@ -40,6 +40,7 @@ import {
   CircleCheck,
   FileText,
   FolderKanban,
+  Hash,
   Home,
   Inbox,
   Keyboard,
@@ -132,6 +133,7 @@ function MainNav() {
     { to: "/my-tasks", label: t`My tasks`, icon: CircleCheck, badge: 0 },
     { to: "/chat", label: t`Chat`, icon: MessagesSquare, badge: chatUnread },
     { to: "/docs", label: t`Docs`, icon: FileText, badge: 0 },
+    { to: "/tags", label: t`Tags`, icon: Hash, badge: 0 },
     { to: "/calendar", label: t`Calendar`, icon: Calendar, badge: 0 },
   ] as const
 
