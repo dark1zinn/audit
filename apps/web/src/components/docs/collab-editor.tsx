@@ -136,6 +136,28 @@ export const DocEditor = (props: DocEditorProps) => {
   )
 }
 
+/**
+ * Why the document is read-only: the reader chose reading mode (and can switch back), can only
+ * comment, or can only read.
+ */
+export const ReadOnlyNotice = ({
+  role,
+  canEdit,
+}: {
+  readonly role: ResourceRole
+  readonly canEdit: boolean
+}) => (
+  <output className="bg-muted mb-3 block rounded-md p-2 text-sm">
+    {canEdit ? (
+      <Trans>Reading mode. Choose Edit to change this document.</Trans>
+    ) : role === "commenter" ? (
+      <Trans>You can comment on this document but not edit it.</Trans>
+    ) : (
+      <Trans>You can read this document. Ask an editor to change it.</Trans>
+    )}
+  </output>
+)
+
 const LiveEditor = (
   props: DocEditorProps & { readonly ydoc: Y.Doc; readonly provider: HocuspocusProvider },
 ) => {
@@ -150,7 +172,8 @@ const LiveEditor = (
   const internalEditorRef = useRef<Editor | null>(null)
   const editorRef = props.editorRef ?? internalEditorRef
   const { provider, ydoc, docId, role, user, onEditor, onPresence } = props
-  const writable = canWrite(role) && scope !== "readonly" && props.reading !== true
+  const editable = canWrite(role) && scope !== "readonly"
+  const writable = editable && props.reading !== true
 
   useEffect(() => {
     const onAuth = ({ scope: next }: { scope: "read-write" | "readonly" }) => setScope(next)
@@ -448,15 +471,7 @@ const LiveEditor = (
 
   return (
     <div className="relative">
-      {!writable && (
-        <output className="bg-muted mb-3 block rounded-md p-2 text-sm">
-          {role === "commenter" ? (
-            <Trans>You can comment on this document but not edit it.</Trans>
-          ) : (
-            <Trans>You can read this document. Ask an editor to change it.</Trans>
-          )}
-        </output>
-      )}
+      {!writable && <ReadOnlyNotice role={role} canEdit={editable} />}
       {error !== null && (
         <p role="alert" className="text-destructive text-sm">
           {error}

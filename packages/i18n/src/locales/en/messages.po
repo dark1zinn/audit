@@ -4150,6 +4150,10 @@ msgstr "Reactivate"
 msgid "Read"
 msgstr "Read"
 
+#: ../../apps/web/src/components/docs/collab-editor.tsx
+msgid "Reading mode. Choose Edit to change this document."
+msgstr "Reading mode. Choose Edit to change this document."
+
 #: ../../apps/web/src/routes/_app.admin.maintenance.tsx
 msgid "Rebalance all boards"
 msgstr "Rebalance all boards"
