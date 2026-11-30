@@ -43,6 +43,8 @@ import { useWikilinkPicker, WikilinkPickerMenu } from "../mentions/wikilink-pick
 import { TagInput } from "../tags/tag-input.ts"
 import { TagPickerMenu, useTagPicker } from "../tags/tag-picker.tsx"
 import { WikilinkScopeContext } from "../mentions/wikilink-chip.tsx"
+import { EmbedPicker } from "../mentions/embed-picker.ts"
+import { EmbedScope } from "./embed.tsx"
 import { WikilinkInput } from "../mentions/wikilink-query.ts"
 import { anchorsQuery, docQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
@@ -363,21 +365,37 @@ const LiveEditor = (
       keywords: ["ticket", "issue"],
       run: (_editor, range) => setTaskDialog({ range }),
     },
+    {
+      key: "embed",
+      title: t`Embed doc or section`,
+      keywords: ["transclude", "include", "note", "heading"],
+      // Types the trigger, so the ![[ picker opens with its doc, heading and block rows.
+      run: (editor, range) => editor.chain().focus().deleteRange(range).insertContent("![[").run(),
+    },
   ]
 
   const picker = useMentionPicker()
   const tags = useTagPicker()
   const docTitle = useQuery(docQuery(docId)).data?.title ?? ""
+  const createDoc = async (title: string) => {
+    const doc = await callApi((api) =>
+      api.docs.create({ payload: { parentId: props.parentId, title } }),
+    )
+    return { id: doc.id, title: doc.title }
+  }
   const wikilink = useWikilinkPicker({
     docId,
     docTitle,
     editor: () => editorRef.current,
-    onCreateDoc: async (title) => {
-      const doc = await callApi((api) =>
-        api.docs.create({ payload: { parentId: props.parentId, title } }),
-      )
-      return { id: doc.id, title: doc.title }
-    },
+    onCreateDoc: createDoc,
+  })
+  const embed = useWikilinkPicker({
+    docId,
+    docTitle,
+    editor: () => editorRef.current,
+    onCreateDoc: createDoc,
+    picker: EmbedPicker,
+    files: true,
   })
   const links = useLinkNavigation()
   const queryClient = useQueryClient()
@@ -390,6 +408,7 @@ const LiveEditor = (
         wikilink.extension,
         tags.extension,
         TagInput,
+        embed.extension,
         WikilinkInput,
         MentionShortcuts,
         links,
@@ -561,11 +580,14 @@ const LiveEditor = (
         onChange={pickFile}
       />
       <WikilinkScopeContext value={{ docId, canResolve: writable }}>
-        <EditorContent editor={editor} />
+        <EmbedScope docId={docId}>
+          <EditorContent editor={editor} />
+        </EmbedScope>
       </WikilinkScopeContext>
       {slash !== null && <SlashMenu state={slash} />}
       <MentionPickerMenu picker={picker} />
       <WikilinkPickerMenu picker={wikilink} />
+      <WikilinkPickerMenu picker={embed} />
       <TagPickerMenu picker={tags} />
       {selectionState !== null && !selectionState.empty && (
         <div className="mt-2 flex flex-wrap gap-2">

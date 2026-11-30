@@ -19,7 +19,7 @@ import { usePopupPlacement } from "./popup-position.ts"
 import { parseWikilinkQuery } from "./wikilink-query.ts"
 
 /** What a row links to: an entity type, or a heading or block of a doc. */
-export type WikilinkRowKind = Exclude<WikilinkTarget, "file"> | "heading" | "block"
+export type WikilinkRowKind = WikilinkTarget | "heading" | "block"
 
 /** One row of the menu: a link target, or the offer to create a doc named after the query. */
 export type WikilinkRow =
@@ -33,8 +33,9 @@ export type WikilinkRow =
 
 /** Search result types a wikilink can point at. */
 const LINKABLE: ReadonlyArray<string> = ["doc", "task", "user", "channel", "event"]
-const isLinkable = (type: string): type is Exclude<WikilinkTarget, "file"> =>
-  LINKABLE.includes(type)
+/** Files are linkable only where the picker lists them (`![[` embeds stored files). */
+const isLinkable = (type: string, files: boolean): type is WikilinkTarget =>
+  LINKABLE.includes(type) || (files && type === "file")
 
 const ANCHOR_ROWS = 20
 const ALIAS_ROWS = 5
@@ -49,6 +50,8 @@ export interface WikilinkPickerOptions {
   readonly onCreateDoc: (title: string) => Promise<{ readonly id: string; readonly title: string }>
   /** The trigger extension the hook drives; default `WikilinkPicker` (`![[` passes its own). */
   readonly picker?: PickerExtension<WikilinkItem>
+  /** Lists stored files the caller can see too (the `![[` picker). Default false. */
+  readonly files?: boolean
 }
 
 export interface WikilinkPickerState {
@@ -71,7 +74,7 @@ const matches = (text: string, needle: string) => text.toLowerCase().includes(ne
  */
 export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPickerState {
   const { t } = useLingui()
-  const { docId, docTitle, editor, onCreateDoc, picker = WikilinkPicker } = options
+  const { docId, docTitle, editor, onCreateDoc, picker = WikilinkPicker, files = false } = options
   const [trigger, setTrigger] = useState<PickerTrigger<WikilinkItem> | null>(null)
   const [index, setIndex] = useState(0)
   const keyHandler = useRef<(event: KeyboardEvent) => boolean>(() => false)
@@ -164,7 +167,7 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
   const hits =
     parsed.kind === "search" ? (found.data ?? []) : typed ? (people.data?.hits ?? []) : []
   const targetRows: ReadonlyArray<WikilinkRow> = hits.flatMap((hit) =>
-    isLinkable(hit.type)
+    isLinkable(hit.type, files)
       ? [
           {
             kind: "target" as const,
@@ -285,6 +288,7 @@ export function WikilinkPickerMenu({ picker }: { readonly picker: WikilinkPicker
     user: t`Person`,
     channel: t`Channel`,
     event: t`Event`,
+    file: t`File`,
     heading: t`Heading`,
     block: t`Block`,
   }

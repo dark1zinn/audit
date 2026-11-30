@@ -56,6 +56,8 @@ export interface PickerConfig<Item> {
    */
   readonly allow?: (text: string, before: string) => boolean
   readonly node: (item: Item) => JSONContent
+  /** The node is a block: it replaces the trigger's now-empty paragraph, with no space after it. */
+  readonly block?: boolean
 }
 
 /**
@@ -89,6 +91,10 @@ export const createPickerExtension = <Item>(config: PickerConfig<Item>): PickerE
             ) ?? true,
           items: () => [],
           command: ({ editor, range, props }) => {
+            if (config.block === true) {
+              editor.chain().focus().deleteRange(range).insertContent(config.node(props)).run()
+              return
+            }
             editor
               .chain()
               .focus()
