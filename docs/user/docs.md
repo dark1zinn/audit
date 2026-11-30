@@ -113,6 +113,26 @@ document header shows **Source** next to **Edit** and **Read**, per tab.
   until you fix it.
 - When the workspace switch is turned off, every open source-mode tab returns to live preview.
 
+## Links between documents
+
+Type `[[` to link a document, task, person, channel or event. `[[Doc#` lists that document's
+headings and `[[Doc#^` its blocks; `[[#` and `[[#^` list the headings and blocks of the document
+you are in, `[[@` people and `[[~` channels. `|` sets the text the link shows: `[[Roadmap|the plan]]`.
+
+Links show the target's current title (and `Title › Heading` for a heading), so renaming a
+document or a heading never breaks them. Hovering a document link previews the linked section.
+A target you cannot open shows **Restricted item**. Clicking a link opens the document at the
+heading or block; a link within the same document scrolls to it.
+
+A link to a document that does not exist yet (`[[Not yet written]]`) is dimmed. In a document you
+can edit, click it and choose **Create “Not yet written”**: audit links an existing document with
+that title or alias if you can see one (nearest folder first), otherwise creates it next to the
+current document, and then resolves every such link in the documents you can edit.
+
+**Aliases**, set in the properties panel (comma-separated, up to 20), are other names a document
+answers to: `[[Alias]]` finds it in the `[[` menu, the quick switcher and on import, and the link
+keeps the document's real title.
+
 ## Tags
 
 Docs and tasks share one tag space. Type `#` and a name (`#release`, nested as `#area/sub-tag`)
