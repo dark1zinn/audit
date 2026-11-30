@@ -127,5 +127,5 @@ export const rrf = (
   }
   return [...scores.entries()]
     .map(([key, score]) => ({ key, score }))
-    .sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .toSorted((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
