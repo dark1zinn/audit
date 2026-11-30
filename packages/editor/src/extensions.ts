@@ -24,6 +24,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state"
 import type { EditorView } from "@tiptap/pm/view"
 import StarterKit from "@tiptap/starter-kit"
+import { ySyncPluginKey } from "@tiptap/y-tiptap"
 
 /** A user, team, task, doc, message, event or project, referenced inline by id. */
 export const Mention = Node.create({
@@ -494,8 +495,10 @@ export const BlockId = UniqueID.extend({
       },
       appendTransaction: (transactions, oldState, newState) => {
         if (!transactions.some((transaction) => transaction.docChanged)) return null
-        // Remote edits and the initial sync carry the ids their authors assigned.
-        if (transactions.some((transaction) => transaction.getMeta("y-sync$") !== undefined)) {
+        // Remote edits and the initial sync carry the ids their authors assigned. Compared by key
+        // object: the key's string ("y-sync$", "y-sync$1", …) depends on how many y-prosemirror
+        // copies registered a "y-sync" key first (the Hocuspocus transformer brings one).
+        if (transactions.some((transaction) => transaction.getMeta(ySyncPluginKey) !== undefined)) {
           return null
         }
         if (storage.swept !== true) {
