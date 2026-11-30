@@ -119,6 +119,13 @@
     line-height: inherit;
     opacity: 0;
   }
+  /* The glyph is drawn by CSS so it never joins the heading's text; the button's label names it. */
+  .rich-text .fold-toggle::before {
+    content: "▾" / "";
+  }
+  .rich-text .fold-toggle[aria-expanded="false"]::before {
+    content: "▸" / "";
+  }
   .rich-text aside[data-callout] > .fold-toggle {
     inset-inline-start: auto;
     inset-inline-end: 0.5em;

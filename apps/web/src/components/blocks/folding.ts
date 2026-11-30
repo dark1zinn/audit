@@ -78,7 +78,6 @@ const toggleButton = (view: EditorView, blockKey: string, folded: boolean, label
   button.contentEditable = "false"
   button.setAttribute("aria-expanded", String(!folded))
   button.setAttribute("aria-label", folded ? t`Unfold ${label}` : t`Fold ${label}`)
-  button.textContent = folded ? "▸" : "▾"
   button.addEventListener("mousedown", (event) => event.preventDefault())
   button.addEventListener("click", () => setFold(view, blockKey, !folded))
   return button

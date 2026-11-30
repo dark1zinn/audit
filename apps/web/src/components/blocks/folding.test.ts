@@ -60,7 +60,7 @@ const open = (storageKey: string | null = KEY, editable = true) => {
 const visible = (editor: Editor) =>
   [...editor.view.dom.children]
     .filter((element) => !element.classList.contains("fold-hidden"))
-    .map((element) => element.textContent?.replace(/[▸▾]/g, ""))
+    .map((element) => element.textContent)
 
 const toggle = (editor: Editor, label: string) => {
   const button = [...editor.view.dom.querySelectorAll<HTMLButtonElement>(".fold-toggle")].find(
