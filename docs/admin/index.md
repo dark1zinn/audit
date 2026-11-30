@@ -137,7 +137,9 @@ they stay private to their participants. See [ADR 0003](../decisions/0003-admin-
 ## Personal daily notes
 
 Daily notes are private to the person who keeps them; owners and admins do not see them in the doc
-tree, search or the quick switcher. **Members → Open personal notes** lists a member's notes
+tree, search, the quick switcher, the access review, the workspace export, AI answers or the audit
+trail (including after a deleted note is purged). Their owner's own data export includes them, and
+deleting a member deletes their notes. **Members → Open personal notes** lists a member's notes
 (listing them is recorded as `admin.private_docs_listed`). Opening one shows a read-only view that
 says "You are reading this personal note as an administrator. Access is logged." Every open is
 recorded in the audit trail as `admin.read_private`.

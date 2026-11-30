@@ -79,12 +79,14 @@ const workspaceAdmin = (userId: SQL) => sql`exists (select 1 from workspace_memb
  * True when the user is a workspace owner or admin and an entity of `type` in project `projectId`
  * is project content (a project, or anything carrying `project_id`) or a doc, restricted or not.
  * DMs, non-project channels and personal calendars carry no `project_id` and are not docs, so they
- * stay private. For rows whose entity is gone (purged trail subjects): live entities use
- * `adminManaged`, which also covers what sits under a doc.
+ * stay private, and so do a person's private docs, which `meta` (a trail row's) marks `personal`.
+ * For rows whose entity is gone (purged trail subjects): live entities use `adminManaged`, which
+ * also covers what sits under a doc.
  */
-export const adminManagedKind = (userId: SQL, type: SQL, projectId: SQL) => sql`(
+export const adminManagedKind = (userId: SQL, type: SQL, projectId: SQL, meta: SQL) => sql`(
   ${workspaceAdmin(userId)}
   and (${type} = 'project' or ${projectId} is not null or ${type} = 'doc')
+  and (${meta} ->> 'personal') is distinct from 'true'
 )`
 
 /**

@@ -7,6 +7,7 @@ import { retrieveContext } from "@audit/application/ai/retrieval"
 import { syncEntity } from "@audit/application/ai/sync"
 import { createDoc } from "@audit/application/docs/commands"
 import { saveDocContent } from "@audit/application/docs/content"
+import { openDailyNote } from "@audit/application/docs/daily"
 import { addMembers } from "@audit/application/chat/commands"
 import {
   createProject,
@@ -237,6 +238,30 @@ describe("retrieval no-leak", () => {
     )
     expect(insider.map((chunk) => chunk.entityId)).toContain(secretTaskId)
   })
+
+  test("a personal daily note reaches retrieval for its owner only, never workspace admins", async () => {
+    const note = await runAs(database, member.actor)(openDailyNote({ date: "2027-02-01" }))
+    await runAs(
+      database,
+      member.actor,
+    )(
+      saveDocContent.execute({
+        docId: note.id,
+        ydocState: jsonToState(paragraph("Pangolin ledger reconciliation thoughts")),
+      }),
+    )
+    await runWith(system, modelsWith(quiet), syncEntity(note.id as EntityId))
+    const found = async (actor: Actor) =>
+      (
+        await runWith(
+          actor,
+          modelsWith(quiet),
+          retrieveContext("Pangolin ledger", {}, { limit: 10 }),
+        )
+      ).map((chunk) => chunk.entityId as string)
+    expect(await found(member.actor)).toContain(note.id)
+    expect(await found(owner.actor)).not.toContain(note.id)
+  })
 })
 
 describe("embedding sync", () => {
@@ -398,6 +423,44 @@ describe("doc upkeep", () => {
       }),
     )
     expect(suggestions).toHaveLength(0)
+  })
+
+  test("a personal daily note is never a source for a doc that admins read", async () => {
+    const note = await runAs(database, member.actor)(openDailyNote({ date: "2027-02-02" }))
+    await runAs(
+      database,
+      member.actor,
+    )(
+      saveDocContent.execute({
+        docId: note.id,
+        ydocState: jsonToState(paragraph("Sprint 12 moved to Monday, privately.")),
+      }),
+    )
+    const doc = await runAs(
+      database,
+      member.actor,
+    )(createDoc.execute({ parentId: spaceId, title: "Team plan" }))
+    const docId = doc.id as DocId
+    await runAs(
+      database,
+      member.actor,
+    )(
+      saveDocContent.execute({
+        docId,
+        ydocState: jsonToState(paragraph("Sprint 12 is due Friday.")),
+      }),
+    )
+    await database.superuser`
+      insert into "references" (source_id, target_id, kind) values (${docId}, ${note.id}, 'link')`
+
+    const prompts: Array<string> = []
+    const reply = (prompt: string): FakeReply => {
+      prompts.push(prompt)
+      return { text: JSON.stringify({ findings: [] }) }
+    }
+    await runWith(system, modelsWith(reply), reviewDoc(docId))
+    // The author can see the note, but the doc's other readers (admins included) cannot.
+    expect(prompts).toEqual([])
   })
 
   test("calls the model with no transaction open", async () => {
