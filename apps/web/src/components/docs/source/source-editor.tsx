@@ -122,7 +122,9 @@ export default function SourceEditor(props: SourceEditorProps) {
               queryClient,
               docId,
               docTitle: () => title.current,
-              currentDoc: () => ydocToJson(ydoc),
+              // The doc as the text has it (unsaved headings included), for `[[#` completion.
+              currentDoc: () =>
+                view === null ? ydocToJson(ydoc) : sourceSurface(view, ydoc).doc(),
             }),
             EditorState.readOnly.of(!writable),
             EditorView.editable.of(writable),

@@ -21,8 +21,8 @@ import type { DocAnchor } from "@audit/domain/docs/schema"
 import type { DocId } from "@audit/domain/ids"
 import type { WikilinkTarget } from "@audit/editor/extensions"
 import { extractAnchors } from "@audit/editor/links"
-import { toSource } from "@audit/editor/source"
-import { quickFindQuery, searchResultsQuery } from "../../../lib/search.ts"
+import { jsonToMarkdown } from "@audit/editor/markdown"
+import { docSwitchQuery, quickFindQuery, searchResultsQuery } from "../../../lib/search.ts"
 import { parseWikilinkQuery } from "../../mentions/wikilink-query.ts"
 import { anchorsQuery } from "../queries.ts"
 import type { JsonNode } from "@audit/editor/json"
@@ -156,13 +156,19 @@ export interface WikilinkSourceItem {
   readonly title: string
 }
 
-/** The lossless Markdown of one wikilink, as source mode writes it (title, then its hidden ids). */
-export const wikilinkSource = (item: WikilinkSourceItem): string => {
+/**
+ * The lossless Markdown of one wikilink, as source mode writes it (title, then its hidden ids). A
+ * heading anchor shows `anchorText`, the heading's text, rather than its id.
+ */
+export const wikilinkSource = (item: WikilinkSourceItem, anchorText?: string): string => {
   const doc: JsonNode = {
     type: "doc",
     content: [{ type: "paragraph", content: [{ type: "wikilink", attrs: { ...item } }] }],
   }
-  return toSource(doc).trim()
+  return jsonToMarkdown(doc, {
+    mode: "lossless",
+    resolveAnchor: ({ anchor }) => (anchor === item.anchor ? anchorText : undefined),
+  }).trim()
 }
 
 const LINKABLE: Record<string, true> = {
@@ -194,13 +200,17 @@ export const wikilinkCompletion =
     if (typed === null) return null
     const open = typed.text.indexOf("[[") + 2
     const parsed = parseWikilinkQuery(typed.text.slice(open))
-    if (parsed.kind === "none") return null
     const closing = context.state.sliceDoc(context.pos, context.pos + 2) === "]]" ? 2 : 0
-    const option = (label: string, type: string, item: WikilinkSourceItem): Completion => ({
+    const option = (
+      label: string,
+      type: string,
+      item: WikilinkSourceItem,
+      anchorText?: string,
+    ): Completion => ({
       label,
       type,
       apply: (view, _completion, _from, to) => {
-        const link = wikilinkSource(item)
+        const link = wikilinkSource(item, anchorText)
         const insert = typed.text.startsWith("!") ? `!${link}` : link
         view.dispatch({
           changes: { from: typed.from, to: to + closing, insert },
@@ -209,33 +219,62 @@ export const wikilinkCompletion =
         })
       },
     })
-    if (parsed.kind === "search" || parsed.kind === "people") {
+    if (parsed.kind !== "anchor") {
+      // `[[@` and `[[~` search one type, as the picker does: people or channels.
       const hits =
         parsed.kind === "search"
           ? await queryClient.fetchQuery(quickFindQuery(parsed.text))
           : (
               await queryClient.fetchQuery(
-                searchResultsQuery({ q: parsed.text, types: "user", limit: 10 }),
+                searchResultsQuery({
+                  q: parsed.text,
+                  types: parsed.kind === "channel" ? "channel" : "user",
+                  limit: 10,
+                }),
               )
             ).hits
+      // Docs known by another name: linked by their title, showing the alias typed.
+      const aliased =
+        parsed.kind === "search" && parsed.text !== ""
+          ? (await queryClient.fetchQuery(docSwitchQuery(parsed.text))).filter(
+              (hit, at, all) =>
+                hit.match === "alias" &&
+                !hits.some((listed) => listed.entityId === hit.docId) &&
+                all.findIndex((other) => other.match === "alias" && other.docId === hit.docId) ===
+                  at,
+            )
+          : []
       return {
         from: typed.from + open,
         filter: false,
-        options: hits.flatMap((hit) =>
-          isLinkable(hit.type)
-            ? [
-                option(hit.title, hit.type, {
-                  targetType: hit.type,
-                  targetId: hit.entityId,
-                  anchor: null,
-                  alias: parsed.alias,
-                  title: hit.title,
-                }),
-              ]
-            : [],
-        ),
+        options: [
+          ...hits.flatMap((hit) =>
+            isLinkable(hit.type)
+              ? [
+                  option(hit.title, hit.type, {
+                    targetType: hit.type,
+                    targetId: hit.entityId,
+                    anchor: null,
+                    alias: parsed.alias,
+                    title: hit.title,
+                  }),
+                ]
+              : [],
+          ),
+          ...aliased.map((hit) =>
+            option(`${hit.text} (${hit.title})`, "doc", {
+              targetType: "doc",
+              targetId: hit.docId,
+              anchor: null,
+              alias: parsed.alias ?? hit.text,
+              title: hit.title,
+            }),
+          ),
+        ],
       }
     }
+    // `[[#` and `[[#^` (no doc), or the doc's own title: its headings and blocks as the text has
+    // them now, unsaved ones included.
     const inCurrent = parsed.doc === "" || parsed.doc.toLowerCase() === docTitle().toLowerCase()
     let found: { readonly id: string; readonly title: string }
     let anchors: ReadonlyArray<DocAnchor>
@@ -262,13 +301,18 @@ export const wikilinkCompletion =
         .filter((anchor) => anchor.kind === kind && anchor.text.toLowerCase().includes(needle))
         .slice(0, 20)
         .map((anchor) =>
-          option(anchor.text === "" ? `^${anchor.anchorId}` : anchor.text, kind, {
-            targetType: "doc",
-            targetId: found.id,
-            anchor: parsed.block ? `^${anchor.anchorId}` : anchor.anchorId,
-            alias: parsed.alias,
-            title: found.title,
-          }),
+          option(
+            anchor.text === "" ? `^${anchor.anchorId}` : anchor.text,
+            kind,
+            {
+              targetType: "doc",
+              targetId: found.id,
+              anchor: parsed.block ? `^${anchor.anchorId}` : anchor.anchorId,
+              alias: parsed.alias,
+              title: found.title,
+            },
+            parsed.block || anchor.text === "" ? undefined : anchor.text,
+          ),
         ),
     }
   }
