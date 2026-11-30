@@ -126,7 +126,7 @@ export const vetLinkTargets = (docId: DocId | null, json: JsonNode) =>
   })
 
 /** How close a candidate doc sits to the doc a link is in: same parent, same project, anywhere. */
-const closeness = (candidate: DocRow, placement: Placement) => {
+export const closeness = (candidate: DocRow, placement: Placement) => {
   if (candidate.parentId === placement.parentId) return 0
   if (candidate.projectId === placement.projectId) return 1
   return 2
@@ -182,7 +182,7 @@ export const resolveLinkTitles = (json: JsonNode, placement: Placement) =>
   })
 
 /** An anchor naming a heading by its text becomes the heading's id; others stay as they are. */
-const headingAnchor = (anchor: string | null, anchors: ReadonlyArray<DocAnchor>) => {
+export const headingAnchor = (anchor: string | null, anchors: ReadonlyArray<DocAnchor>) => {
   if (anchor === null || anchor.startsWith("^")) return anchor
   if (anchors.some((row) => row.anchorId === anchor)) return anchor
   const text = anchor.toLowerCase()

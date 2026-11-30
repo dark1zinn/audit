@@ -26,6 +26,8 @@ import {
   MarkdownMode,
   MoveDocInput,
   RenameDocInput,
+  ResolveDocLinkInput,
+  ResolvedDocLink,
   ResolveEntitiesInput,
   SetDocIconInput,
   SetDocRestrictedInput,
@@ -272,6 +274,18 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.get("anchors", "/api/docs/:docId/anchors", {
       ...docParams,
       success: Schema.Array(DocAnchor),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /**
+     * Create-on-click for an unresolved `[[Title]]` in the doc: links an existing doc with that
+     * title, or creates one beside the doc, and resolves every such link the caller may edit.
+     */
+    HttpApiEndpoint.post("resolveLink", "/api/docs/:docId/links/resolve", {
+      ...docParams,
+      payload: ResolveDocLinkInput,
+      success: ResolvedDocLink,
       error: CommandErrors,
     }),
   )

@@ -2,6 +2,7 @@
 import * as docCommands from "@audit/application/docs/commands"
 import * as docComments from "@audit/application/docs/comments"
 import * as docDaily from "@audit/application/docs/daily"
+import { resolveDocLink } from "@audit/application/docs/link-resolve"
 import * as docQueries from "@audit/application/docs/queries"
 import { Effect } from "effect"
 import type { GroupHandlers } from "../contract/handlers.ts"
@@ -57,4 +58,5 @@ export const docsHandlers: GroupHandlers<"docs", ServerServices> = {
   exportHtml: ({ params }) =>
     docQueries.exportDoc(params.docId, "html").pipe(Effect.map((exported) => exported.body)),
   anchors: ({ params }) => docQueries.listAnchors(params.docId),
+  resolveLink: ({ params, payload }) => resolveDocLink({ docId: params.docId, ...payload }),
 }

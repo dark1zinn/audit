@@ -157,6 +157,51 @@ const changeDoc = (args: {
     return toNode(yield* loadDoc(args.docId))
   })
 
+/**
+ * Creates a doc under `input.parentId` with its `doc.create` trail entry and event. The caller has
+ * checked `doc.create` on the parent.
+ */
+export const insertNewDoc = (input: typeof CreateDocInput.Type) =>
+  Effect.gen(function* () {
+    const store = yield* DocsStore
+    const userId = yield* currentUser("doc.create")
+    const scope = yield* scopeUnder(input.parentId)
+    const position = yield* positionAmong(input.parentId, input.afterId)
+    const id = yield* newId<DocId>()
+    yield* createEntity({
+      id,
+      type: "doc",
+      title: input.title,
+      parentId: input.parentId,
+      projectId: scope.projectId,
+    })
+    yield* store.insertDoc({
+      id,
+      parentDocId: scope.parentDocId,
+      projectId: scope.projectId,
+      position,
+      icon: input.icon ?? null,
+      ownerUserId: userId,
+    })
+    const doc = yield* loadDoc(id)
+    yield* record({
+      action: "doc.create",
+      entityId: id,
+      entityType: "doc",
+      projectId: scope.projectId,
+    })
+    yield* emit({
+      _tag: "DocChanged",
+      kind: "created",
+      docId: id,
+      entityId: id,
+      projectId: scope.projectId,
+      actorId: userId,
+      version: doc.version,
+    })
+    return toNode(doc)
+  })
+
 export const createDoc = Command.make("doc.create", {
   input: CreateDocInput,
   output: DocNode,
@@ -165,46 +210,7 @@ export const createDoc = Command.make("doc.create", {
       const authz = yield* Authz
       yield* authz.requireOn("doc.create", input.parentId)
     }),
-  run: (input) =>
-    Effect.gen(function* () {
-      const store = yield* DocsStore
-      const userId = yield* currentUser("doc.create")
-      const scope = yield* scopeUnder(input.parentId)
-      const position = yield* positionAmong(input.parentId, input.afterId)
-      const id = yield* newId<DocId>()
-      yield* createEntity({
-        id,
-        type: "doc",
-        title: input.title,
-        parentId: input.parentId,
-        projectId: scope.projectId,
-      })
-      yield* store.insertDoc({
-        id,
-        parentDocId: scope.parentDocId,
-        projectId: scope.projectId,
-        position,
-        icon: input.icon ?? null,
-        ownerUserId: userId,
-      })
-      const doc = yield* loadDoc(id)
-      yield* record({
-        action: "doc.create",
-        entityId: id,
-        entityType: "doc",
-        projectId: scope.projectId,
-      })
-      yield* emit({
-        _tag: "DocChanged",
-        kind: "created",
-        docId: id,
-        entityId: id,
-        projectId: scope.projectId,
-        actorId: userId,
-        version: doc.version,
-      })
-      return toNode(doc)
-    }),
+  run: insertNewDoc,
 })
 
 export const importDoc = Command.make("doc.import", {

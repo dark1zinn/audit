@@ -304,6 +304,18 @@ export const DocAnchor = Schema.Struct({
 })
 export type DocAnchor = typeof DocAnchor.Type
 
+/** Links the title an unresolved `[[Title]]` names: an existing doc, or a new one. */
+export const ResolveDocLinkInput = Schema.Struct({ title: DocTitle })
+export type ResolveDocLinkInput = typeof ResolveDocLinkInput.Type
+
+/** The doc unresolved links titled `title` now point at, and whether it was just created. */
+export const ResolvedDocLink = Schema.Struct({
+  docId: DocId,
+  title: Schema.String,
+  created: Schema.Boolean,
+})
+export type ResolvedDocLink = typeof ResolvedDocLink.Type
+
 /**
  * Entity lookup for mention and link chips. Invisible and missing entities both come back
  * `restricted`, untitled, so the two cannot be told apart.

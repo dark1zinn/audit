@@ -101,6 +101,14 @@ export interface ReferenceStoreShape {
     viewer: Actor,
     targetId: EntityId,
   ) => Effect.Effect<ReadonlyArray<BacklinkSource>>
+  /**
+   * Live docs `viewer` can see holding an unresolved wikilink or embed whose title is `title`,
+   * ignoring case.
+   */
+  readonly listUnresolvedSources: (
+    viewer: Actor,
+    title: string,
+  ) => Effect.Effect<ReadonlyArray<EntityId>>
 }
 
 export class ReferenceStore extends Context.Service<ReferenceStore, ReferenceStoreShape>()(
