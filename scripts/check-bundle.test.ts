@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gzipSync } from "node:zlib"
-import { measureShell, shellAssets } from "./check-bundle.ts"
+import { lazyLibrariesInShell, measureShell, shellAssets } from "./check-bundle.ts"
 
 const html = `<!doctype html><html><head>
 <script src="/theme-init.js"></script>
@@ -63,6 +63,31 @@ describe("app shell budget", () => {
     try {
       await Bun.write(join(dist, "index.html"), '<script type="module" src="/assets/gone.js">')
       await expect(measureShell(dist)).rejects.toThrow("/assets/gone.js")
+    } finally {
+      await rm(dist, { recursive: true, force: true })
+    }
+  })
+
+  test("KaTeX, Mermaid or DOMPurify in a shell file fails the check; in a lazy chunk it does not", async () => {
+    const dist = await mkdtemp(join(tmpdir(), "audit-bundle-"))
+    try {
+      await mkdir(join(dist, "assets"))
+      const files: Record<string, string> = {
+        "index.html":
+          '<script type="module" src="/assets/index.js"></script><link rel="modulepreload" href="/assets/vendor.js">',
+        "assets/index.js": 'import("./katex.js");throw new Error("KaTeX parse error: "+e)',
+        "assets/vendor.js": 'h.addHook("uponSanitizeElement",f)',
+        "assets/katex.js": "KaTeX parse error",
+        "assets/mermaid.js": "Syntax error in text",
+      }
+      for (const [path, content] of Object.entries(files))
+        await Bun.write(join(dist, path), content)
+      const leaked = await lazyLibrariesInShell(dist, await measureShell(dist))
+      expect(leaked).toEqual(["KaTeX in /assets/index.js", "DOMPurify in /assets/vendor.js"])
+
+      await Bun.write(join(dist, "assets/index.js"), 'import("./katex.js")')
+      await Bun.write(join(dist, "assets/vendor.js"), "export const vendor = 1")
+      expect(await lazyLibrariesInShell(dist, await measureShell(dist))).toEqual([])
     } finally {
       await rm(dist, { recursive: true, force: true })
     }

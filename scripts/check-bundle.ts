@@ -47,6 +47,31 @@ export const measureShell = async (dist: string): Promise<ReadonlyArray<ShellAss
   return assets
 }
 
+/**
+ * Heavy libraries that must only ever load on demand, each with a string found in its own code
+ * and nowhere else (an error message or API name it ships), so a minified chunk still shows it.
+ */
+export const LAZY_LIBRARIES: ReadonlyArray<{ readonly name: string; readonly marker: string }> = [
+  { name: "KaTeX", marker: "KaTeX parse error" },
+  { name: "Mermaid", marker: "Syntax error in text" },
+  { name: "DOMPurify", marker: "uponSanitizeElement" },
+]
+
+/** `library in path` for every lazy-only library whose code is in a shell file. */
+export const lazyLibrariesInShell = async (
+  dist: string,
+  assets: ReadonlyArray<ShellAsset>,
+): Promise<ReadonlyArray<string>> => {
+  const found: string[] = []
+  for (const { path } of assets) {
+    const text = await Bun.file(join(dist, path)).text()
+    for (const { name, marker } of LAZY_LIBRARIES) {
+      if (text.includes(marker)) found.push(`${name} in ${path}`)
+    }
+  }
+  return found
+}
+
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`
 
 if (import.meta.main) {
@@ -65,10 +90,14 @@ if (import.meta.main) {
     }
     console.log(`${kb(total).padStart(10)}  app shell, gzipped (budget ${kb(SHELL_BUDGET)})`)
   }
+  const leaked = await lazyLibrariesInShell(dist, assets)
+  for (const entry of leaked) {
+    console.error(`${entry}: this library must load on demand, not with the app shell.`)
+  }
   if (total > SHELL_BUDGET) {
     console.error(
       `The app shell is ${kb(total - SHELL_BUDGET)} over its ${kb(SHELL_BUDGET)} budget.`,
     )
-    process.exit(1)
   }
+  if (total > SHELL_BUDGET || leaked.length > 0) process.exit(1)
 }
