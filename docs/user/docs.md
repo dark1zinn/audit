@@ -35,6 +35,8 @@ descriptions and comments:
 | `---`                                              | Divider                                 |
 | `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` | Inline formatting                       |
 | `[text](https://…)`, or a pasted URL               | Link                                    |
+| `$x^2$` (also in chat)                             | Inline formula                          |
+| `$$` then Enter, or `$$x^2$$` on its own line      | Display formula                         |
 
 Pasting text that reads as Markdown inserts it formatted; text copied from a web page or another
 editor keeps its formatting, and plain sentences stay plain. Images from other sites become links,
@@ -45,6 +47,11 @@ text of a description or comment (toolbar).
 Links are underlined in the link colour. While editing, a click places the cursor in the link and
 Ctrl/⌘-click opens it; in reading mode and everywhere text is shown read-only, a click opens it.
 Links to pages of audit open in the app; other sites open in a new tab.
+
+Formulas are TeX, rendered with KaTeX. Click a formula (or select it and press Enter) to edit its
+source: Enter saves an inline formula, Ctrl/⌘+Enter a display formula (which previews as you type),
+Escape cancels, and saving an empty source removes the formula. A formula with a mistake shows its
+source in red with the error, and the rest of the document still renders.
 
 ## Organizing
 

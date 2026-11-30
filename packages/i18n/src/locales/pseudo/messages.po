@@ -1155,6 +1155,10 @@ msgstr ""
 msgid "Clear selection"
 msgstr ""
 
+#: ../../apps/web/src/components/blocks/math-node.tsx
+msgid "Click to edit the formula"
+msgstr ""
+
 #: ../ui/src/components/ui/dialog.tsx
 msgid "Close"
 msgstr ""
@@ -2367,6 +2371,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/login.tsx
 msgid "Forgot password?"
+msgstr ""
+
+#: ../../apps/web/src/components/blocks/math-node.tsx
+msgid "Formula (TeX)"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.search.tsx

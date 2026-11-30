@@ -1,0 +1,59 @@
+/*
+ * Rendered blocks on top of `rich-text.css`: KaTeX formulas, Mermaid diagrams and folding. The
+ * libraries' own styles load with them on first use; these rules only place their output and the
+ * editing controls in the rich-text flow.
+ */
+@layer components {
+  /* Math: TeX source until KaTeX loads, then KaTeX's markup; errors stay in place. */
+  .rich-text .math-source {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+  .rich-text .math-block {
+    display: block;
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-align: center;
+  }
+  .rich-text .math-block .katex-display {
+    margin: 0;
+  }
+  .rich-text [data-math-error] {
+    color: var(--destructive);
+    text-decoration: underline wavy;
+    text-decoration-thickness: 1px;
+  }
+  .rich-text div[data-math-error] {
+    text-align: start;
+    text-decoration: none;
+  }
+  .rich-text .math-error-message {
+    display: block;
+    font-family: var(--font-sans, inherit);
+    font-size: 0.8em;
+  }
+  .rich-text .math-view-selected {
+    border-radius: 0.25em;
+    outline: 2px solid var(--ring);
+  }
+  .rich-text[contenteditable="true"] .math-view > [contenteditable="false"]:not(.math-editor) {
+    cursor: pointer;
+  }
+  .rich-text .math-source-input {
+    border: 1px solid var(--input);
+    border-radius: 0.25em;
+    background: var(--background);
+    padding: 0 0.25em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+  .rich-text div.math-editor {
+    display: grid;
+    gap: 0.5em;
+  }
+  .rich-text textarea.math-source-input {
+    width: 100%;
+    padding: 0.5em;
+    resize: vertical;
+  }
+}

@@ -41,6 +41,7 @@
     "@tiptap/y-tiptap": "3.3.0",
     "better-auth": "1.7.26",
     "effect": "4.1.4",
+    "katex": "0.19.1",
     "lucide-react": "1.76.0",
     "qrcode": "1.5.4",
     "react": "19.3.1",

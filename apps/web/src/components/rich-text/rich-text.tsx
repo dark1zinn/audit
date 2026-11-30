@@ -8,6 +8,7 @@ import { markdownToJson } from "@audit/editor/markdown"
 import { followLink, linkTarget } from "../../lib/links.ts"
 import { EntityChip } from "../mentions/entity-chip.tsx"
 import { FileAttachmentCard, TaskEmbedCard } from "../docs/nodes.tsx"
+import { MathTex } from "../blocks/math.tsx"
 
 /**
  * `doc`: everything the dialect has (docs reading mode, task and event descriptions, previews).
@@ -301,17 +302,9 @@ function renderNode(node: JsonNode, context: Context, key: string): ReactNode {
         </div>
       )
     case "mathInline":
-      return (
-        <span key={key} data-math-inline="">
-          {stringAttr(node, "latex")}
-        </span>
-      )
+      return <MathTex key={key} latex={stringAttr(node, "latex")} display={false} />
     case "mathBlock":
-      return (
-        <div key={key} data-math-block="">
-          {stringAttr(node, "latex")}
-        </div>
-      )
+      return <MathTex key={key} latex={stringAttr(node, "latex")} display />
     case "wikilink":
       return (
         <span key={key} data-wikilink="" {...targetAttrs(node)}>

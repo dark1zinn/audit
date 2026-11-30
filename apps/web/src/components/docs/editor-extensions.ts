@@ -9,9 +9,10 @@ import { MarkdownPaste } from "../editor/markdown-clipboard.ts"
 import { MarkdownShortcuts } from "../editor/markdown-shortcuts.ts"
 import { taskEmbedNode, fileAttachmentNode } from "./nodes.tsx"
 import { mentionNode } from "../mentions/mention-node.tsx"
+import { mathBlockNode, mathInlineNode } from "../blocks/math-node.tsx"
 
 /** Shared schema extensions with the web's React node views; Y.UndoManager replaces undo/redo. */
-const OVERRIDDEN = new Set(["mention", "taskEmbed", "fileAttachment"])
+const OVERRIDDEN = new Set(["mention", "taskEmbed", "fileAttachment", "mathInline", "mathBlock"])
 
 /**
  * The `link` mark's web behaviour; the schema is unchanged, so the server reads the same documents.
@@ -38,6 +39,8 @@ export const baseExtensions = [
   mentionNode,
   taskEmbedNode,
   fileAttachmentNode,
+  mathInlineNode,
+  mathBlockNode,
   MarkdownPaste,
   MarkdownShortcuts,
 ]
@@ -54,6 +57,7 @@ export const CHAT_INPUT_RULES = [
   "code",
   "highlight",
   "link",
+  "mathInline",
   "bulletList",
   "orderedList",
   "taskItem",
