@@ -14,6 +14,7 @@ import { DEFAULT_STYLES, Sigma } from "sigma"
 import type { Graph as GraphData, GraphNode, GraphNodeType } from "@audit/domain/graph/schema"
 import { useTheme } from "@audit/ui/theme.tsx"
 import { directionOf, nextInDirection } from "./graph-nav.ts"
+import { createGraphTrace } from "./graph-trace.ts"
 import { LayoutGate, STILL_AFTER_MS } from "./layout-gate.ts"
 import {
   type LayoutControl,
@@ -159,6 +160,7 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     renderer.refresh = (options) => {
       if (options === undefined && dragEnded) {
         dragEnded = false
+        trace.note("drag-end")
         return renderer.scheduleRender()
       }
       return refresh(options)
@@ -174,10 +176,12 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     mouse.on("mouseup", onMouseUp)
 
     const gate = new LayoutGate()
+    const trace = createGraphTrace(renderer)
     /** The hovered node whose neighbours and edges are marked, so only those are reset. */
     let marked: string | null = null
     const hover = (node: string | null) => {
       if (marked === node) return
+      trace.note("hover")
       if (marked !== null) {
         renderer.setNodesState(graph.neighbors(marked), { isNear: false })
         renderer.setEdgesState(graph.edges(marked), { isHighlighted: false })
@@ -202,7 +206,10 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
 
     const worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" })
     const run = Date.now()
-    const control = (type: LayoutControl["type"]) => worker.postMessage({ type })
+    const control = (type: LayoutControl["type"]) => {
+      trace.note(`worker-${type}`)
+      worker.postMessage({ type })
+    }
     let frame = 0
     const applyLayout = () => {
       frame = 0
@@ -214,13 +221,15 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
       }
       // Positions are written into the existing attribute objects: a new object per node per
       // batch would be 5,000 allocations a batch for the collector to reclaim mid-interaction.
-      graph.updateEachNodeAttributes(
-        (_node, attributes) => {
-          attributes.x = tick.positions[attributes.index * 2] ?? attributes.x
-          attributes.y = tick.positions[attributes.index * 2 + 1] ?? attributes.y
-          return attributes
-        },
-        { attributes: ["x", "y"] },
+      trace.layoutApply(() =>
+        graph.updateEachNodeAttributes(
+          (_node, attributes) => {
+            attributes.x = tick.positions[attributes.index * 2] ?? attributes.x
+            attributes.y = tick.positions[attributes.index * 2 + 1] ?? attributes.y
+            return attributes
+          },
+          { attributes: ["x", "y"] },
+        ),
       )
       if (tick.done) setSettledFor(data)
     }
@@ -263,6 +272,7 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
       mouse.off("mouseup", onMouseUp)
       clearTimeout(stillTimer)
       cancelAnimationFrame(frame)
+      trace.stop()
       renderer.kill()
       sigma.current = null
     }
