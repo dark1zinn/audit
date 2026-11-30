@@ -20,6 +20,7 @@ import { Route as AppSplatRouteImport } from './routes/_app.$'
 import { Route as AppChatRouteImport } from './routes/_app._chat'
 import { Route as AppAdminRouteImport } from './routes/_app.admin'
 import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
+import { Route as AppGraphRouteImport } from './routes/_app.graph'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppMyTasksRouteImport } from './routes/_app.my-tasks'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
@@ -58,6 +59,7 @@ import { Route as AppAdminChannelsChannelIdRouteImport } from './routes/_app.adm
 import { Route as AppAdminDocsDocIdRouteImport } from './routes/_app.admin.docs.$docId'
 import { Route as AppPKeyBoardRouteImport } from './routes/_app.p.$key.board'
 import { Route as AppPKeyCalendarRouteImport } from './routes/_app.p.$key.calendar'
+import { Route as AppPKeyGraphRouteImport } from './routes/_app.p.$key.graph'
 import { Route as AppPKeyListRouteImport } from './routes/_app.p.$key.list'
 import { Route as AppPKeySettingsRouteImport } from './routes/_app.p.$key.settings'
 import { Route as AppPKeyDocsIndexRouteImport } from './routes/_app.p.$key.docs.index'
@@ -116,6 +118,11 @@ const AppAdminRoute = AppAdminRouteImport.update({
 const AppCalendarRoute = AppCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGraphRoute = AppGraphRouteImport.update({
+  id: '/graph',
+  path: '/graph',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
@@ -310,6 +317,11 @@ const AppPKeyCalendarRoute = AppPKeyCalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => AppPKeyRoute,
 } as any)
+const AppPKeyGraphRoute = AppPKeyGraphRouteImport.update({
+  id: '/graph',
+  path: '/graph',
+  getParentRoute: () => AppPKeyRoute,
+} as any)
 const AppPKeyListRoute = AppPKeyListRouteImport.update({
   id: '/list',
   path: '/list',
@@ -352,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/$': typeof AppSplatRoute
   '/admin': typeof AppAdminRouteWithChildren
   '/calendar': typeof AppCalendarRoute
+  '/graph': typeof AppGraphRoute
   '/inbox': typeof AppInboxRoute
   '/my-tasks': typeof AppMyTasksRoute
   '/search': typeof AppSearchRoute
@@ -389,6 +402,7 @@ export interface FileRoutesByFullPath {
   '/admin/docs/$docId': typeof AppAdminDocsDocIdRoute
   '/p/$key/board': typeof AppPKeyBoardRoute
   '/p/$key/calendar': typeof AppPKeyCalendarRoute
+  '/p/$key/graph': typeof AppPKeyGraphRoute
   '/p/$key/list': typeof AppPKeyListRoute
   '/p/$key/settings': typeof AppPKeySettingsRoute
   '/chat/': typeof AppChatChatIndexRoute
@@ -406,6 +420,7 @@ export interface FileRoutesByTo {
   '/$': typeof AppSplatRoute
   '/': typeof AppIndexRoute
   '/calendar': typeof AppCalendarRoute
+  '/graph': typeof AppGraphRoute
   '/inbox': typeof AppInboxRoute
   '/my-tasks': typeof AppMyTasksRoute
   '/search': typeof AppSearchRoute
@@ -443,6 +458,7 @@ export interface FileRoutesByTo {
   '/admin/docs/$docId': typeof AppAdminDocsDocIdRoute
   '/p/$key/board': typeof AppPKeyBoardRoute
   '/p/$key/calendar': typeof AppPKeyCalendarRoute
+  '/p/$key/graph': typeof AppPKeyGraphRoute
   '/p/$key/list': typeof AppPKeyListRoute
   '/p/$key/settings': typeof AppPKeySettingsRoute
   '/chat': typeof AppChatChatIndexRoute
@@ -463,6 +479,7 @@ export interface FileRoutesById {
   '/_app/_chat': typeof AppChatRouteWithChildren
   '/_app/admin': typeof AppAdminRouteWithChildren
   '/_app/calendar': typeof AppCalendarRoute
+  '/_app/graph': typeof AppGraphRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/my-tasks': typeof AppMyTasksRoute
   '/_app/search': typeof AppSearchRoute
@@ -501,6 +518,7 @@ export interface FileRoutesById {
   '/_app/admin/docs/$docId': typeof AppAdminDocsDocIdRoute
   '/_app/p/$key/board': typeof AppPKeyBoardRoute
   '/_app/p/$key/calendar': typeof AppPKeyCalendarRoute
+  '/_app/p/$key/graph': typeof AppPKeyGraphRoute
   '/_app/p/$key/list': typeof AppPKeyListRoute
   '/_app/p/$key/settings': typeof AppPKeySettingsRoute
   '/_app/_chat/chat/': typeof AppChatChatIndexRoute
@@ -521,6 +539,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/admin'
     | '/calendar'
+    | '/graph'
     | '/inbox'
     | '/my-tasks'
     | '/search'
@@ -558,6 +577,7 @@ export interface FileRouteTypes {
     | '/admin/docs/$docId'
     | '/p/$key/board'
     | '/p/$key/calendar'
+    | '/p/$key/graph'
     | '/p/$key/list'
     | '/p/$key/settings'
     | '/chat/'
@@ -575,6 +595,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/'
     | '/calendar'
+    | '/graph'
     | '/inbox'
     | '/my-tasks'
     | '/search'
@@ -612,6 +633,7 @@ export interface FileRouteTypes {
     | '/admin/docs/$docId'
     | '/p/$key/board'
     | '/p/$key/calendar'
+    | '/p/$key/graph'
     | '/p/$key/list'
     | '/p/$key/settings'
     | '/chat'
@@ -631,6 +653,7 @@ export interface FileRouteTypes {
     | '/_app/_chat'
     | '/_app/admin'
     | '/_app/calendar'
+    | '/_app/graph'
     | '/_app/inbox'
     | '/_app/my-tasks'
     | '/_app/search'
@@ -669,6 +692,7 @@ export interface FileRouteTypes {
     | '/_app/admin/docs/$docId'
     | '/_app/p/$key/board'
     | '/_app/p/$key/calendar'
+    | '/_app/p/$key/graph'
     | '/_app/p/$key/list'
     | '/_app/p/$key/settings'
     | '/_app/_chat/chat/'
@@ -765,6 +789,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof AppCalendarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/graph': {
+      id: '/_app/graph'
+      path: '/graph'
+      fullPath: '/graph'
+      preLoaderRoute: typeof AppGraphRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/inbox': {
@@ -1033,6 +1064,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPKeyCalendarRouteImport
       parentRoute: typeof AppPKeyRoute
     }
+    '/_app/p/$key/graph': {
+      id: '/_app/p/$key/graph'
+      path: '/graph'
+      fullPath: '/p/$key/graph'
+      preLoaderRoute: typeof AppPKeyGraphRouteImport
+      parentRoute: typeof AppPKeyRoute
+    }
     '/_app/p/$key/list': {
       id: '/_app/p/$key/list'
       path: '/list'
@@ -1173,6 +1211,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 interface AppPKeyRouteChildren {
   AppPKeyBoardRoute: typeof AppPKeyBoardRoute
   AppPKeyCalendarRoute: typeof AppPKeyCalendarRoute
+  AppPKeyGraphRoute: typeof AppPKeyGraphRoute
   AppPKeyListRoute: typeof AppPKeyListRoute
   AppPKeySettingsRoute: typeof AppPKeySettingsRoute
   AppPKeyDocsDocIdRoute: typeof AppPKeyDocsDocIdRoute
@@ -1183,6 +1222,7 @@ interface AppPKeyRouteChildren {
 const AppPKeyRouteChildren: AppPKeyRouteChildren = {
   AppPKeyBoardRoute: AppPKeyBoardRoute,
   AppPKeyCalendarRoute: AppPKeyCalendarRoute,
+  AppPKeyGraphRoute: AppPKeyGraphRoute,
   AppPKeyListRoute: AppPKeyListRoute,
   AppPKeySettingsRoute: AppPKeySettingsRoute,
   AppPKeyDocsDocIdRoute: AppPKeyDocsDocIdRoute,
@@ -1198,6 +1238,7 @@ interface AppRouteChildren {
   AppChatRoute: typeof AppChatRouteWithChildren
   AppAdminRoute: typeof AppAdminRouteWithChildren
   AppCalendarRoute: typeof AppCalendarRoute
+  AppGraphRoute: typeof AppGraphRoute
   AppInboxRoute: typeof AppInboxRoute
   AppMyTasksRoute: typeof AppMyTasksRoute
   AppSearchRoute: typeof AppSearchRoute
@@ -1215,6 +1256,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppChatRoute: AppChatRouteWithChildren,
   AppAdminRoute: AppAdminRouteWithChildren,
   AppCalendarRoute: AppCalendarRoute,
+  AppGraphRoute: AppGraphRoute,
   AppInboxRoute: AppInboxRoute,
   AppMyTasksRoute: AppMyTasksRoute,
   AppSearchRoute: AppSearchRoute,

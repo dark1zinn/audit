@@ -51,6 +51,7 @@ import {
   Shield,
   UserPlus,
   User,
+  Waypoints,
 } from "lucide-react"
 import { useState } from "react"
 import { useChatUnreadTotal } from "../chat/chat-nav.tsx"
@@ -135,6 +136,7 @@ function MainNav() {
     { to: "/docs", label: t`Docs`, icon: FileText, badge: 0 },
     { to: "/tags", label: t`Tags`, icon: Hash, badge: 0 },
     { to: "/calendar", label: t`Calendar`, icon: Calendar, badge: 0 },
+    { to: "/graph", label: t`Graph`, icon: Waypoints, badge: 0 },
   ] as const
 
   return (

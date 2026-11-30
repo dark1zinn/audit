@@ -154,6 +154,19 @@ msgstr "{0} se soltó sin moverse."
 msgid "{0}: {1}"
 msgstr "{0}: {1}"
 
+#. placeholder {0}: typeLabel[node.type]
+#. placeholder {1}: node.title
+#. placeholder {2}: degree.get(node.id) ?? 0
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
+msgid "{0}: {1}, {2} links"
+msgstr "{0}: {1}, {2} enlaces"
+
+#. placeholder {0}: typeLabel[current.type]
+#. placeholder {1}: current.title
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
+msgid "{0}: {1}, {links} links"
+msgstr "{0}: {1}, {links} enlaces"
+
 #. placeholder {0}: task.subtasksDone
 #. placeholder {1}: task.subtaskCount
 #: ../../apps/web/src/components/list/task-rows.tsx
@@ -250,6 +263,10 @@ msgstr "1 día antes"
 msgid "1 hour before"
 msgstr "1 hora antes"
 
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "1 step"
+msgstr "1 paso"
+
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 msgid "1 week"
 msgstr "1 semana"
@@ -261,6 +278,10 @@ msgstr "1 semana antes"
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
 msgid "15 minutes before"
 msgstr "15 minutos antes"
+
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "2 steps"
+msgstr "2 pasos"
 
 #: ../../apps/web/src/components/project-create-dialog.tsx
 msgid "2 to 6 letters. Stored in uppercase."
@@ -541,6 +562,10 @@ msgstr "Todo el día"
 msgid "All events in the series"
 msgstr "Todos los eventos de la serie"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "All folders"
+msgstr "Todas las carpetas"
+
 #: ../../apps/web/src/components/actions/channel-actions.ts
 #: ../../apps/web/src/components/chat/dialogs.tsx
 msgid "All messages"
@@ -698,6 +723,14 @@ msgstr "Los proyectos archivados son de solo lectura para todos."
 #: ../../apps/web/src/routes/_app.admin.projects.tsx
 #~ msgid "Archived projects are read-only until someone unarchives them."
 #~ msgstr "Los proyectos archivados son de solo lectura hasta que alguien los desarchive."
+
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "area/sub-tag"
+msgstr "área/subetiqueta"
+
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
+msgid "Arrow keys move between nodes, Enter opens the selected one, Home returns to the start, plus and minus zoom."
+msgstr "Las flechas mueven entre nodos, Intro abre el seleccionado, Inicio vuelve al principio, más y menos hacen zoom."
 
 #: ../../apps/web/src/components/list/task-filter-bar.tsx
 msgid "Ascending"
@@ -1041,6 +1074,7 @@ msgstr "Cambiar la URL base requiere volver a introducir la clave de API."
 msgid "Changing these affects new sessions and the look of the app for everyone."
 msgstr "Estos cambios afectan a las nuevas sesiones y al aspecto de la app para todos."
 
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -1068,6 +1102,8 @@ msgstr "Canal desarchivado"
 
 #: ../../apps/web/src/components/chat/chat-list-rail.tsx
 #: ../../apps/web/src/components/chat/chat-nav.tsx
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-view.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Channels"
 msgstr "Canales"
@@ -1847,6 +1883,10 @@ msgstr "Dispositivos con sesión iniciada en tu cuenta."
 msgid "Direct"
 msgstr "Directo"
 
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "Direct links"
+msgstr "Enlaces directos"
+
 #: ../../apps/web/src/components/inbox/kind.tsx
 msgid "Direct message"
 msgstr "Mensaje directo"
@@ -1878,6 +1918,7 @@ msgid "Divider"
 msgstr "Separador"
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -1898,6 +1939,8 @@ msgstr "Revisión de documento pendiente"
 
 #: ../../apps/web/src/components/actions/project-actions.ts
 #: ../../apps/web/src/components/calendar/linked-items.tsx
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-view.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
@@ -1913,6 +1956,10 @@ msgstr "Docs"
 #: ../../apps/web/src/components/docs/links-pane.tsx
 msgid "Docs and tasks that mention this doc appear here."
 msgstr "Aquí aparecen los documentos y tareas que mencionan este documento."
+
+#: ../../apps/web/src/routes/_app.graph.tsx
+msgid "Docs, tasks and events across the workspace, and what they link to."
+msgstr "Documentos, tareas y eventos de todo el espacio de trabajo, y lo que enlazan."
 
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "Document content"
@@ -2210,6 +2257,7 @@ msgstr "Entidad"
 msgid "Estimate"
 msgstr "Estimación"
 
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -2241,6 +2289,8 @@ msgstr "Evento no encontrado"
 msgid "Event reminder"
 msgstr "Recordatorio de evento"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-view.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Events"
@@ -2334,6 +2384,7 @@ msgstr "Enlace del feed regenerado"
 msgid "Feed link turned off"
 msgstr "Enlace del feed desactivado"
 
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "File"
 msgstr "Archivo"
@@ -2341,6 +2392,11 @@ msgstr "Archivo"
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "File attachment"
 msgstr "Adjunto de archivo"
+
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-view.tsx
+msgid "Files"
+msgstr "Archivos"
 
 #: ../../apps/web/src/routes/_app.admin.storage.tsx
 msgid "Files to review"
@@ -2395,6 +2451,10 @@ msgstr "Modo enfoque"
 #: ../../apps/web/src/components/blocks/folding.ts
 msgid "Fold {label}"
 msgstr "Plegar {label}"
+
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "Folder"
+msgstr "Carpeta"
 
 #: ../../apps/web/src/components/chat/thread-panel.tsx
 msgid "Follow"
@@ -2467,6 +2527,35 @@ msgstr "Conceder acceso"
 #: ../../apps/web/src/components/project-settings/access-section.tsx
 msgid "Grant to"
 msgstr "Conceder a"
+
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
+msgid "graph"
+msgstr "grafo"
+
+#: ../../apps/web/src/components/docs/docs-page.tsx
+#: ../../apps/web/src/components/shell/app-sidebar.tsx
+#: ../../apps/web/src/routes/_app.graph.tsx
+#: ../../apps/web/src/routes/_app.p.$key.graph.tsx
+#: ../../apps/web/src/routes/_app.p.$key.tsx
+msgid "Graph"
+msgstr "Grafo"
+
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "Graph depth"
+msgstr "Profundidad del grafo"
+
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "Graph filters"
+msgstr "Filtros del grafo"
+
+#. placeholder {0}: project.name
+#: ../../apps/web/src/routes/_app.p.$key.graph.tsx
+msgid "Graph of {0}"
+msgstr "Grafo de {0}"
+
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "Graph of {title}"
+msgstr "Grafo de {title}"
 
 #: ../../apps/web/src/components/list/task-filter-bar.tsx
 msgid "Group by"
@@ -2821,6 +2910,10 @@ msgstr "Deja vacío el campo de retención de mensajes para conservarlos indefin
 msgid "Left channel"
 msgstr "Saliste del canal"
 
+#: ../../apps/web/src/components/graph/graph-view.tsx
+msgid "Legend"
+msgstr "Leyenda"
+
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.admin.branding.tsx
@@ -2866,6 +2959,11 @@ msgstr "Vincular elementos sin revisión"
 msgid "Link task"
 msgstr "Vincular tarea"
 
+#. placeholder {0}: mention.sourceTitle
+#: ../../apps/web/src/components/docs/unlinked-mentions.tsx
+#~ msgid "Link the mention in {0}"
+#~ msgstr "Enlazar la mención en {0}"
+
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 msgid "Link the new property to"
 msgstr "Enlazar la nueva propiedad con"
@@ -2889,6 +2987,14 @@ msgstr "Menciones enlazadas"
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Links"
 msgstr "Enlaces"
+
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "Links of links"
+msgstr "Enlaces de enlaces"
+
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "Links, mentions and tags in and out of this doc appear here."
+msgstr "Aquí aparecen los enlaces, menciones y etiquetas que entran y salen de este documento."
 
 #: ../../apps/web/src/components/actions/project-actions.ts
 #: ../../apps/web/src/components/docs/typed-properties.tsx
@@ -3499,6 +3605,10 @@ msgstr "Todavía no hay descripción."
 msgid "No docs yet"
 msgstr "Aún no hay documentos"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "No docs, tasks or events match these filters."
+msgstr "Ningún documento, tarea o evento coincide con estos filtros."
+
 #: ../../apps/web/src/components/docs/nodes.tsx
 msgid "No due date"
 msgstr "Sin fecha de vencimiento"
@@ -3586,6 +3696,10 @@ msgstr "No hay tareas abiertas"
 #: ../../apps/web/src/components/actions/task-actions.ts
 msgid "No other columns"
 msgstr "No hay otras columnas"
+
+#: ../../apps/web/src/components/docs/unlinked-mentions.tsx
+#~ msgid "No other doc mentions this title without linking it."
+#~ msgstr "Ningún otro documento menciona este título sin enlazarlo."
 
 #: ../../apps/web/src/components/docs/links-pane.tsx
 msgid "No outgoing links yet."
@@ -3682,10 +3796,6 @@ msgid "No usage this month."
 msgstr "Sin uso este mes."
 
 #: ../../apps/web/src/components/docs/versions-panel.tsx
-#~ msgid "No versions yet"
-#~ msgstr ""
-
-#: ../../apps/web/src/components/docs/versions-panel.tsx
 msgid "No versions yet."
 msgstr "Aún no hay versiones."
 
@@ -3727,6 +3837,10 @@ msgstr "Nota (opcional)"
 msgid "Nothing"
 msgstr "Nada"
 
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "Nothing connected yet."
+msgstr "Todavía no hay nada conectado."
+
 #: ../../apps/web/src/components/docs/daily-note.tsx
 msgid "Nothing due."
 msgstr "Nada vence."
@@ -3751,6 +3865,10 @@ msgstr "Nada en los próximos 7 días"
 #: ../../apps/web/src/routes/_app.admin.storage.tsx
 msgid "Nothing to clean up"
 msgstr "No hay nada que limpiar"
+
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "Nothing to show."
+msgstr "Nada que mostrar."
 
 #: ../../apps/web/src/components/tags/tags-pane.tsx
 msgid "Nothing you can see carries #{path}."
@@ -3878,6 +3996,10 @@ msgstr "Documentos abiertos"
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Open editor commands"
 msgstr "Abrir los comandos del editor"
+
+#: ../../apps/web/src/components/graph/local-graph-pane.tsx
+msgid "Open graph"
+msgstr "Abrir grafo"
 
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "Open in new tab"
@@ -4087,6 +4209,8 @@ msgstr "Ruta"
 msgid "Pending sign-ups"
 msgstr "Registros pendientes"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-view.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/routes/_app.admin.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
@@ -4097,6 +4221,7 @@ msgstr "Personas"
 msgid "People in this workspace and their access."
 msgstr "Personas de este espacio de trabajo y sus accesos."
 
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -4969,6 +5094,10 @@ msgstr "Token de configuración"
 msgid "Several people are typing…"
 msgstr "Varias personas están escribiendo…"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "Show"
+msgstr "Mostrar"
+
 #. placeholder {0}: calendar.name
 #: ../../apps/web/src/components/calendar/calendar-list.tsx
 msgid "Show {0}"
@@ -5006,6 +5135,11 @@ msgstr "Mostrar fechas límite de tareas"
 #: ../../apps/web/src/components/shortcuts-help.tsx
 msgid "Show this list"
 msgstr "Mostrar esta lista"
+
+#. placeholder {0}: data.nodes.length
+#: ../../apps/web/src/components/graph/graph-view.tsx
+msgid "Showing the first {0} nodes. Narrow the filters to see the rest."
+msgstr "Se muestran los primeros {0} nodos. Acota los filtros para ver el resto."
 
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Shown to the side"
@@ -5231,6 +5365,8 @@ msgstr "Tema del sistema"
 msgid "Table"
 msgstr "Tabla"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
 #: ../../apps/web/src/components/tags/tag-filter.tsx
 msgid "Tag"
 msgstr "Etiqueta"
@@ -5239,6 +5375,8 @@ msgstr "Etiqueta"
 msgid "Tag {path}"
 msgstr "Etiqueta {path}"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-view.tsx
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/tags/tag-field.tsx
 #: ../../apps/web/src/components/tags/tag-picker.tsx
@@ -5257,6 +5395,7 @@ msgid "Target column"
 msgstr "Columna de destino"
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -5308,6 +5447,8 @@ msgid "Task unavailable"
 msgstr "Tarea no disponible"
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
+#: ../../apps/web/src/components/graph/global-graph.tsx
+#: ../../apps/web/src/components/graph/graph-view.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/project-settings/board-columns.tsx
 #: ../../apps/web/src/components/tags/tags-pane.tsx
@@ -5551,6 +5692,10 @@ msgstr "Esta y las siguientes"
 #: ../../apps/web/src/components/actions/event-actions.ts
 msgid "This and following events"
 msgstr "Este evento y los siguientes"
+
+#: ../../apps/web/src/components/graph/graph-canvas.tsx
+msgid "This browser cannot draw the graph (no WebGL 2), so it is listed instead."
+msgstr "Este navegador no puede dibujar el grafo (sin WebGL 2), así que se muestra como lista."
 
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
 msgid "This browser does not support push notifications."
@@ -5881,6 +6026,10 @@ msgstr "Desvincular"
 msgid "Unlink {title}"
 msgstr "Desvincular {title}"
 
+#: ../../apps/web/src/components/docs/unlinked-mentions.tsx
+#~ msgid "Unlinked mentions"
+#~ msgstr "Menciones sin enlace"
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Unnamed passkey"
 msgstr "Clave de acceso sin nombre"
@@ -5944,9 +6093,17 @@ msgstr "Actualizar tarea"
 msgid "Updated"
 msgstr "Actualizado"
 
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "Updated from"
+msgstr "Actualizado desde"
+
 #: ../../apps/web/src/components/task-panel/activity.tsx
 msgid "Updated the task"
 msgstr "Actualizó la tarea"
+
+#: ../../apps/web/src/components/graph/global-graph.tsx
+msgid "Updated to"
+msgstr "Actualizado hasta"
 
 #. placeholder {0}: formatBytes(i18n.locale, data.storage.uploadLimitBytes)
 #: ../../apps/web/src/routes/_app.admin.index.tsx
@@ -6129,6 +6286,10 @@ msgstr "Aspecto del espacio de trabajo"
 #: ../../apps/web/src/routes/_app.settings.profile.tsx
 msgid "Workspace default"
 msgstr "Predeterminado del espacio de trabajo"
+
+#: ../../apps/web/src/routes/_app.graph.tsx
+msgid "Workspace graph"
+msgstr "Grafo del espacio de trabajo"
 
 #: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "Workspace health at a glance."

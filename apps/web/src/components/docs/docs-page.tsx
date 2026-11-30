@@ -9,7 +9,7 @@ import {
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { ListTree, Link2, MessageSquare, History, PanelRight, X } from "lucide-react"
+import { ListTree, Link2, MessageSquare, History, PanelRight, Waypoints, X } from "lucide-react"
 import type { Editor } from "@tiptap/core"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { DocNode } from "@audit/domain/docs/schema"
@@ -53,6 +53,7 @@ import { CommentsPanel, type PendingAnchor } from "./comments-panel.tsx"
 import { VersionsPanel } from "./versions-panel.tsx"
 import { OutlinePane } from "./outline-pane.tsx"
 import { LinksPane } from "./links-pane.tsx"
+import { LocalGraphPane } from "../graph/local-graph-pane.tsx"
 import { NewDocDialog } from "./new-doc-dialog.tsx"
 import { commentsQuery, docQuery, docTreeQuery } from "./queries.ts"
 import { headingsFromDoc } from "./outline.ts"
@@ -492,6 +493,7 @@ export const DocsWorkspace = ({
         pending={pending}
         onPendingDone={() => setPending(null)}
         currentUserId={session.data?.userId ?? null}
+        projectKey={projectKey}
       />
     )
 
@@ -706,6 +708,7 @@ interface DocRightPaneProps {
   readonly pending: PendingAnchor | null
   readonly onPendingDone: () => void
   readonly currentUserId: string | null
+  readonly projectKey: string | null
 }
 
 /** Outline, links, comments and versions for the main doc. */
@@ -717,6 +720,7 @@ const DocRightPane = ({
   pending,
   onPendingDone,
   currentUserId,
+  projectKey,
 }: DocRightPaneProps) => {
   const { t } = useLingui()
   const detail = useQuery(docQuery(docId))
@@ -728,7 +732,7 @@ const DocRightPane = ({
   const canComment = canWrite || role === "commenter"
   return (
     <Tabs value={tab} onValueChange={onTabChange} className="@container min-w-0">
-      <TabsList className="grid w-full grid-cols-4" aria-label={t`Document panel`}>
+      <TabsList className="grid w-full grid-cols-5" aria-label={t`Document panel`}>
         <TabsTrigger
           value="outline"
           aria-label={t`Outline`}
@@ -749,6 +753,17 @@ const DocRightPane = ({
           <Link2 aria-hidden="true" className="size-4" />
           <span className="hidden @[28rem]:inline">
             <Trans>Links</Trans>
+          </span>
+        </TabsTrigger>
+        <TabsTrigger
+          value="graph"
+          aria-label={t`Graph`}
+          title={t`Graph`}
+          className="min-w-0 px-2 max-md:h-11"
+        >
+          <Waypoints aria-hidden="true" className="size-4" />
+          <span className="hidden @[28rem]:inline">
+            <Trans>Graph</Trans>
           </span>
         </TabsTrigger>
         <TabsTrigger
@@ -779,6 +794,9 @@ const DocRightPane = ({
       </TabsContent>
       <TabsContent value="links">
         <LinksPane docId={docId} editor={editor} />
+      </TabsContent>
+      <TabsContent value="graph">
+        <LocalGraphPane docId={docId} title={detail.data.title} projectKey={projectKey} />
       </TabsContent>
       <TabsContent value="comments">
         <CommentsPanel
