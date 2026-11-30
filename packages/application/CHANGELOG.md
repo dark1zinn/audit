@@ -1,5 +1,13 @@
 # @audit/application
 
+## 2.1.0
+
+### Patch Changes
+
+- @audit/domain@2.1.0
+  - @audit/editor@2.1.0
+  - @audit/i18n@2.1.0
+
 ## 2.0.1
 
 ### Patch Changes

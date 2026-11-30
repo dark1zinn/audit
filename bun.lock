@@ -18,7 +18,7 @@
     },
     "apps/server": {
       "name": "@audit/server",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "bin": {
         "audit": "./src/cli.ts",
       },
@@ -47,7 +47,7 @@
     },
     "apps/web": {
       "name": "@audit/web",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@audit/contracts": "workspace:*",
         "@audit/domain": "workspace:*",
@@ -127,7 +127,7 @@
     },
     "packages/application": {
       "name": "@audit/application",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@audit/domain": "workspace:*",
         "@audit/editor": "workspace:*",
@@ -141,7 +141,7 @@
     },
     "packages/contracts": {
       "name": "@audit/contracts",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@audit/domain": "workspace:*",
         "effect": "4.1.4",
@@ -149,7 +149,7 @@
     },
     "packages/db": {
       "name": "@audit/db",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@effect/sql-pg": "4.1.4",
         "drizzle-orm": "1.0.0-rc.5",
@@ -161,14 +161,14 @@
     },
     "packages/domain": {
       "name": "@audit/domain",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "effect": "4.1.4",
       },
     },
     "packages/editor": {
       "name": "@audit/editor",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@codemirror/state": "6.7.6",
         "@hocuspocus/transformer": "4.8.0",
@@ -191,7 +191,7 @@
     },
     "packages/i18n": {
       "name": "@audit/i18n",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@lingui/core": "6.12.0",
         "@lingui/react": "6.12.0",
@@ -203,7 +203,7 @@
     },
     "packages/infrastructure": {
       "name": "@audit/infrastructure",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
@@ -229,7 +229,7 @@
     },
     "packages/testkit": {
       "name": "@audit/testkit",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@audit/application": "workspace:*",
         "@audit/db": "workspace:*",
@@ -241,7 +241,7 @@
     },
     "packages/ui": {
       "name": "@audit/ui",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "dependencies": {
         "@fontsource-variable/inter": "5.3.0",
         "@lingui/core": "6.12.0",
