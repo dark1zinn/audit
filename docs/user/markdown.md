@@ -134,14 +134,30 @@ space), and two trailing spaces as a hard break. Other HTML comments are dropped
 ## Front matter
 
 A YAML block between `---` lines at the start of a file holds the doc's properties, not its body.
-Import skips it. The `parseFrontMatter` and `writeFrontMatter` helpers in `@audit/editor/frontmatter`
-read and write the flat subset Obsidian uses:
+Export writes the doc's aliases, its `tags` property and its other typed properties there, and
+import reads them back. The `parseFrontMatter` and `writeFrontMatter` helpers in
+`@audit/editor/frontmatter` read and write the flat subset Obsidian uses:
 
-| Key           | Value                                                                                |
-| ------------- | ------------------------------------------------------------------------------------ |
-| `aliases`     | list of other names for the doc                                                      |
-| `tags`        | list of tag paths, without `#`: the doc's `tags` property, which tags the doc        |
-| any other key | text, number, `true`/`false`, a date as `YYYY-MM-DD` text, a list, or empty (`null`) |
+| Key                 | Value                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `aliases` (`alias`) | list of other names for the doc                                                              |
+| `tags` (`tag`)      | list of tag paths, without `#`: the doc's `tags` property, which tags the doc                |
+| any other key       | a typed property: text, number, `true`/`false`, a date as `YYYY-MM-DD`, a list, or a link    |
+| `audit.*`           | audit's own keys, written in lossless mode only (`audit.text`)                               |
+
+Import infers each property's type from its value: `true`/`false` is a checkbox, a number a
+number, `YYYY-MM-DD` a date, `"[[Title]]"` a link, a list a list, other text text. A link property
+resolves to the doc with that title or alias the importer can see (nearest folder first); lossless
+export adds `<!--audit:link:<id>-->` after the title, and import keeps that id when the importer
+may read it. Lossless export also lists in `audit.text` the text properties that would otherwise
+read back as a date or a link, so they stay text.
+
+Nothing is dropped silently. The import answers with an issue for each value it could not carry
+over: a property name that is not one (letters, digits, spaces, `_` and `-`, at most 64), an
+invalid value (text over 2,000 characters, a list over 50 items or with an item over 200), an
+empty value, more than 50 properties, an alias that is no valid title or repeats another, more
+than 20 aliases, a tag that is no tag path, and a link property that names nothing the importer
+can see (kept as text). An alias equal to the title is simply left out.
 
 Lists can be written as block lists (`- item` lines) or flow lists (`[a, b]`). Nested maps and
 multi-line strings are skipped. Values are quoted only when YAML would otherwise read them as

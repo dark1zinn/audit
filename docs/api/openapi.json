@@ -16140,6 +16140,44 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "invalid_property",
+                              "empty_property",
+                              "too_many_properties",
+                              "invalid_alias",
+                              "too_many_aliases",
+                              "invalid_tag",
+                              "unresolved_property_link",
+                              "unsafe_path",
+                              "skipped_entry",
+                              "unsupported_entry",
+                              "duplicate_path",
+                              "note_too_large",
+                              "attachment_too_large",
+                              "unresolved_link",
+                              "ambiguous_link",
+                              "missing_anchor",
+                              "missing_attachment"
+                            ]
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["code", "path", "subject"],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -16160,7 +16198,8 @@
                     "dailyDate",
                     "personal",
                     "properties",
-                    "aliases"
+                    "aliases",
+                    "issues"
                   ],
                   "additionalProperties": false
                 }

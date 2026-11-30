@@ -419,7 +419,12 @@ export const DocsReadsLive = Layer.effect(
 
       findDocContent: (docId) =>
         db
-          .select({ title: entities.title, content: docs.content, properties: docs.properties })
+          .select({
+            title: entities.title,
+            content: docs.content,
+            properties: docs.properties,
+            aliases: docs.aliases,
+          })
           .from(docs)
           .innerJoin(entities, eq(entities.id, docs.id))
           .where(eq(docs.id, docId))

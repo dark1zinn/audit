@@ -138,6 +138,35 @@ export interface Placement {
 }
 
 /**
+ * The doc among `candidates` titled `title` (or with it as an alias, ignoring case) closest to
+ * `placement`; `undefined` when none is, or several are equally close.
+ */
+export const closestTitled = (
+  candidates: ReadonlyArray<DocRow>,
+  title: string,
+  placement: Placement,
+): DocRow | undefined => {
+  const lower = title.toLowerCase()
+  const named = candidates.filter(
+    (doc) =>
+      doc.title.toLowerCase() === lower ||
+      doc.aliases.some((alias) => alias.toLowerCase() === lower),
+  )
+  const best = Math.min(...named.map((doc) => closeness(doc, placement)))
+  const closest = named.filter((doc) => closeness(doc, placement) === best)
+  return closest.length === 1 ? closest[0] : undefined
+}
+
+/** The visible doc a link titled `title` resolves to from `placement` (`closestTitled`). */
+export const visibleDocTitled = (title: string, placement: Placement) =>
+  Effect.gen(function* () {
+    if (title.length === 0) return undefined
+    const reads = yield* DocsReads
+    const candidates = yield* reads.listVisibleDocsTitled(yield* CurrentActor, [title.toLowerCase()])
+    return closestTitled(candidates, title, placement)
+  })
+
+/**
  * Resolves unresolved doc links in `json` by title or alias, among the docs the actor can see
  * (the link then carries the doc's real title): a doc in the same folder wins, then one in the
  * same project, then any. Several equally close docs leave the link unresolved. A resolved link's anchor that names a heading by its text becomes that
@@ -159,14 +188,8 @@ export const resolveLinkTitles = (json: JsonNode, placement: Placement) =>
     const candidates = yield* reads.listVisibleDocsTitled(actor, titles)
     const chosen = new Map<string, DocRow>()
     for (const title of titles) {
-      const named = candidates.filter(
-        (doc) =>
-          doc.title.toLowerCase() === title ||
-          doc.aliases.some((alias) => alias.toLowerCase() === title),
-      )
-      const best = Math.min(...named.map((doc) => closeness(doc, placement)))
-      const closest = named.filter((doc) => closeness(doc, placement) === best)
-      if (closest.length === 1 && closest[0] !== undefined) chosen.set(title, closest[0])
+      const closest = closestTitled(candidates, title, placement)
+      if (closest !== undefined) chosen.set(title, closest)
     }
     const anchors = new Map<string, ReadonlyArray<DocAnchor>>()
     for (const doc of new Set(chosen.values())) {

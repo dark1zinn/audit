@@ -203,7 +203,10 @@ the timer.
 
 Export a document as Markdown or HTML from its menu. Markdown export is portable by default, for
 Obsidian and other tools; `?mode=lossless` on the export URL keeps every link target and block id
-so a re-import gives back the same document. See [Markdown dialect](./markdown.md) for the syntax.
+so a re-import gives back the same document. Its aliases and properties are written as YAML front
+matter, and a Markdown import reads them back; anything the import cannot carry over (an invalid
+value, a link to something you cannot see) is listed after the import. See
+[Markdown dialect](./markdown.md#front-matter) for the syntax.
 
 ## AI
 

@@ -271,6 +271,64 @@ export const ImportMarkdownInput = Schema.Struct({
 })
 export type ImportMarkdownInput = typeof ImportMarkdownInput.Type
 
+/**
+ * Why part of an imported file was not imported as written. Front matter: a property with an
+ * invalid name or value, an empty value, more than 50 properties, an alias that is no valid title
+ * (or a duplicate, or the title itself), more than 20 aliases, a tag that is no tag path, a link
+ * property naming nothing the importer can see (kept as text). Vaults add the codes of
+ * `VaultIssueCode`.
+ */
+export const FrontMatterIssueCode = Schema.Literals([
+  "invalid_property",
+  "empty_property",
+  "too_many_properties",
+  "invalid_alias",
+  "too_many_aliases",
+  "invalid_tag",
+  "unresolved_property_link",
+])
+export type FrontMatterIssueCode = typeof FrontMatterIssueCode.Type
+
+/**
+ * Vault entries and links: a path outside the vault or otherwise unsafe, a hidden or system entry
+ * (`.obsidian/`, `__MACOSX/`) skipped, a symlink or encrypted or unsupported entry, a path given
+ * twice, a note or attachment over its size limit, a link no doc, heading, block or file answers
+ * to, a title that several notes share equally, and an attachment nothing could be stored for.
+ */
+export const VaultIssueCode = Schema.Literals([
+  "unsafe_path",
+  "skipped_entry",
+  "unsupported_entry",
+  "duplicate_path",
+  "note_too_large",
+  "attachment_too_large",
+  "unresolved_link",
+  "ambiguous_link",
+  "missing_anchor",
+  "missing_attachment",
+])
+export type VaultIssueCode = typeof VaultIssueCode.Type
+
+export const ImportIssueCode = Schema.Union([FrontMatterIssueCode, VaultIssueCode])
+export type ImportIssueCode = typeof ImportIssueCode.Type
+
+/** One thing an import kept back or could not resolve, for the import report. */
+export const ImportIssue = Schema.Struct({
+  code: ImportIssueCode,
+  /** The file inside the vault it concerns; empty for a single Markdown import. */
+  path: Schema.String,
+  /** What it concerns: a property name, an alias, a tag, a link's text or an entry's path. */
+  subject: Schema.String,
+})
+export type ImportIssue = typeof ImportIssue.Type
+
+/** An imported doc and what its front matter could not carry over. */
+export const ImportedDoc = Schema.Struct({
+  ...DocNode.fields,
+  issues: Schema.Array(ImportIssue),
+})
+export type ImportedDoc = typeof ImportedDoc.Type
+
 export const ExportFormat = Schema.Literals(["md", "html"])
 export type ExportFormat = typeof ExportFormat.Type
 

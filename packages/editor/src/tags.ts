@@ -3,7 +3,6 @@
  * it (a tag removed from a task's tag field leaves its description as text).
  */
 import { type JsonNode, childrenOf, isJsonNode, stringAttr } from "./json.ts"
-import { parseFrontMatter } from "./frontmatter.ts"
 import { isTagPath } from "./sanitize.ts"
 
 /** Every distinct valid tag path in the document, in document order. */
@@ -42,21 +41,4 @@ export const unlinkTags = (json: JsonNode, remove: ReadonlySet<string>): JsonNod
       : { ...node, content: mapped }
   }
   return map(json)
-}
-
-/**
- * The tag paths named by a Markdown file's front matter `tags` (`tags: [a, b/c]`, a block list, or
- * Obsidian's `tags: a b/c` / `tags: a, b`), each without its `#` and lowercased. Values that are no
- * valid tag path are dropped.
- */
-export const frontMatterTags = (markdown: string): string[] => {
-  const value = parseFrontMatter(markdown).data.tags
-  const raw =
-    typeof value === "string"
-      ? value.split(/[\s,]+/)
-      : Array.isArray(value)
-        ? value.map((item) => String(item))
-        : []
-  const paths = raw.map((item) => item.trim().replace(/^#/, "").toLowerCase())
-  return [...new Set(paths.filter((path) => isTagPath(path)))]
 }

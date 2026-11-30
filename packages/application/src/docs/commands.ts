@@ -10,6 +10,7 @@ import {
   DocNode,
   DocRevokeInput,
   DocVersion,
+  ImportedDoc,
   ImportMarkdownInput,
   MoveDocInput,
   RenameDocInput,
@@ -217,7 +218,7 @@ export const createDoc = Command.make("doc.create", {
 
 export const importDoc = Command.make("doc.import", {
   input: ImportMarkdownInput,
-  output: DocNode,
+  output: ImportedDoc,
   authorize: (input) =>
     Effect.gen(function* () {
       const authz = yield* Authz
@@ -228,7 +229,7 @@ export const importDoc = Command.make("doc.import", {
     Effect.gen(function* () {
       const userId = yield* currentUser("doc.import")
       const scope = yield* scopeUnder(input.parentId)
-      const id = yield* importMarkdown(input, json, userId)
+      const { id, issues } = yield* importMarkdown(input, json, userId)
       const doc = yield* loadDoc(id)
       yield* record({
         action: "doc.import",
@@ -245,7 +246,7 @@ export const importDoc = Command.make("doc.import", {
         actorId: userId,
         version: doc.version,
       })
-      return toNode(doc)
+      return { ...toNode(doc), issues }
     }),
 })
 

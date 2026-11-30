@@ -25,6 +25,7 @@ import {
   DocVersionContent,
   EmbedContent,
   EntityRef,
+  ImportedDoc,
   ImportMarkdownInput,
   MarkdownMode,
   MoveDocInput,
@@ -78,9 +79,10 @@ export const DocsApi = HttpApiGroup.make("docs")
     }),
   )
   .add(
+    /** Creates a doc from Markdown; front matter it could not carry over is listed in `issues`. */
     HttpApiEndpoint.post("import", "/api/docs/import", {
       payload: ImportMarkdownInput,
-      success: DocNode,
+      success: ImportedDoc,
       error: CommandErrors,
     }),
   )

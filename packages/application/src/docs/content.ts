@@ -13,12 +13,11 @@ import {
 } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { NotFound, ValidationError } from "@audit/domain/errors"
-import { writeFrontMatter } from "@audit/editor/frontmatter"
+import { parseFrontMatter, writeFrontMatter } from "@audit/editor/frontmatter"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { extractLinks } from "@audit/editor/links"
 import { jsonToMarkdown, type LinkTarget } from "@audit/editor/markdown"
-import { frontMatterTags } from "@audit/editor/tags"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, readState, replaceContent } from "@audit/editor/ydoc"
 import { createHash } from "node:crypto"
@@ -29,11 +28,18 @@ import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, touchEntity } from "../entities.ts"
 import { resolveEntities } from "../references.ts"
-import { resolveLinkTitles, resolveSameNoteLinks, syncDocLinks, vetLinkTargets } from "./links.ts"
+import {
+  type Placement,
+  resolveLinkTitles,
+  resolveSameNoteLinks,
+  syncDocLinks,
+  vetLinkTargets,
+  visibleDocTitled,
+} from "./links.ts"
+import { exportFrontMatter, importFrontMatter } from "./front-matter.ts"
 import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
-import { propertyTags, TAGS_PROPERTY } from "../tags/tags.ts"
 import { DocsReads, DocsStore } from "./ports.ts"
 import { snapshotDoc } from "./versions.ts"
 
@@ -278,7 +284,8 @@ const liveLinkText = (json: JsonNode) =>
 /**
  * Renders the doc as Markdown (`portable` by default, or `lossless` with every id) or HTML.
  * Portable links show their targets' current titles where the exporter may see them. Markdown writes
- * the doc's `tags` property as front matter `tags`, as Obsidian reads them.
+ * the doc's aliases, `tags` property and other typed properties as front matter, as Obsidian reads
+ * them (`exportFrontMatter`).
  */
 export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode = "portable") =>
   Effect.gen(function* () {
@@ -289,12 +296,11 @@ export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode
     const slug = slugOf(row.title)
     if (format === "md") {
       const live = mode === "portable" ? yield* liveLinkText(json) : {}
-      const tags = propertyTags(row.properties)
       return {
         filename: `${slug}.md`,
         contentType: "text/markdown; charset=utf-8",
         body: writeFrontMatter(
-          tags.length === 0 ? {} : { tags },
+          yield* exportFrontMatter(row, mode),
           jsonToMarkdown(json, { mode, docId, ...live }),
         ),
       } satisfies ExportedDoc
@@ -336,23 +342,41 @@ const headingTitle = (json: JsonNode) => {
 }
 
 /**
+ * A link property's target for a doc imported under `placement`: the carried id when the importer
+ * may read it, else the doc titled so (`visibleDocTitled`), else `null`.
+ */
+export const visiblePropertyLink =
+  (placement: Placement) =>
+  (link: { readonly title: string; readonly id: string | null }) =>
+    Effect.gen(function* () {
+      const authz = yield* Authz
+      if (link.id !== null && (yield* authz.can("entity.read", link.id as EntityId))) {
+        return link.id as EntityId
+      }
+      return ((yield* visibleDocTitled(link.title, placement))?.id ?? null) as EntityId | null
+    })
+
+/**
  * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
  * the transaction), owned by its importer like a created doc. Target ids carried by the Markdown
  * are kept only when the importer may see them; unresolved doc links resolve by title among the
  * docs the importer may see, and same-note links (`[[#Heading]]`) to the new doc. Front matter
- * `tags` become the doc's `tags` property, so the doc carries them besides its body's `#tags`.
- * Returns the new doc id.
+ * becomes the doc's aliases and typed properties (`importFrontMatter`; `tags` the `tags`
+ * property, so the doc carries them besides its body's `#tags`). Returns the new doc id and what
+ * the front matter could not carry over.
  */
 export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, createdBy: UserId) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
     const title = input.title ?? headingTitle(parsed)
     const placement = yield* placementUnder(input.parentId as EntityId)
-    const json = yield* resolveLinkTitles(yield* vetLinkTargets(null, parsed), {
-      parentId: input.parentId as EntityId,
-      projectId: placement.projectId,
+    const near = { parentId: input.parentId as EntityId, projectId: placement.projectId }
+    const json = yield* resolveLinkTitles(yield* vetLinkTargets(null, parsed), near)
+    const front = yield* importFrontMatter(parseFrontMatter(input.markdown).data, {
+      title,
+      path: "",
+      resolveLink: visiblePropertyLink(near),
     })
-    const tags = frontMatterTags(input.markdown)
     const text = jsonToText(json)
     const id = yield* createEntity<DocId>({
       type: "doc",
@@ -374,11 +398,9 @@ export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, cre
       lastEditedBy: createdBy,
       lastEditedAt: new Date(),
       ownerUserId: createdBy,
-      ...(tags.length === 0
-        ? {}
-        : // A list property holds at most 50 values.
-          { properties: { [TAGS_PROPERTY]: { type: "list" as const, value: tags.slice(0, 50) } } }),
+      properties: front.properties,
+      aliases: [...front.aliases],
     })
     yield* syncDocLinks(id, stored)
-    return id
+    return { id, issues: front.issues }
   })
