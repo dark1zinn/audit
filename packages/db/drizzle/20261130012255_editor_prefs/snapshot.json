@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "7c3af078-32f6-4594-a835-40790b83e9e4",
+  "prevIds": [
+    "204cf099-64aa-47f1-9e67-f77896b6e438"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user_profiles",
+        "editor_source_mode"
+      ],
+      "writes": [
+        "s|col|public.user_profiles.editor_source_mode",
+        "n|col|public.user_profiles.editor_source_mode",
+        "e|col|public.user_profiles.editor_source_mode"
+      ],
+      "reads": [
+        "n|tbl|public.user_profiles",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user_profiles",
+        "editor_vim_keys"
+      ],
+      "writes": [
+        "s|col|public.user_profiles.editor_vim_keys",
+        "n|col|public.user_profiles.editor_vim_keys",
+        "e|col|public.user_profiles.editor_vim_keys"
+      ],
+      "reads": [
+        "n|tbl|public.user_profiles",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_profiles",
+        "name": "editor_source_mode",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user_profiles",
+        "name": "editor_vim_keys",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

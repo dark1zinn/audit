@@ -3,7 +3,7 @@
  * (the doc, version and comment read models used by commands, queries and the collab server).
  */
 import type { Actor } from "@audit/domain/actor"
-import type { DocComment, VersionKind } from "@audit/domain/docs/schema"
+import type { DocAnchor, DocComment, DocProperties, VersionKind } from "@audit/domain/docs/schema"
 import type { EntityType } from "@audit/domain/entity"
 import type { CommentId, DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import type { ProjectStatus } from "@audit/domain/projects/schema"
@@ -28,6 +28,11 @@ export interface DocRow {
   readonly version: number
   readonly createdAt: Date
   readonly createdBy: UserId | null
+  readonly personalOwnerId: UserId | null
+  readonly dailyDate: string | null
+  readonly dailyFolder: boolean
+  readonly properties: DocProperties
+  readonly aliases: ReadonlyArray<string>
 }
 
 /** A doc's stored Yjs state and JSON content; both null when the doc has none (or no row). */
@@ -76,7 +81,17 @@ export interface NewDoc {
   readonly contentText?: string
   readonly lastEditedBy?: UserId | null
   readonly lastEditedAt?: Date | null
+  readonly personalOwnerId?: UserId | null
+  readonly dailyDate?: string | null
+  readonly dailyFolder?: boolean
+  readonly properties?: DocProperties
+  readonly aliases?: Array<string>
 }
+
+/** Where daily notes live: a person's private folder, or a project's shared one. */
+export type DailyScope =
+  | { readonly ownerId: UserId; readonly projectId?: undefined }
+  | { readonly projectId: ProjectId; readonly ownerId?: undefined }
 
 /** Columns of the `docs` row a command may change. */
 export interface DocPatch {
@@ -93,6 +108,8 @@ export interface DocPatch {
   readonly ownerUserId?: UserId | null
   readonly verifiedAt?: Date | null
   readonly reviewNotifiedAt?: Date | null
+  readonly properties?: DocProperties
+  readonly aliases?: Array<string>
 }
 
 /** One principal of a doc access grant. */
@@ -191,6 +208,10 @@ export interface DocsStoreShape {
   ) => Effect.Effect<CommentId | undefined>
   readonly insertComment: (comment: NewDocComment) => Effect.Effect<void>
   readonly updateComment: (commentId: CommentId, patch: DocCommentPatch) => Effect.Effect<void>
+  readonly setProjectDailyNotes: (projectId: ProjectId, enabled: boolean) => Effect.Effect<void>
+  readonly deleteAnchors: (docId: DocId, anchorIds: ReadonlyArray<string>) => Effect.Effect<void>
+  /** Inserts the anchors, or updates the kind, text and position of those the doc already has. */
+  readonly upsertAnchors: (docId: DocId, anchors: ReadonlyArray<DocAnchor>) => Effect.Effect<void>
 }
 
 export class DocsStore extends Context.Service<DocsStore, DocsStoreShape>()(
@@ -211,10 +232,16 @@ export interface DocsReadsShape {
   /** The doc and every doc below it (soft-deleted included). */
   readonly listSubtreeIds: (docId: DocId) => Effect.Effect<ReadonlyArray<DocId>>
   readonly findDocState: (docId: DocId) => Effect.Effect<DocState>
-  /** The doc's title and JSON content, live or soft-deleted. */
-  readonly findDocContent: (
-    docId: DocId,
-  ) => Effect.Effect<{ readonly title: string; readonly content: unknown } | undefined>
+  /** The doc's title, JSON content, properties and aliases, live or soft-deleted. */
+  readonly findDocContent: (docId: DocId) => Effect.Effect<
+    | {
+        readonly title: string
+        readonly content: unknown
+        readonly properties: DocProperties
+        readonly aliases: ReadonlyArray<string>
+      }
+    | undefined
+  >
   /** The status of the doc's project; null for a space doc, a missing project or doc. */
   readonly findDocProjectStatus: (docId: DocId) => Effect.Effect<ProjectStatus | null>
   /** Versions of a doc, newest first. */
@@ -232,6 +259,23 @@ export interface DocsReadsShape {
   /** One live comment with its entity version and timestamps. */
   readonly findComment: (commentId: CommentId) => Effect.Effect<DocComment | undefined>
   readonly findCommentTarget: (commentId: CommentId) => Effect.Effect<CommentTarget | undefined>
+  /** The live "Daily notes" folder of the scope. */
+  readonly findDailyFolder: (scope: DailyScope) => Effect.Effect<DocRow | undefined>
+  /** The live daily note of the scope for `date` (`YYYY-MM-DD`). */
+  readonly findDailyNote: (scope: DailyScope, date: string) => Effect.Effect<DocRow | undefined>
+  /** The live private docs of a person: their "Daily notes" folder and notes. */
+  readonly listPersonalDocs: (ownerId: UserId) => Effect.Effect<ReadonlyArray<DocRow>>
+  /** Whether the project keeps a shared daily note. */
+  readonly projectDailyNotes: (projectId: ProjectId) => Effect.Effect<boolean>
+  /** The person's time zone (`UTC` when unknown). */
+  readonly findTimezone: (userId: UserId) => Effect.Effect<string>
+  /** The doc's headings and blocks a link can point at, in doc order. */
+  readonly listAnchors: (docId: DocId) => Effect.Effect<ReadonlyArray<DocAnchor>>
+  /** Live docs `viewer` may see whose title or an alias is one of `titles`, ignoring case. */
+  readonly listVisibleDocsTitled: (
+    viewer: Actor,
+    titles: ReadonlyArray<string>,
+  ) => Effect.Effect<ReadonlyArray<DocRow>>
 }
 
 export class DocsReads extends Context.Service<DocsReads, DocsReadsShape>()(

@@ -1,0 +1,157 @@
+/*
+ * Rendered blocks on top of `rich-text.css`: KaTeX formulas, Mermaid diagrams and folding. The
+ * libraries' own styles load with them on first use; these rules only place their output and the
+ * editing controls in the rich-text flow.
+ */
+@layer components {
+  /* Math: TeX source until KaTeX loads, then KaTeX's markup; errors stay in place. */
+  .rich-text .math-source {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+  .rich-text .math-block {
+    display: block;
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-align: center;
+  }
+  .rich-text .math-block .katex-display {
+    margin: 0;
+  }
+  .rich-text [data-math-error] {
+    color: var(--destructive);
+    text-decoration: underline wavy;
+    text-decoration-thickness: 1px;
+  }
+  .rich-text div[data-math-error] {
+    text-align: start;
+    text-decoration: none;
+  }
+  .rich-text .math-error-message {
+    display: block;
+    font-family: var(--font-sans, inherit);
+    font-size: 0.8em;
+  }
+  .rich-text .math-view-selected {
+    border-radius: 0.25em;
+    outline: 2px solid var(--ring);
+  }
+  .rich-text[contenteditable="true"] .math-view > [contenteditable="false"]:not(.math-editor) {
+    cursor: pointer;
+  }
+  .rich-text .math-source-input {
+    border: 1px solid var(--input);
+    border-radius: 0.25em;
+    background: var(--background);
+    padding: 0 0.25em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+  .rich-text div.math-editor {
+    display: grid;
+    gap: 0.5em;
+  }
+  .rich-text textarea.math-source-input {
+    width: 100%;
+    padding: 0.5em;
+    resize: vertical;
+  }
+
+  /* Mermaid: the diagram replaces its source until the caret enters the block. */
+  .rich-text pre.mermaid-source-hidden {
+    display: none;
+  }
+  .rich-text .mermaid-preview {
+    display: grid;
+    justify-items: start;
+    gap: 0.25em;
+  }
+  .rich-text .mermaid-diagram {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .rich-text .mermaid-diagram svg {
+    display: block;
+    margin-inline: auto;
+    max-width: 100%;
+    height: auto;
+  }
+  .rich-text .mermaid-preview .mermaid-diagram {
+    justify-self: stretch;
+  }
+  .rich-text[contenteditable="true"] .mermaid-preview .mermaid-diagram {
+    cursor: pointer;
+  }
+  .rich-text .mermaid-toggle {
+    border-radius: 0.25em;
+    padding: 0 0.4em;
+    color: var(--muted-foreground);
+    font-size: 0.8em;
+  }
+  .rich-text .mermaid-toggle:hover,
+  .rich-text .mermaid-toggle:focus-visible {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+  .rich-text :is(.mermaid-preview [data-mermaid-error], .mermaid-error-message) {
+    color: var(--destructive);
+  }
+  .rich-text .mermaid-error-message {
+    font-size: 0.8em;
+  }
+
+  /*
+   * Folding: a toggle for headings and foldable callouts; hidden sections collapse. A heading's
+   * toggle is a sibling just before it (outside the heading, so the heading's name is its text),
+   * anchored in the gutter beside it; a callout's sits inside the callout.
+   */
+  .rich-text .fold-hidden {
+    display: none;
+  }
+  .rich-text:has(> .fold-gutter),
+  .rich-text aside[data-callout][data-fold] {
+    position: relative;
+  }
+  .rich-text .fold-toggle {
+    position: absolute;
+    width: 1.2em;
+    border-radius: 0.25em;
+    color: var(--muted-foreground);
+    font-size: 0.9rem;
+    opacity: 0;
+  }
+  .rich-text .fold-gutter {
+    /* Without anchor positioning: the gutter at the toggle's place in the flow. */
+    inset-inline-start: -1.4em;
+    inset-inline-start: calc(anchor(start) - 1.4em);
+    inset-block-start: anchor(start);
+    block-size: anchor-size(block);
+    max-block-size: 2.5rem;
+  }
+  /* The toggle takes no room: a first heading stays flush with the top. */
+  .rich-text > .fold-gutter:first-child + :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 0;
+  }
+  /* The glyph is drawn by CSS so it never joins the heading's text; the button's label names it. */
+  .rich-text .fold-toggle::before {
+    content: "▾" / "";
+  }
+  .rich-text .fold-toggle[aria-expanded="false"]::before {
+    content: "▸" / "";
+  }
+  .rich-text aside[data-callout] > .fold-toggle {
+    inset-inline-end: 0.5em;
+    top: 0.6em;
+    line-height: inherit;
+    opacity: 1;
+  }
+  .rich-text .fold-gutter:is(:hover, :focus-visible, [aria-expanded="false"]),
+  .rich-text .fold-gutter:has(+ :is(h1, h2, h3, h4, h5, h6):is(:hover, :focus-within)),
+  .rich-text .fold-toggle:focus-visible {
+    opacity: 1;
+  }
+  .rich-text .fold-toggle:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+}

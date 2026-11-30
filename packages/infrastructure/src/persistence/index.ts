@@ -8,11 +8,13 @@ import { AiConversationStoreLive } from "./ai/conversations.ts"
 import { AiIndexStoreLive } from "./ai/index-store.ts"
 import { AiProposalStoreLive } from "./ai/proposals.ts"
 import { AiReadsLive } from "./ai/reads.ts"
+import { VaultImportStoreLive } from "./vault.ts"
 import { AiUpkeepStoreLive } from "./ai/upkeep.ts"
 import { AiUsageStoreLive } from "./ai/usage.ts"
 import { AccessStoreLive } from "./authz.ts"
 import { DocsReadsLive, DocsStoreLive } from "./docs.ts"
 import { EntityStoreLive } from "./entities.ts"
+import { GraphReadsLive } from "./graph.ts"
 import { FileReadsLive, FileStoreLive } from "./files.ts"
 import { IdempotencyStoreLive } from "./idempotency.ts"
 import { NotificationReadsLive, NotificationStoreLive } from "./notifications.ts"
@@ -31,6 +33,7 @@ import { TaskStoreLive } from "./tasks/store.ts"
 import { DevReadsLive } from "./dev.ts"
 import { AdminStoreLive, AdminReadsLive } from "./admin.ts"
 import { SearchStoreLive, SearchReadsLive } from "./search.ts"
+import { TagStoreLive } from "./tags.ts"
 
 export const PersistenceLive = Layer.mergeAll(
   TransactionsLive,
@@ -38,6 +41,7 @@ export const PersistenceLive = Layer.mergeAll(
   EntityStoreLive,
   IdempotencyStoreLive,
   ReferenceStoreLive,
+  GraphReadsLive,
   TrailStoreLive,
   NotificationStoreLive,
   NotificationReadsLive,
@@ -61,6 +65,7 @@ export const PersistenceLive = Layer.mergeAll(
   TaskReadsLive,
   SearchStoreLive,
   SearchReadsLive,
+  TagStoreLive,
   AdminStoreLive,
   AdminReadsLive,
   DevReadsLive,
@@ -71,4 +76,5 @@ export const PersistenceLive = Layer.mergeAll(
   AiIndexStoreLive,
   AiUpkeepStoreLive,
   AiReadsLive,
+  VaultImportStoreLive,
 )

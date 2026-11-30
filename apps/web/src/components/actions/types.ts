@@ -62,6 +62,7 @@ export type EntityTarget =
       readonly projectKey?: string | undefined
       readonly onRename?: (() => void) | undefined
       readonly onNewSubDoc?: (() => void) | undefined
+      readonly onImportVault?: (() => void) | undefined
       readonly onOpenSide?: (() => void) | undefined
       readonly onOpenTab?: (() => void) | undefined
       readonly onOpenProperties?: (() => void) | undefined
@@ -95,6 +96,7 @@ export type EntityTarget =
       readonly kind: "member"
       readonly member: Member
       readonly onOpenChannel?: (() => void) | undefined
+      readonly onOpenNotes?: (() => void) | undefined
       readonly onResetLink?: ((url: string) => void) | undefined
     }
   | {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { type JsonNode } from "../src/json.ts"
 import { extractMentions } from "../src/mentions.ts"
 import { jsonToHtml } from "../src/html.ts"
-import { MAX_QUOTE_DEPTH, jsonToMarkdown, markdownToJson, parseInline } from "../src/markdown.ts"
+import { MAX_NESTING, jsonToMarkdown, markdownToJson } from "../src/markdown.ts"
 import { schema } from "../src/schema.ts"
 import { TEMPLATES } from "../src/templates.ts"
 import { jsonToText } from "../src/text.ts"
@@ -44,9 +44,19 @@ describe("schema", () => {
       "table",
       "image",
       "taskList",
+      "footnotes",
+      "footnote",
+      "footnoteRef",
+      "mathInline",
+      "mathBlock",
+      "wikilink",
+      "embed",
+      "tag",
     ]) {
       expect(schema.nodes[name]).toBeDefined()
     }
+    expect(schema.marks.highlight).toBeDefined()
+    expect(schema.nodes.heading!.spec.attrs?.id).toBeDefined()
     expect(schema.nodes.mention!.isInline).toBe(true)
     expect(schema.nodes.mention!.isAtom).toBe(true)
   })
@@ -207,51 +217,48 @@ describe("markdown", () => {
     }
   })
 
-  test("quotes nest at most MAX_QUOTE_DEPTH levels; deeper markers stay text", () => {
-    let node = markdownToJson(`${">".repeat(MAX_QUOTE_DEPTH + 3)} deep`).content![0]!
-    for (let level = 0; level < MAX_QUOTE_DEPTH; level++) {
+  test("containers nest at most MAX_NESTING levels; deeper markers stay text", () => {
+    let node = markdownToJson(`${">".repeat(MAX_NESTING + 3)} deep`).content![0]!
+    for (let level = 0; level < MAX_NESTING; level++) {
       expect(node.type).toBe("blockquote")
       node = node.content![0]!
     }
     expect(node).toEqual({ type: "paragraph", content: [{ type: "text", text: ">>> deep" }] })
   })
 
-  test("the inline scanner matches the former pattern on every input", () => {
-    const INLINE =
-      /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)|(_[^_\s][^_\n]*_)|\[([^\]\n]+)\]\([^)\n]*\)/g
-    const reference = (source: string) => {
-      const nodes: Array<Record<string, unknown>> = []
-      let last = 0
-      const plain = (value: string) => nodes.push({ type: "text", text: value })
-      const marked = (value: string, type: string) =>
-        nodes.push({ type: "text", text: value, marks: [{ type }] })
-      for (const match of source.matchAll(INLINE)) {
-        const index = match.index ?? 0
-        if (index > last) plain(source.slice(last, index))
-        last = index + match[0].length
-        const [, code, bold, italic, under, link] = match
-        if (code !== undefined) marked(code.slice(1, -1), "code")
-        else if (bold !== undefined) marked(bold.slice(2, -2), "bold")
-        else if (italic !== undefined) marked(italic.slice(1, -1), "italic")
-        else if (under !== undefined) marked(under.slice(1, -1), "italic")
-        else plain(link!)
-      }
-      if (last < source.length) plain(source.slice(last))
-      return nodes
-    }
-    const alphabet = ["`", "*", "_", "[", "]", "(", ")", "\n", " ", "a", "b"]
-    let seed = 42
-    const random = () => {
-      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
-      return seed / 2_147_483_648
-    }
-    for (let run = 0; run < 20_000; run++) {
-      const length = 1 + Math.floor(random() * 16)
-      const source = Array.from(
-        { length },
-        () => alphabet[Math.floor(random() * alphabet.length)],
-      ).join("")
-      expect({ source, nodes: parseInline(source) }).toEqual({ source, nodes: reference(source) })
+  test("hostile input to every dialect construct parses in linear time", () => {
+    const size = 200_000
+    const inputs = [
+      "$a".repeat(size / 2),
+      "[[a".repeat(size / 3),
+      "[[a\\]]".repeat(size / 6),
+      "<!--".repeat(size / 4),
+      "`a``b```c".repeat(size / 9),
+      "\\".repeat(size) + "`",
+      "#a#".repeat(size / 3),
+      "~~a=".repeat(size / 4),
+      "<u>a".repeat(size / 4),
+      "http://a ".repeat(size / 9),
+      "<a:".repeat(size / 3),
+      "&#1".repeat(size / 3),
+      "[^a".repeat(size / 3),
+      "*a_".repeat(size / 3),
+      "![[a\n".repeat(size / 5),
+      "> [!note]\n".repeat(size / 10),
+      "- [ ] ".repeat(size / 6),
+      "1. ".repeat(size / 3),
+      "|".repeat(size),
+      "[a](<".repeat(size / 5),
+      `---\na: ${" ".repeat(size)}x\n---\n`,
+      `${"\t".repeat(size)}- a`,
+    ]
+    for (const input of inputs) {
+      const started = performance.now()
+      markdownToJson(input)
+      expect({ input: input.slice(0, 12), slow: performance.now() - started > 2_000 }).toEqual({
+        input: input.slice(0, 12),
+        slow: false,
+      })
     }
   })
 })

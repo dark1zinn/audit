@@ -26,6 +26,9 @@ function SettingsLayout() {
           <Link to="/settings/notifications" className={SECTION_LINK_CLASS}>
             {t`Notifications`}
           </Link>
+          <Link to="/settings/editor" className={SECTION_LINK_CLASS}>
+            {t`Editor`}
+          </Link>
           <Link to="/settings/security" className={SECTION_LINK_CLASS}>
             {t`Security`}
           </Link>

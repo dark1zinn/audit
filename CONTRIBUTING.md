@@ -24,6 +24,7 @@ bun run lint
 bun run fmt:check
 bun test
 bun run test:web-coverage   # web tests again, failing below the components coverage floor
+bun run build:web && bun run check:bundle   # the app shell stays under 300 KB gzipped
 ```
 
 ## Conventions

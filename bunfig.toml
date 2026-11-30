@@ -1,0 +1,3 @@
+[test]
+# Scopes happy-dom to the component tests; see the script.
+preload = ["./scripts/test-dom-scope.ts"]

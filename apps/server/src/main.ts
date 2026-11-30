@@ -120,8 +120,15 @@ export const startServer = async (
   const tracker = createSocketTracker(collabRuntime)
   const collab = createCollab({ runtime: collabRuntime, tracker })
 
-  // Compaction reads the collaboration server's open docs; the jobs see them through the layer.
-  const liveDocuments = Layer.succeed(LiveDocuments, { isOpen: (docId) => collab.isOpen(docId) })
+  // Compaction reads the collaboration server's open docs, and resolving links updates them live;
+  // the jobs and handlers see them through the layer.
+  const liveDocuments = Layer.succeed(LiveDocuments, {
+    isOpen: (docId) => collab.isOpen(docId),
+    updateLinks: (docId, edit, actor) =>
+      Effect.promise(() => collab.updateLinks(docId, edit, actor)).pipe(
+        Effect.catchCause((cause) => Effect.logError("live link update failed", cause)),
+      ),
+  })
 
   const serverLayer = Layer.mergeAll(
     sessions,

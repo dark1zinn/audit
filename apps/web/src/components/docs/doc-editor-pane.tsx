@@ -1,7 +1,7 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftRight, BookOpen, Maximize2, Minimize2, Pencil, X } from "lucide-react"
+import { ArrowLeftRight, BookOpen, FileCode, Maximize2, Minimize2, Pencil, X } from "lucide-react"
 import type { Editor } from "@tiptap/core"
 import type { DocDetail } from "@audit/domain/docs/schema"
 import type { DocId, ProjectId } from "@audit/domain/ids"
@@ -10,7 +10,8 @@ import { Button } from "@audit/ui/components/ui/button.tsx"
 import { Input } from "@audit/ui/components/ui/input.tsx"
 import { ToggleGroup, ToggleGroupItem } from "@audit/ui/components/ui/toggle-group.tsx"
 import { callApi } from "../../lib/api.ts"
-import { sessionQuery } from "../../lib/queries.ts"
+import { clockVars } from "@audit/editor/template-vars"
+import { projectsQuery, sessionQuery } from "../../lib/queries.ts"
 import { useRecordRecent } from "../../lib/search.ts"
 import { ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { EntityActionsButton } from "../actions/entity-menu.tsx"
@@ -18,9 +19,15 @@ import { useAiPageContext } from "../ai/ai-store.ts"
 import type { AnchorRange } from "./comments-anchor.ts"
 import { DocEditor } from "./collab-editor.tsx"
 import { DocAiMenu } from "./doc-ai-menu.tsx"
-import { openTab } from "./doc-tabs.ts"
+import { useCopyText } from "../actions/shared.ts"
+import { toMarkdown } from "../editor/markdown-clipboard.ts"
+import { editorSurface, type TextSurface } from "./text-surface.ts"
+import { clearTabSources, openTab, setTabSource, useDocTabs } from "./doc-tabs.ts"
+import { sourceModeAvailable, vimKeysEnabled } from "../../lib/source-mode.ts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@audit/ui/components/ui/tooltip.tsx"
 import { PropertiesPanel } from "./properties-panel.tsx"
+import { DailyNotePanel } from "./daily-note.tsx"
+import { TypedProperties } from "./typed-properties.tsx"
 import { commentsQuery, docQuery, invalidateDoc } from "./queries.ts"
 
 /** Stable caret colour per user, so co-editors can tell each other apart. */
@@ -65,6 +72,7 @@ export interface DocEditorPaneProps {
     | undefined
   readonly onOpenSide?: (() => void) | undefined
   readonly onNewSubDoc?: (() => void) | undefined
+  readonly onImportVault?: (() => void) | undefined
   readonly focused?: boolean | undefined
   readonly onToggleFocus?: (() => void) | undefined
   readonly onSplit?: { readonly onClose: () => void; readonly onSwap: () => void } | undefined
@@ -83,7 +91,14 @@ export const DocEditorPane = (props: DocEditorPaneProps) => {
     <DocPaneBody
       {...props}
       doc={detail.data}
-      me={{ id: session.data.userId, name: session.data.displayName }}
+      me={{
+        id: session.data.userId,
+        name: session.data.displayName,
+        timezone: session.data.timezone,
+        workspaceName: session.data.workspace.name,
+        sourceMode: sourceModeAvailable(session.data),
+        vimKeys: vimKeysEnabled(session.data),
+      }}
     />
   )
 }
@@ -102,12 +117,21 @@ const DocPaneBody = ({
   onSelectionComment,
   onOpenSide,
   onNewSubDoc,
+  onImportVault,
   focused,
   onToggleFocus,
   onSplit,
 }: DocEditorPaneProps & {
   readonly doc: DocDetail
-  readonly me: { readonly id: string; readonly name: string }
+  readonly me: {
+    readonly id: string
+    readonly name: string
+    readonly timezone: string
+    readonly workspaceName: string
+    /** The workspace and this person both allow source mode. */
+    readonly sourceMode: boolean
+    readonly vimKeys: boolean
+  }
 }) => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -116,16 +140,27 @@ const DocPaneBody = ({
   const canComment = canWrite || role === "commenter"
   const isManager = role === "manager"
   const comments = useQuery(commentsQuery(docId))
+  const projects = useQuery({ ...projectsQuery, enabled: projectId !== null })
   const [title, setTitle] = useState(doc.title)
   const [error, setError] = useState<unknown>(null)
   const [presence, setPresence] = useState<
     ReadonlyArray<{ readonly name: string; readonly color: string }>
   >([])
   const editorRef = useRef<Editor | null>(null)
+  const sourceRef = useRef<TextSurface | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
+  const copy = useCopyText()
   useAiPageContext(docId)
   const anchors = anchorsOf(comments.data ?? [])
   const editing = canWrite && !reading
+  const tabs = useDocTabs()
+  const source =
+    editing && me.sourceMode && tabs.tabs.some((tab) => tab.id === docId && tab.source === true)
+
+  // The workspace switch (or the person's opt-in) went off: every source tab returns to live preview.
+  useEffect(() => {
+    if (!me.sourceMode) clearTabSources()
+  }, [me.sourceMode])
 
   const run = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
@@ -137,6 +172,12 @@ const DocPaneBody = ({
   })
 
   const readingMode = !editing
+
+  /** The editor showing the doc, for Copy as Markdown and the AI actions. */
+  const surface = (): TextSurface | null => {
+    if (source) return sourceRef.current
+    return editorRef.current === null ? null : editorSurface(editorRef.current)
+  }
 
   return (
     <div className="space-y-4">
@@ -183,6 +224,7 @@ const DocPaneBody = ({
               onOpenTab: () => openTab({ id: docId, projectKey }),
               onOpenSide,
               onNewSubDoc,
+              onImportVault,
               onOpenProperties: () => {
                 const panel = document.getElementById("doc-properties")
                 panel?.scrollIntoView({ block: "start" })
@@ -196,10 +238,17 @@ const DocPaneBody = ({
             <ToggleGroup
               type="single"
               variant="outline"
-              value={editing ? "edit" : "read"}
+              value={source ? "source" : editing ? "edit" : "read"}
               aria-label={t`Editing mode`}
               onValueChange={(value) => {
-                if (value !== "") onReadingChange(value === "read")
+                if (value === "") return
+                if (value === "source") {
+                  // The editor keeps a version before its first write (see SourceEditor).
+                  setTabSource(docId, true)
+                  return
+                }
+                setTabSource(docId, false)
+                onReadingChange(value === "read")
               }}
             >
               <ToggleGroupItem value="edit" aria-label={t`Edit`}>
@@ -214,6 +263,14 @@ const DocPaneBody = ({
                   <Trans>Read</Trans>
                 </span>
               </ToggleGroupItem>
+              {me.sourceMode && (
+                <ToggleGroupItem value="source" aria-label={t`Source`}>
+                  <FileCode aria-hidden="true" />
+                  <span>
+                    <Trans>Source</Trans>
+                  </span>
+                </ToggleGroupItem>
+              )}
             </ToggleGroup>
           )}
           {primary && onToggleFocus !== undefined && (
@@ -264,7 +321,7 @@ const DocPaneBody = ({
               </Tooltip>
             </>
           )}
-          <DocAiMenu docId={docId} title={doc.title} canWrite={canWrite} editorRef={editorRef} />
+          <DocAiMenu docId={docId} title={doc.title} canWrite={canWrite} surface={surface} />
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm print:hidden">
           <a
@@ -281,6 +338,16 @@ const DocPaneBody = ({
           >
             <Trans>Export HTML</Trans>
           </a>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center text-link underline md:min-h-6"
+            onClick={() => {
+              const current = surface()
+              if (current !== null) copy(toMarkdown(current.doc()), t`Copied as Markdown`)
+            }}
+          >
+            <Trans>Copy as Markdown</Trans>
+          </button>
           {presence.length > 0 && (
             <ul aria-label={t`Also here`} className="ms-auto flex items-center -space-x-1">
               {presence.map((user, index) => (
@@ -299,6 +366,7 @@ const DocPaneBody = ({
         {error !== null && <ErrorMessage error={error} />}
       </header>
 
+      {primary && doc.dailyDate !== null && <DailyNotePanel doc={doc} />}
       {primary && (
         <div id="doc-properties" className="print:hidden">
           <PropertiesPanel
@@ -307,6 +375,7 @@ const DocPaneBody = ({
             canWrite={canWrite}
             isManager={isManager}
           />
+          <TypedProperties doc={doc} canWrite={canWrite} timezone={me.timezone} />
         </div>
       )}
 
@@ -321,10 +390,21 @@ const DocPaneBody = ({
           projectId={projectId}
           role={role}
           user={{ name: me.name, color: colorFor(me.id) }}
+          foldKey={`audit.folds.${me.id}.${docId}`}
           comments={anchors}
           template={template}
+          templateVars={() => ({
+            ...clockVars(new Date(), me.timezone),
+            title: doc.title,
+            user: me.name,
+            project:
+              projects.data?.find((project) => project.id === projectId)?.name ?? me.workspaceName,
+          })}
           editorRef={editorRef}
           reading={readingMode}
+          source={
+            source ? { docTitle: doc.title, vimKeys: me.vimKeys, surfaceRef: sourceRef } : undefined
+          }
           onPresence={setPresence}
           onEditor={onEditor}
           onSelectionComment={(anchor, quote) => {

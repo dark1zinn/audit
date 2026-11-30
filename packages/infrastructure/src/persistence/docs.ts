@@ -1,14 +1,35 @@
 /**
  * Docs persistence: doc rows with their entity fields, versions, access grants and doc comments.
  */
-import { type DocRow, DocsReads, DocsStore, type DocPrincipal } from "@audit/application/docs/ports"
-import { accessEntries, comments, docs, docVersions, entities, projects } from "@audit/db/schema"
-import type { DocComment } from "@audit/domain/docs/schema"
+import {
+  type DailyScope,
+  type DocRow,
+  DocsReads,
+  DocsStore,
+  type DocPrincipal,
+} from "@audit/application/docs/ports"
+import {
+  accessEntries,
+  comments,
+  docAnchors,
+  docs,
+  docVersions,
+  entities,
+  projects,
+  userProfiles,
+} from "@audit/db/schema"
+import type { DocComment, DocProperties } from "@audit/domain/docs/schema"
 import type { CommentId, DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
-import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
+
+/** Docs of a daily-notes scope: a person's private docs, or a project's shared ones. */
+const dailyScope = (scope: DailyScope) =>
+  scope.ownerId === undefined
+    ? and(eq(docs.projectId, scope.projectId), isNull(docs.personalOwnerId))
+    : and(eq(docs.personalOwnerId, scope.ownerId), isNull(docs.projectId))
 
 /** Matches the access row for one principal on one doc. */
 const principalMatch = (docId: DocId, principal: DocPrincipal) =>
@@ -235,6 +256,36 @@ export const DocsStoreLive = Layer.effect(
           .set(patch)
           .where(eq(comments.id, commentId))
           .pipe(Effect.asVoid, Effect.orDie),
+
+      setProjectDailyNotes: (projectId, enabled) =>
+        db
+          .update(projects)
+          .set({ dailyNotes: enabled })
+          .where(eq(projects.id, projectId))
+          .pipe(Effect.asVoid, Effect.orDie),
+      deleteAnchors: (docId, anchorIds) =>
+        anchorIds.length === 0
+          ? Effect.void
+          : db
+              .delete(docAnchors)
+              .where(and(eq(docAnchors.docId, docId), inArray(docAnchors.anchorId, [...anchorIds])))
+              .pipe(Effect.asVoid, Effect.orDie),
+
+      upsertAnchors: (docId, anchors) =>
+        anchors.length === 0
+          ? Effect.void
+          : db
+              .insert(docAnchors)
+              .values(anchors.map((anchor) => ({ docId, ...anchor })))
+              .onConflictDoUpdate({
+                target: [docAnchors.docId, docAnchors.anchorId],
+                set: {
+                  kind: sql`excluded.kind`,
+                  text: sql`excluded.text`,
+                  position: sql`excluded.position`,
+                },
+              })
+              .pipe(Effect.asVoid, Effect.orDie),
     })
   }),
 )
@@ -264,6 +315,11 @@ export const DocsReadsLive = Layer.effect(
           version: entities.version,
           createdAt: entities.createdAt,
           createdBy: entities.createdBy,
+          personalOwnerId: docs.personalOwnerId,
+          dailyDate: docs.dailyDate,
+          dailyFolder: docs.dailyFolder,
+          properties: docs.properties,
+          aliases: docs.aliases,
         })
         .from(docs)
         .innerJoin(entities, eq(entities.id, docs.id))
@@ -288,6 +344,11 @@ export const DocsReadsLive = Layer.effect(
               version: row.version,
               createdAt: row.createdAt,
               createdBy: row.createdBy as UserId | null,
+              personalOwnerId: row.personalOwnerId as UserId | null,
+              dailyDate: row.dailyDate,
+              dailyFolder: row.dailyFolder,
+              properties: row.properties as DocProperties,
+              aliases: row.aliases,
             })),
           ),
           Effect.orDie,
@@ -358,12 +419,21 @@ export const DocsReadsLive = Layer.effect(
 
       findDocContent: (docId) =>
         db
-          .select({ title: entities.title, content: docs.content })
+          .select({
+            title: entities.title,
+            content: docs.content,
+            properties: docs.properties,
+            aliases: docs.aliases,
+          })
           .from(docs)
           .innerJoin(entities, eq(entities.id, docs.id))
           .where(eq(docs.id, docId))
           .pipe(
-            Effect.map(([row]) => row),
+            Effect.map(([row]) =>
+              row === undefined
+                ? undefined
+                : { ...row, properties: row.properties as DocProperties },
+            ),
             Effect.orDie,
           ),
 
@@ -456,6 +526,66 @@ export const DocsReadsLive = Layer.effect(
             ),
             Effect.orDie,
           ),
+
+      findDailyFolder: (scope) =>
+        selectDocs(and(dailyScope(scope), eq(docs.dailyFolder, true))).pipe(
+          Effect.map(([row]) => row),
+        ),
+
+      findDailyNote: (scope, date) =>
+        selectDocs(and(dailyScope(scope), eq(docs.dailyDate, date))).pipe(
+          Effect.map(([row]) => row),
+        ),
+
+      listPersonalDocs: (ownerId) => selectDocs(eq(docs.personalOwnerId, ownerId)),
+
+      projectDailyNotes: (projectId) =>
+        db
+          .select({ enabled: projects.dailyNotes })
+          .from(projects)
+          .where(eq(projects.id, projectId))
+          .pipe(
+            Effect.map(([row]) => row?.enabled ?? false),
+            Effect.orDie,
+          ),
+
+      findTimezone: (userId) =>
+        db
+          .select({ timezone: userProfiles.timezone })
+          .from(userProfiles)
+          .where(eq(userProfiles.userId, userId))
+          .pipe(
+            Effect.map(([row]) => row?.timezone ?? "UTC"),
+            Effect.orDie,
+          ),
+      listAnchors: (docId) =>
+        db
+          .select({
+            anchorId: docAnchors.anchorId,
+            kind: docAnchors.kind,
+            text: docAnchors.text,
+            position: docAnchors.position,
+          })
+          .from(docAnchors)
+          .where(eq(docAnchors.docId, docId))
+          .orderBy(asc(docAnchors.position))
+          .pipe(Effect.orDie),
+
+      listVisibleDocsTitled: (viewer, titles) =>
+        titles.length === 0
+          ? Effect.succeed([])
+          : selectDocs(
+              and(
+                or(
+                  inArray(
+                    sql`lower(${entities.title})`,
+                    titles.map((title) => title.toLowerCase()),
+                  ),
+                  sql`exists (select 1 from unnest(${docs.aliases}) as a(alias) where lower(a.alias) in ${titles.map((title) => title.toLowerCase())})`,
+                ),
+                visibilityCondition(viewer, sql`${entities.id}`),
+              ),
+            ),
     })
   }),
 )

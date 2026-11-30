@@ -1,19 +1,14 @@
 import "../../../test/dom.ts"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import type { Editor, JSONContent, TiptapEditorHTMLElement } from "@tiptap/core"
-import { StarterKit } from "@tiptap/starter-kit"
-import { EditorContent, useEditor } from "@tiptap/react"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { Schema } from "effect"
 import type { EntityId } from "@audit/domain/ids"
 import { SearchHit, SearchResults } from "@audit/domain/search/schema"
-import { Mention } from "@audit/editor/extensions"
 import { apiRequests, serveApi } from "../../../test/api.ts"
 import { renderWithProviders } from "../../../test/render.tsx"
-import { WikilinkPicker, type MentionItem } from "./mention-picker.ts"
 // Loaded after dom.ts registers the Lingui macro mock; static imports evaluate too early.
 const { RichEditor } = await import("../task-panel/rich-editor.tsx")
-const { MentionPickerMenu, useMentionPicker } = await import("./mention-picker-menu.tsx")
 
 const encodeHits = Schema.encodeSync(Schema.Array(SearchHit))
 const encodeResults = Schema.encodeSync(SearchResults)
@@ -117,7 +112,7 @@ const mentionsOf = (json: JSONContent) => {
 }
 
 const renderRichEditor = async () => {
-  await renderWithProviders(<RichEditor value={null} editable label="Description" />)
+  await renderWithProviders(<RichEditor value={null} label="Description" />)
   return editorOf(await page().findByRole("textbox", { name: "Description" }))
 }
 
@@ -196,68 +191,5 @@ describe("@ mention picker", () => {
     await waitFor(() => expect(menu()?.textContent).toBe("No matches"))
     press(editor, "Enter")
     expect(mentionsOf(editor.getJSON())).toEqual([])
-  })
-})
-
-/** An editor with the `[[` picker as the doc editor configures it: docs and tasks, create-doc. */
-function WikilinkEditor({
-  onCreateDoc,
-}: {
-  readonly onCreateDoc: (title: string) => Promise<MentionItem>
-}) {
-  const picker = useMentionPicker({ picker: WikilinkPicker, types: ["doc", "task"], onCreateDoc })
-  const editor = useEditor({
-    extensions: [StarterKit, Mention, picker.extension],
-    editorProps: { attributes: { role: "textbox", "aria-label": "Doc" } },
-  })
-  return (
-    <>
-      <MentionPickerMenu picker={picker} />
-      <EditorContent editor={editor} />
-    </>
-  )
-}
-
-describe("[[ wikilink picker", () => {
-  const created: MentionItem = { id: id(9), type: "doc", label: "Road trip" }
-
-  const renderWikilink = async (onCreateDoc = (_title: string) => Promise.resolve(created)) => {
-    await renderWithProviders(<WikilinkEditor onCreateDoc={onCreateDoc} />)
-    return editorOf(await page().findByRole("textbox", { name: "Doc" }))
-  }
-
-  test("offers docs and tasks only, plus creating a doc named after the query", async () => {
-    const editor = await renderWikilink()
-    type(editor, "See [[Ro")
-    await waitFor(() =>
-      expect(rows()).toEqual(["RoadmapDoc", "Rollout planTask", "Create doc “Ro”"]),
-    )
-    expect(tabs().map((entry) => entry.textContent)).toEqual(["All", "Tasks", "Docs"])
-  })
-
-  test("the create row makes the doc and links it in place of the typed [[ text", async () => {
-    const titles: Array<string> = []
-    const editor = await renderWikilink((title) => {
-      titles.push(title)
-      return Promise.resolve(created)
-    })
-    type(editor, "See [[Road trip")
-    await waitFor(() => expect(rows()).toEqual(["Create doc “Road trip”"]))
-    press(editor, "Enter")
-    await waitFor(() =>
-      expect(mentionsOf(editor.getJSON())).toEqual([
-        { id: created.id, type: "doc", label: "Road trip" },
-      ]),
-    )
-    expect(titles).toEqual(["Road trip"])
-    expect(editor.getText()).not.toContain("[[")
-  })
-
-  test("the Tasks tab drops the create row", async () => {
-    const editor = await renderWikilink()
-    type(editor, "[[Ro")
-    await waitFor(() => expect(rows()).toHaveLength(3))
-    act(() => void fireEvent.mouseDown(tab("Tasks")))
-    await waitFor(() => expect(rows()).toEqual(["Rollout planTask"]))
   })
 })

@@ -1,8 +1,10 @@
 import { useLingui } from "@lingui/react/macro"
 import { useEditorState, type Editor } from "@tiptap/react"
-import { Bold, Italic, List, ListChecks, ListOrdered } from "lucide-react"
+import { Bold, ClipboardCopy, Italic, List, ListChecks, ListOrdered } from "lucide-react"
 import { Button } from "@audit/ui/components/ui/button.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@audit/ui/components/ui/tooltip.tsx"
+import { useCopyText } from "../actions/shared.ts"
+import { selectionDoc, toMarkdown } from "./markdown-clipboard.ts"
 
 interface RichToolbarProps {
   readonly editor: Editor
@@ -12,6 +14,7 @@ interface RichToolbarProps {
 /** Icon toolbar for the shared rich-text editors. Each button has a name and a tooltip. */
 export function RichToolbar({ editor, label }: RichToolbarProps) {
   const { t } = useLingui()
+  const copy = useCopyText()
   const active = useEditorState({
     editor,
     selector: ({ editor: instance }) => ({
@@ -80,6 +83,21 @@ export function RichToolbar({ editor, label }: RichToolbarProps) {
           <TooltipContent>{item.name}</TooltipContent>
         </Tooltip>
       ))}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="ms-auto"
+            aria-label={t`Copy as Markdown`}
+            onClick={() => copy(toMarkdown(selectionDoc(editor.state)), t`Copied as Markdown`)}
+          >
+            <ClipboardCopy aria-hidden="true" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t`Copy as Markdown (the selection, or everything)`}</TooltipContent>
+      </Tooltip>
     </div>
   )
 }

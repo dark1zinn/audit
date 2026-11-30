@@ -33,6 +33,10 @@ const makeDoc = (overrides: Partial<DocNode> = {}): DocNode => ({
   updatedAt: new Date(0),
   createdBy: OTHER,
   version: 1,
+  dailyDate: null,
+  personal: false,
+  properties: {},
+  aliases: [],
   ...overrides,
 })
 
@@ -52,7 +56,9 @@ const makeMe = (): Me => ({
     defaultTheme: "system",
     accentColor: "#000000",
     membersCanInvite: false,
+    editorSourceMode: false,
   },
+  editor: { sourceMode: false, vimKeys: false },
 })
 
 const Probe = ({ target }: { readonly target: DocTarget }) => {

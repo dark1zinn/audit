@@ -22,6 +22,7 @@ import type { FileReads, FileStore, MediaProcessor } from "./files/ports.ts"
 import type { AuthCipher, IdentityReads, IdentityStore, PasswordHasher } from "./identity/ports.ts"
 import type { Mailer } from "./notifications/mail.ts"
 import type { NotificationReads, NotificationStore } from "./notifications/ports.ts"
+import type { GraphReads } from "./graph/ports.ts"
 import type { PushTransport } from "./notifications/push.ts"
 import type { PeopleReads, PeopleStore } from "./people/ports.ts"
 import type { ProjectReads, ProjectStore } from "./projects/ports.ts"
@@ -35,8 +36,10 @@ import type { IdGenerator } from "./shared/ids.ts"
 import type { Jobs } from "./shared/jobs.ts"
 import type { Secrets } from "./shared/secrets.ts"
 import type { Transactions } from "./shared/transactions.ts"
+import type { TagStore } from "./tags/ports.ts"
 import type { TaskReads, TaskStore } from "./tasks/ports.ts"
 import type { TrailStore } from "./trail.ts"
+import type { VaultArchive, VaultImportStore } from "./vault/ports.ts"
 
 /** Every persistence port; the Postgres adapters' `PersistenceLive` provides them. */
 export type PersistencePorts =
@@ -45,6 +48,7 @@ export type PersistencePorts =
   | TrailStore
   | EntityStore
   | ReferenceStore
+  | GraphReads
   | NotificationStore
   | NotificationReads
   | FileStore
@@ -67,6 +71,7 @@ export type PersistencePorts =
   | TaskReads
   | SearchStore
   | SearchReads
+  | TagStore
   | AdminStore
   | AdminReads
   | DevReads
@@ -77,6 +82,7 @@ export type PersistencePorts =
   | AiIndexStore
   | AiUpkeepStore
   | AiReads
+  | VaultImportStore
 
 /**
  * Every port the use cases may require. Entry points provide all of it from infrastructure
@@ -92,6 +98,7 @@ export type ApplicationServices =
   | Jobs
   | BlobStore
   | MediaProcessor
+  | VaultArchive
   | Mailer
   | PushTransport
   | AiModels

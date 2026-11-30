@@ -1,6 +1,7 @@
 import type { Actor } from "@audit/domain/actor"
 import type { FileId, InviteId, ProjectId, TeamId, UserId } from "@audit/domain/ids"
 import type {
+  EditorPrefsInput,
   Locale,
   ProjectGrant,
   SignupPolicy,
@@ -153,6 +154,8 @@ export type ProfileRecord = {
   readonly title: string | null
   readonly timezone: string
   readonly locale: string | null
+  readonly editorSourceMode: boolean
+  readonly editorVimKeys: boolean
 }
 
 /** A type alias, not an interface, so the trail's `diff` accepts it as a record. */
@@ -176,6 +179,8 @@ export interface AccountRecord {
   readonly timezone: string
   readonly locale: string | null
   readonly role: WorkspaceRole
+  readonly editorSourceMode: boolean
+  readonly editorVimKeys: boolean
 }
 
 export interface MemberRecord {
@@ -248,6 +253,7 @@ export interface IdentityStoreShape {
   }) => Effect.Effect<void>
   readonly findProfile: (userId: UserId) => Effect.Effect<ProfileRecord | undefined>
   readonly updateProfile: (userId: UserId, changes: UpdateProfileInput) => Effect.Effect<void>
+  readonly updateEditorPrefs: (userId: UserId, prefs: EditorPrefsInput) => Effect.Effect<void>
   /** Renames the auth user and the user's entity. */
   readonly renameUser: (userId: UserId, name: string) => Effect.Effect<void>
 

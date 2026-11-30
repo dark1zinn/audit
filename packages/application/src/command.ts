@@ -170,8 +170,12 @@ export const make = <
         // A transaction that collided is run again: start each attempt with no events or entries.
         scope.events.length = 0
         scope.trailEntries = 0
+        // Not a plain assignment: TypeScript would narrow it and miss that `run` may set it.
+        Object.assign(scope, { unchanged: false })
         const output = yield* spec.run(input, prepared)
-        if (scope.trailEntries === 0) yield* writeTrail({ action: name })
+        if (scope.trailEntries === 0 && scope.unchanged !== true) {
+          yield* writeTrail({ action: name })
+        }
         return output
       }).pipe(Effect.provideService(CommandScope, scope))
 

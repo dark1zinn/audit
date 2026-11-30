@@ -11,8 +11,9 @@ import {
   SearchQuery,
   SearchResults,
 } from "@audit/domain/search/schema"
+import { DocSwitchHit, DocSwitchQuery } from "@audit/domain/docs/schema"
 
-/** Full-text search with filters, quick find for the palette, and recent items. */
+/** Full-text search with filters, quick find for the palette, the doc switcher and recent items. */
 export const SearchApi = HttpApiGroup.make("search")
   .add(
     HttpApiEndpoint.get("search", "/api/search", {
@@ -25,6 +26,13 @@ export const SearchApi = HttpApiGroup.make("search")
     HttpApiEndpoint.get("quick", "/api/search/quick", {
       query: QuickQuery,
       success: Schema.Array(SearchHit),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("docs", "/api/search/docs", {
+      query: DocSwitchQuery,
+      success: Schema.Array(DocSwitchHit),
       error: CommandErrors,
     }),
   )

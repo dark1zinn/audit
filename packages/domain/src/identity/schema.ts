@@ -79,6 +79,8 @@ export const WorkspaceSettings = Schema.Struct({
   ),
   /** Rejects sign-up passwords that appear in known breach corpora. */
   breachedPasswordCheck: Schema.optionalKey(Schema.Boolean),
+  /** Editor features the workspace allows; `sourceMode` lets people opt in to Markdown editing. */
+  editor: Schema.optionalKey(Schema.Struct({ sourceMode: Schema.Boolean })),
 })
 export type WorkspaceSettings = typeof WorkspaceSettings.Type
 
@@ -96,6 +98,7 @@ export const defaultWorkspaceSettings: WorkspaceSettings = {
   storageQuotaGb: 10,
   softDeleteRetentionDays: 30,
   breachedPasswordCheck: false,
+  editor: { sourceMode: false },
 }
 
 /** Whether the workspace 2FA policy applies to someone with this role. */
@@ -138,7 +141,11 @@ export const Me = Schema.Struct({
     defaultTheme: Schema.Literals(["light", "dark", "system"]),
     accentColor: Schema.String,
     membersCanInvite: Schema.Boolean,
+    /** The workspace allows source mode; each person still opts in (`editor.sourceMode`). */
+    editorSourceMode: Schema.Boolean,
   }),
+  /** Personal editor preferences, visible only to their owner. */
+  editor: Schema.Struct({ sourceMode: Schema.Boolean, vimKeys: Schema.Boolean }),
 })
 export type Me = typeof Me.Type
 
@@ -149,6 +156,13 @@ export const UpdateProfileInput = Schema.Struct({
   locale: Schema.optionalKey(Schema.NullOr(Locale)),
 })
 export type UpdateProfileInput = typeof UpdateProfileInput.Type
+
+/** Personal editor preferences: source mode (needs the workspace switch) and Vim keys in it. */
+export const EditorPrefsInput = Schema.Struct({
+  sourceMode: Schema.Boolean,
+  vimKeys: Schema.Boolean,
+})
+export type EditorPrefsInput = typeof EditorPrefsInput.Type
 
 export const Member = Schema.Struct({
   userId: UserId,

@@ -2,30 +2,46 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { CommentId, DocId, DocVersionId, EntityId, ProjectId } from "@audit/domain/ids"
+import { CommentId, DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import {
+  AdminDocRead,
+  AdminPersonalDocListing,
+  DailyNoteSetting,
+  OpenDailyNoteInput,
   BacklinkGroup,
   CreateDocCommentInput,
   CreateDocInput,
   CreateVersionInput,
   DeleteDocInput,
   DocAccessInput,
+  DocAnchor,
   DocComment,
+  DocPreview,
+  DocPreviewQuery,
   DocDetail,
   DocNode,
   DocRevokeInput,
   DocVersion,
   DocVersionContent,
+  EmbedContent,
   EntityRef,
+  ImportedDoc,
   ImportMarkdownInput,
+  MarkdownMode,
   MoveDocInput,
   RenameDocInput,
+  ReadEmbedsInput,
+  ResolveDocLinkInput,
+  ResolvedDocLink,
   ResolveEntitiesInput,
   SetDocIconInput,
   SetDocRestrictedInput,
   SetDocReviewInput,
+  SetDocPropertiesInput,
+  SetDocAliasesInput,
   UpdateDocCommentInput,
 } from "@audit/domain/docs/schema"
+import { VaultImport, VaultImportId } from "@audit/domain/docs/vault"
 
 const docParams = { params: { docId: DocId } }
 const projectParams = { params: { projectId: ProjectId } }
@@ -64,9 +80,21 @@ export const DocsApi = HttpApiGroup.make("docs")
     }),
   )
   .add(
+    /** Creates a doc from Markdown; front matter it could not carry over is listed in `issues`. */
     HttpApiEndpoint.post("import", "/api/docs/import", {
       payload: ImportMarkdownInput,
-      success: DocNode,
+      success: ImportedDoc,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /**
+     * A vault import the caller started (`POST /api/vault/import`): its progress and, once done,
+     * its report. Other people's imports are not found.
+     */
+    HttpApiEndpoint.get("vaultImport", "/api/vault/imports/:importId", {
+      params: { importId: VaultImportId },
+      success: VaultImport,
       error: CommandErrors,
     }),
   )
@@ -201,8 +229,54 @@ export const DocsApi = HttpApiGroup.make("docs")
     }),
   )
   .add(
+    HttpApiEndpoint.post("setProperties", "/api/docs/:docId/properties", {
+      ...docParams,
+      payload: SetDocPropertiesInput,
+      success: DocNode,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("openDaily", "/api/docs/daily", {
+      payload: OpenDailyNoteInput,
+      success: DocNode,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("adminRead", "/api/docs/:docId/admin-read", {
+      ...docParams,
+      success: AdminDocRead,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("adminMemberDocs", "/api/docs/admin/members/:userId/docs", {
+      params: { userId: UserId },
+      success: Schema.Array(AdminPersonalDocListing),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("dailySetting", "/api/projects/:projectId/daily-notes", {
+      ...projectParams,
+      success: DailyNoteSetting,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("setDailySetting", "/api/projects/:projectId/daily-notes", {
+      ...projectParams,
+      payload: DailyNoteSetting,
+      success: DailyNoteSetting,
+      error: CommandErrors,
+    }),
+  )
+  .add(
     HttpApiEndpoint.get("exportMarkdown", "/api/docs/:docId/export/md", {
       ...docParams,
+      /** `portable` (default) for other tools; `lossless` keeps every id for a re-import. */
+      query: { mode: Schema.optional(MarkdownMode) },
       success: Schema.String.pipe(markdown),
       error: CommandErrors,
     }),
@@ -214,6 +288,44 @@ export const DocsApi = HttpApiGroup.make("docs")
       error: CommandErrors,
     }),
   )
+  .add(
+    /** The doc's headings and blocks a `[[Doc#Heading]]` or `[[Doc#^id]]` link can point at. */
+    HttpApiEndpoint.get("anchors", "/api/docs/:docId/anchors", {
+      ...docParams,
+      success: Schema.Array(DocAnchor),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /** A link's hover preview: the doc's title and the linked section, read with the caller's access. */
+    HttpApiEndpoint.get("preview", "/api/docs/:docId/preview", {
+      ...docParams,
+      query: DocPreviewQuery,
+      success: DocPreview,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /** Replaces the doc's aliases: other names links and the quick switcher know it by. */
+    HttpApiEndpoint.post("setAliases", "/api/docs/:docId/aliases", {
+      ...docParams,
+      payload: SetDocAliasesInput,
+      success: DocNode,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /**
+     * Create-on-click for an unresolved `[[Title]]` in the doc: links an existing doc with that
+     * title, or creates one beside the doc, and resolves every such link the caller may edit.
+     */
+    HttpApiEndpoint.post("resolveLink", "/api/docs/:docId/links/resolve", {
+      ...docParams,
+      payload: ResolveDocLinkInput,
+      success: ResolvedDocLink,
+      error: CommandErrors,
+    }),
+  )
   .middleware(Authentication)
 
 /** Entity lookups shared by every rich-text chip and the backlinks panel. */
@@ -222,6 +334,17 @@ export const EntitiesApi = HttpApiGroup.make("entities")
     HttpApiEndpoint.post("resolve", "/api/entities/resolve", {
       payload: ResolveEntitiesInput,
       success: Schema.Record(Schema.String, EntityRef),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /**
+     * What each `![[…]]` embed shows the caller, in order: a doc's section or block, or a card.
+     * Hidden, missing and deleted targets all answer `EmbedUnavailable`.
+     */
+    HttpApiEndpoint.post("embeds", "/api/entities/embeds", {
+      payload: ReadEmbedsInput,
+      success: Schema.Array(EmbedContent),
       error: CommandErrors,
     }),
   )

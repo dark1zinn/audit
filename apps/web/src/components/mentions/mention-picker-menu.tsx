@@ -1,7 +1,6 @@
 import { useLingui } from "@lingui/react/macro"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
-import { toast } from "sonner"
 import type { SearchQuery } from "@audit/domain/search/schema"
 import { quickFindQuery, searchResultsQuery } from "../../lib/search.ts"
 import {
@@ -43,55 +42,27 @@ const TABS: ReadonlyArray<Tab> = ["all", "people", "teams", "tasks", "docs", "th
 const filterFor = (q: string, types: string | null): SearchQuery =>
   types === null ? { q, limit: 10 } : { q, types, limit: 10 }
 
-/** One row of the menu: a searchable item, or the offer to create a doc from the query. */
-export type PickerRow =
-  | { readonly kind: "item"; readonly item: MentionItem }
-  | { readonly kind: "create"; readonly title: string }
-
-export interface MentionPickerOptions {
-  /** The trigger extension. Defaults to the `@` picker; pass `WikilinkPicker` for `[[`. */
-  readonly picker?: MentionPickerExtension
-  /** Restricts results and tabs to these types. Default: every mentionable type. */
-  readonly types?: ReadonlyArray<MentionType>
-  /**
-   * Adds a "Create doc" row for a non-empty query. The promise resolves to the new doc, which is
-   * inserted as a mention in place of the typed trigger.
-   */
-  readonly onCreateDoc?: (title: string) => Promise<MentionItem>
-}
-
 export interface MentionPickerState {
   readonly extension: MentionPickerExtension
   readonly trigger: MentionTrigger | null
   readonly tab: Tab
-  /** The tabs the menu offers: "All" plus the types allowed by `types`. */
   readonly tabs: ReadonlyArray<Tab>
-  readonly rows: ReadonlyArray<PickerRow>
+  readonly rows: ReadonlyArray<MentionItem>
   readonly active: number
   readonly loading: boolean
   readonly selectTab: (tab: Tab) => void
-  readonly select: (row: PickerRow) => void
+  readonly select: (item: MentionItem) => void
 }
 
-/** Owns one editor's picker: the extension, the open trigger, and the menu data. */
-export function useMentionPicker(options: MentionPickerOptions = {}): MentionPickerState {
-  const { t } = useLingui()
-  const { picker = MentionPicker, types, onCreateDoc } = options
+/** Owns one editor's `@` picker: the extension, the open trigger, and the menu data. */
+export function useMentionPicker(): MentionPickerState {
   const [trigger, setTrigger] = useState<MentionTrigger | null>(null)
   const [tab, setTab] = useState<Tab>("all")
   const [index, setIndex] = useState(0)
   const keyHandler = useRef<(event: KeyboardEvent) => boolean>(() => false)
-  // The newest trigger, read after an async create: the user may have kept typing meanwhile.
-  const latest = useRef<MentionTrigger | null>(null)
-  const onTrigger = useEffectEvent((next: MentionTrigger | null) => {
-    latest.current = next
-    setTrigger(next)
-  })
+  const onTrigger = useEffectEvent((next: MentionTrigger | null) => setTrigger(next))
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => keyHandler.current(event))
-  const extension = picker.configure({ onTrigger, onKeyDown })
-
-  const allowed = (type: MentionType) => types === undefined || types.includes(type)
-  const tabs = TABS.filter((entry) => entry === "all" || allowed(TAB_TYPES[entry]))
+  const extension = MentionPicker.configure({ onTrigger, onKeyDown })
 
   const open = trigger !== null
   const query = trigger?.query.trim() ?? ""
@@ -107,16 +78,9 @@ export function useMentionPicker(options: MentionPickerOptions = {}): MentionPic
     placeholderData: keepPreviousData,
   })
   const hits = tabType === null ? (recent.data ?? []) : (typed.data?.hits ?? [])
-  const items: ReadonlyArray<MentionItem> = hits.flatMap((hit) =>
-    isMentionType(hit.type) && allowed(hit.type)
-      ? [{ id: hit.entityId, type: hit.type, label: hit.title }]
-      : [],
+  const rows: ReadonlyArray<MentionItem> = hits.flatMap((hit) =>
+    isMentionType(hit.type) ? [{ id: hit.entityId, type: hit.type, label: hit.title }] : [],
   )
-  const canCreate = onCreateDoc !== undefined && query !== "" && (tab === "all" || tab === "docs")
-  const rows: ReadonlyArray<PickerRow> = [
-    ...items.map((item): PickerRow => ({ kind: "item", item })),
-    ...(canCreate ? [{ kind: "create" as const, title: query }] : []),
-  ]
   const active = Math.min(index, Math.max(rows.length - 1, 0))
   const loading = tabType === null ? recent.isPending : typed.isPending
 
@@ -125,17 +89,7 @@ export function useMentionPicker(options: MentionPickerOptions = {}): MentionPic
     setIndex(0)
   }
 
-  const select = (row: PickerRow) => {
-    if (row.kind === "item") {
-      latest.current?.insert(row.item)
-      return
-    }
-    if (onCreateDoc === undefined) return
-    void onCreateDoc(row.title).then(
-      (item) => latest.current?.insert(item),
-      () => toast.error(t`Could not create the doc`),
-    )
-  }
+  const select = (item: MentionItem) => trigger?.insert(item)
 
   const handleKey = (event: KeyboardEvent): boolean => {
     if (trigger === null || rows.length === 0) return false
@@ -159,7 +113,7 @@ export function useMentionPicker(options: MentionPickerOptions = {}): MentionPic
     keyHandler.current = handleKey
   })
 
-  return { extension, trigger, tab, tabs, rows, active, loading, selectTab, select }
+  return { extension, trigger, tab, tabs: TABS, rows, active, loading, selectTab, select }
 }
 
 /**
@@ -225,10 +179,9 @@ export function MentionPickerMenu({ picker }: { readonly picker: MentionPickerSt
       </div>
       <ul aria-label={t`Mention`} className="min-h-0 max-h-64 flex-1 overflow-y-auto p-1">
         {rows.map((row, position) => {
-          const key = row.kind === "item" ? `${row.item.type}:${row.item.id}` : "create"
           const current = position === active
           return (
-            <li key={key}>
+            <li key={`${row.type}:${row.id}`}>
               <button
                 type="button"
                 aria-current={current}
@@ -238,16 +191,10 @@ export function MentionPickerMenu({ picker }: { readonly picker: MentionPickerSt
                   select(row)
                 }}
               >
-                {row.kind === "item" ? (
-                  <>
-                    <span className="truncate">{row.item.label}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {typeLabel[row.item.type]}
-                    </span>
-                  </>
-                ) : (
-                  <span className="truncate">{t`Create doc “${row.title}”`}</span>
-                )}
+                <span className="truncate">{row.label}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {typeLabel[row.type]}
+                </span>
               </button>
             </li>
           )

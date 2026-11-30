@@ -1,8 +1,12 @@
 /**
- * Service worker: precaches the built app shell and shows Web Push notifications.
+ * Service worker: precaches the built app (shell and routes), caches on-demand libraries when
+ * first used, and shows Web Push notifications.
  * Built by vite-plugin-pwa (injectManifest); `self.__WB_MANIFEST` is injected at build time.
  */
+import { ExpirationPlugin } from "workbox-expiration"
 import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching"
+import { registerRoute } from "workbox-routing"
+import { CacheFirst, type StrategyOptions } from "workbox-strategies"
 
 interface PushPayload {
   readonly title?: string
@@ -48,6 +52,20 @@ const sw = self as unknown as WorkerScope
 
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
+
+// Built files left out of the precache (KaTeX, Mermaid, DOMPurify and their fonts, see
+// `precache.ts`): fetched on first use, then served from this cache, offline too. Their names
+// carry a content hash, so a cached copy is never stale.
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname.startsWith("/assets/"),
+  new CacheFirst({
+    cacheName: "audit-lazy-assets",
+    // Workbox's own types disagree under `exactOptionalPropertyTypes`; the plugin is a WorkboxPlugin.
+    plugins: [
+      new ExpirationPlugin({ maxEntries: 300, purgeOnQuotaError: true }),
+    ] as unknown as NonNullable<StrategyOptions["plugins"]>,
+  }),
+)
 
 sw.addEventListener("install", () => {
   void sw.skipWaiting()

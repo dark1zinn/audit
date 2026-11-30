@@ -59,14 +59,15 @@ whether it is intact. Requires `trail.read`, which owners and admins have.
 
 Settings for the whole workspace:
 
-| Setting                                             | Values and limits                                |
-| --------------------------------------------------- | ------------------------------------------------ |
-| Name, accent color, default language, default theme | Default language `en`; theme `system` by default |
-| Two-factor policy                                   | `off`, `admins`, or `everyone`                   |
-| Members can invite                                  | Off by default                                   |
-| Session days                                        | 1–365 (default 30)                               |
-| Idle days                                           | 1–90 (default 7)                                 |
-| Trail retention days                                | 30–3650 (default 365)                            |
+| Setting                                             | Values and limits                                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Name, accent color, default language, default theme | Default language `en`; theme `system` by default                                                                   |
+| Two-factor policy                                   | `off`, `admins`, or `everyone`                                                                                     |
+| Members can invite                                  | Off by default                                                                                                     |
+| Session days                                        | 1–365 (default 30)                                                                                                 |
+| Idle days                                           | 1–90 (default 7)                                                                                                   |
+| Trail retention days                                | 30–3650 (default 365)                                                                                              |
+| Editor: source mode                                 | Off by default; when on, each person can opt in to Markdown source mode (and Vim keys) under **Settings → Editor** |
 
 ## Access
 
@@ -133,3 +134,13 @@ audit trail as `admin.read_private`.
 
 Direct messages and group direct messages are not listed and cannot be opened by owners or admins;
 they stay private to their participants. See [ADR 0003](../decisions/0003-admin-access-to-dms.md).
+
+## Personal daily notes
+
+Daily notes are private to the person who keeps them; owners and admins do not see them in the doc
+tree, search, the quick switcher, the access review, the workspace export, AI answers or the audit
+trail (including after a deleted note is purged). Their owner's own data export includes them, and
+deleting a member deletes their notes. **Members → Open personal notes** lists a member's notes
+(listing them is recorded as `admin.private_docs_listed`). Opening one shows a read-only view that
+says "You are reading this personal note as an administrator. Access is logged." Every open is
+recorded in the audit trail as `admin.read_private`.

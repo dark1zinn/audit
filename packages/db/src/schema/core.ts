@@ -118,6 +118,10 @@ export const userProfiles = pgTable(
     quietStart: text("quiet_start"),
     quietEnd: text("quiet_end"),
     locale: text("locale"),
+    /** Edit docs as Markdown when the workspace allows source mode; personal, never shown to others. */
+    editorSourceMode: boolean("editor_source_mode").notNull().default(false),
+    /** Vim keys in source mode. */
+    editorVimKeys: boolean("editor_vim_keys").notNull().default(false),
     avatarFileId: uuid("avatar_file_id"),
     icalTokenHash: text("ical_token_hash").unique(),
     lastSeenAt: timestamptz("last_seen_at"),
@@ -250,6 +254,8 @@ export const projects = pgTable(
     /** Opt-in for the weekly AI digest; `aiDigestEnabledBy` is the person who turned it on. */
     aiDigest: boolean("ai_digest").notNull().default(false),
     aiDigestEnabledBy: uuid("ai_digest_enabled_by").references(() => user.id),
+    /** Shared project daily note: one doc per day, visible with the project's access. */
+    dailyNotes: boolean("daily_notes").notNull().default(false),
   },
   (t) => [
     check("projects_key_check", sql`${t.key} ~ '^[A-Z]{2,6}$'`),
@@ -316,8 +322,14 @@ export const referenceKinds = [
   "relates",
   "duplicates",
   "scheduled_for",
+  "wikilink",
+  "tag",
 ] as const
 
+/**
+ * A link from one entity to another. `target_id` is null while a `[[Title]]` link is unresolved;
+ * `target_title` is then the title it names. `target_anchor` is a heading id or `^` and a block id.
+ */
 export const references = pgTable(
   "references",
   {
@@ -325,9 +337,9 @@ export const references = pgTable(
     sourceId: uuid("source_id")
       .notNull()
       .references(() => entities.id, { onDelete: "cascade" }),
-    targetId: uuid("target_id")
-      .notNull()
-      .references(() => entities.id, { onDelete: "cascade" }),
+    targetId: uuid("target_id").references(() => entities.id, { onDelete: "cascade" }),
+    targetAnchor: text("target_anchor"),
+    targetTitle: text("target_title"),
     kind: text("kind").notNull().$type<(typeof referenceKinds)[number]>(),
     snippet: text("snippet"),
     createdBy: uuid("created_by").references(() => user.id),
@@ -335,9 +347,53 @@ export const references = pgTable(
   },
   (t) => [
     check("references_kind_check", inList(t.kind, referenceKinds)),
-    uniqueIndex("references_source_target_kind_uq").on(t.sourceId, t.targetId, t.kind),
+    check(
+      "references_target_check",
+      sql`${t.targetId} is not null or ${t.targetTitle} is not null`,
+    ),
+    uniqueIndex("references_source_target_kind_uq").on(
+      t.sourceId,
+      sql`coalesce(${t.targetId}::text, ${t.targetTitle})`,
+      t.kind,
+      sql`coalesce(${t.targetAnchor}, '')`,
+    ),
     index("references_target_kind_idx").on(t.targetId, t.kind),
+    /** Unresolved links by the title they name, to resolve them when that doc is created. */
+    index("references_unresolved_title_idx")
+      .on(sql`lower(${t.targetTitle})`)
+      .where(sql`${t.targetId} is null`),
   ],
+)
+
+/**
+ * One tag space shared by docs and tasks. `path` is `area/sub-tag`: lowercase segments of
+ * letters, digits, `_` and `-`, joined by `/`. A tag row exists once something carries it.
+ */
+export const tags = pgTable(
+  "tags",
+  {
+    id: id(),
+    path: text("path").notNull(),
+  },
+  (t) => [
+    uniqueIndex("tags_path_uq").on(t.path),
+    check("tags_path_check", sql`${t.path} = lower(${t.path}) and length(${t.path}) <= 200`),
+    index("tags_path_trgm").using("gin", t.path.op("gin_trgm_ops")),
+  ],
+)
+
+/** The tags a doc or task carries: its body's and description's `#tags` and its tag field. */
+export const entityTags = pgTable(
+  "entity_tags",
+  {
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => entities.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.entityId, t.tagId] }), index("entity_tags_tag_idx").on(t.tagId)],
 )
 
 /** Users who follow an entity's changes (tasks, docs, threads, events). */

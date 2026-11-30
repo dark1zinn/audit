@@ -21,6 +21,7 @@ import { EmptyState, ErrorMessage } from "../feedback.tsx"
 import { fieldWidth } from "../form.tsx"
 import { labelsQuery, membersQuery } from "../../lib/queries.ts"
 import { fromDayString, toDayString } from "./dates.ts"
+import { TagField } from "../tags/tag-field.tsx"
 
 interface TaskFieldsProps {
   readonly task: TaskDetail
@@ -43,6 +44,12 @@ export function TaskFields({ task, projectId, canEdit, pending, onSave }: TaskFi
         canEdit={canEdit}
         disabled={pending}
         onSave={onSave}
+      />
+      <TagField
+        tags={task.tags}
+        canEdit={canEdit}
+        disabled={pending}
+        onChange={(tags) => onSave({ tags })}
       />
     </div>
   )

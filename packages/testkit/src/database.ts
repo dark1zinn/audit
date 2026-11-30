@@ -14,6 +14,8 @@ import type { IdGenerator } from "@audit/application/shared/ids"
 import { idGeneratorLayer } from "@audit/infrastructure/ids"
 import type { MediaProcessor } from "@audit/application/files/ports"
 import { mediaProcessorLayer } from "@audit/infrastructure/media"
+import type { VaultArchive } from "@audit/application/vault/ports"
+import { vaultArchiveLayer } from "@audit/infrastructure/zip"
 import type { MailMessage, Mailer } from "@audit/application/notifications/mail"
 import { recordingMailer } from "@audit/infrastructure/mail/recording"
 import { PasswordBreaches } from "@audit/application/admin/passwords"
@@ -80,6 +82,7 @@ export type TestServices =
   | IdGenerator
   | BlobStore
   | MediaProcessor
+  | VaultArchive
   | Secrets
   | Jobs
   | Mailer
@@ -256,6 +259,7 @@ export const makeTestDatabase = async (): Promise<TestDatabase> => {
     inProcessEventBusLayer,
     blobStoreLayer,
     mediaProcessorLayer,
+    vaultArchiveLayer,
     secretsLayer,
     jobs.layer,
     recordingMailer(mail),

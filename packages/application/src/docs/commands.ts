@@ -10,18 +10,26 @@ import {
   DocNode,
   DocRevokeInput,
   DocVersion,
+  ImportedDoc,
   ImportMarkdownInput,
   MoveDocInput,
   RenameDocInput,
   SetDocIconInput,
   SetDocRestrictedInput,
   SetDocReviewInput,
+  SetDocPropertiesInput,
+  DocProperties,
+  SetDocAliasesInput,
 } from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
 import { DocId, DocVersionId, EntityId, ProjectId, type UserId } from "@audit/domain/ids"
 import type { ResourceAction } from "@audit/domain/permissions"
 import { Effect, Schema } from "effect"
+import { normalizeTag } from "@audit/domain/tags/schema"
+import { isJsonNode } from "@audit/editor/json"
+import { EMPTY_DOC } from "@audit/editor/ydoc"
+import { syncDocTags, TAGS_PROPERTY } from "../tags/tags.ts"
 import * as Command from "../command.ts"
 import { Authz } from "../authz.ts"
 import { currentUser } from "../current-user.ts"
@@ -46,8 +54,11 @@ interface Scope {
   readonly parentDocId: DocId | null
 }
 
-/** Resolves a doc's parent and checks the new placement is writable. */
-const scopeUnder = (parentId: EntityId) =>
+/**
+ * Resolves a doc's parent (a project, the space or a doc) and checks the new placement is
+ * writable: its project, and parent doc, of a doc placed under `parentId`.
+ */
+export const scopeUnder = (parentId: EntityId) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
     const entity = yield* store.findEntity(parentId)
@@ -105,6 +116,8 @@ const CHANGE_FIELDS = [
   "reviewEveryDays",
   "ownerUserId",
   "verifiedAt",
+  "properties",
+  "aliases",
 ] as const
 
 /** Checks the version lock, applies entity and doc-row changes, records the trail and emits. */
@@ -150,6 +163,51 @@ const changeDoc = (args: {
     return toNode(yield* loadDoc(args.docId))
   })
 
+/**
+ * Creates a doc under `input.parentId` with its `doc.create` trail entry and event. The caller has
+ * checked `doc.create` on the parent.
+ */
+export const insertNewDoc = (input: typeof CreateDocInput.Type) =>
+  Effect.gen(function* () {
+    const store = yield* DocsStore
+    const userId = yield* currentUser("doc.create")
+    const scope = yield* scopeUnder(input.parentId)
+    const position = yield* positionAmong(input.parentId, input.afterId)
+    const id = yield* newId<DocId>()
+    yield* createEntity({
+      id,
+      type: "doc",
+      title: input.title,
+      parentId: input.parentId,
+      projectId: scope.projectId,
+    })
+    yield* store.insertDoc({
+      id,
+      parentDocId: scope.parentDocId,
+      projectId: scope.projectId,
+      position,
+      icon: input.icon ?? null,
+      ownerUserId: userId,
+    })
+    const doc = yield* loadDoc(id)
+    yield* record({
+      action: "doc.create",
+      entityId: id,
+      entityType: "doc",
+      projectId: scope.projectId,
+    })
+    yield* emit({
+      _tag: "DocChanged",
+      kind: "created",
+      docId: id,
+      entityId: id,
+      projectId: scope.projectId,
+      actorId: userId,
+      version: doc.version,
+    })
+    return toNode(doc)
+  })
+
 export const createDoc = Command.make("doc.create", {
   input: CreateDocInput,
   output: DocNode,
@@ -158,51 +216,12 @@ export const createDoc = Command.make("doc.create", {
       const authz = yield* Authz
       yield* authz.requireOn("doc.create", input.parentId)
     }),
-  run: (input) =>
-    Effect.gen(function* () {
-      const store = yield* DocsStore
-      const userId = yield* currentUser("doc.create")
-      const scope = yield* scopeUnder(input.parentId)
-      const position = yield* positionAmong(input.parentId, input.afterId)
-      const id = yield* newId<DocId>()
-      yield* createEntity({
-        id,
-        type: "doc",
-        title: input.title,
-        parentId: input.parentId,
-        projectId: scope.projectId,
-      })
-      yield* store.insertDoc({
-        id,
-        parentDocId: scope.parentDocId,
-        projectId: scope.projectId,
-        position,
-        icon: input.icon ?? null,
-        ownerUserId: userId,
-      })
-      const doc = yield* loadDoc(id)
-      yield* record({
-        action: "doc.create",
-        entityId: id,
-        entityType: "doc",
-        projectId: scope.projectId,
-      })
-      yield* emit({
-        _tag: "DocChanged",
-        kind: "created",
-        docId: id,
-        entityId: id,
-        projectId: scope.projectId,
-        actorId: userId,
-        version: doc.version,
-      })
-      return toNode(doc)
-    }),
+  run: insertNewDoc,
 })
 
 export const importDoc = Command.make("doc.import", {
   input: ImportMarkdownInput,
-  output: DocNode,
+  output: ImportedDoc,
   authorize: (input) =>
     Effect.gen(function* () {
       const authz = yield* Authz
@@ -213,7 +232,7 @@ export const importDoc = Command.make("doc.import", {
     Effect.gen(function* () {
       const userId = yield* currentUser("doc.import")
       const scope = yield* scopeUnder(input.parentId)
-      const id = yield* importMarkdown(input, json, userId)
+      const { id, issues } = yield* importMarkdown(input, json, userId)
       const doc = yield* loadDoc(id)
       yield* record({
         action: "doc.import",
@@ -230,7 +249,7 @@ export const importDoc = Command.make("doc.import", {
         actorId: userId,
         version: doc.version,
       })
-      return toNode(doc)
+      return { ...toNode(doc), issues }
     }),
 })
 
@@ -427,6 +446,102 @@ export const setDocRestricted = Command.make("doc.restrict", {
       action: "doc.restrict",
       kind: "restricted",
       entity: { restricted: input.restricted },
+    }),
+})
+
+/**
+ * Replaces a doc's typed properties. A link property must name an entity the caller may read, so
+ * nobody can pin a hidden item's id (or learn it exists) through a property.
+ */
+export const setDocProperties = Command.make("doc.properties", {
+  input: Schema.Struct({ docId: DocId, ...SetDocPropertiesInput.fields }),
+  output: DocNode,
+  authorize: onDoc("doc.update"),
+  run: (input) =>
+    Effect.gen(function* () {
+      const authz = yield* Authz
+      // Checked here too, not only at the HTTP boundary: every caller gets the same rules.
+      if (!Schema.is(DocProperties)(input.properties)) {
+        return yield* new ValidationError({
+          message: "Properties must be typed values with valid names (at most 50)",
+          field: "properties",
+        })
+      }
+      for (const [key, property] of Object.entries(input.properties)) {
+        if (property.type === "link" && !(yield* authz.couldRead(property.value))) {
+          return yield* new ValidationError({
+            message: "The linked item does not exist",
+            field: `properties.${key}`,
+          })
+        }
+      }
+      // The `tags` property is the doc's tag field: a list of tag paths, stored as typed tags.
+      const tagsProperty = input.properties[TAGS_PROPERTY]
+      let properties = input.properties
+      if (tagsProperty !== undefined) {
+        const paths = tagsProperty.type === "list" ? tagsProperty.value.map(normalizeTag) : [null]
+        if (paths.some((path) => path === null)) {
+          return yield* new ValidationError({
+            message: "Tags must be a list of tag paths like area/sub-tag",
+            field: `properties.${TAGS_PROPERTY}`,
+          })
+        }
+        properties = {
+          ...properties,
+          [TAGS_PROPERTY]: { type: "list", value: [...new Set(paths as string[])] },
+        }
+      }
+      const node = yield* changeDoc({
+        docId: input.docId,
+        version: input.version,
+        action: "doc.properties",
+        kind: "properties_changed",
+        patch: { properties },
+      })
+      const stored = yield* (yield* DocsReads).findDocContent(input.docId)
+      yield* syncDocTags(input.docId, isJsonNode(stored?.content) ? stored.content : EMPTY_DOC)
+      return node
+    }),
+})
+
+/**
+ * Replaces a doc's aliases, the other names `[[links]]`, link resolution and the quick switcher
+ * know it by. Trimmed and non-empty like a title, no two equal ignoring case, none equal to the
+ * title.
+ */
+export const setDocAliases = Command.make("doc.aliases", {
+  input: Schema.Struct({ docId: DocId, ...SetDocAliasesInput.fields }),
+  output: DocNode,
+  authorize: onDoc("doc.update"),
+  run: (input) =>
+    Effect.gen(function* () {
+      if (!Schema.is(SetDocAliasesInput.fields.aliases)(input.aliases)) {
+        return yield* new ValidationError({
+          message: "Aliases must be valid titles (at most 20)",
+          field: "aliases",
+        })
+      }
+      const doc = yield* loadDoc(input.docId)
+      const seen = new Set<string>([doc.title.toLowerCase()])
+      for (const alias of input.aliases) {
+        if (seen.has(alias.toLowerCase())) {
+          return yield* new ValidationError({
+            message:
+              alias.toLowerCase() === doc.title.toLowerCase()
+                ? "An alias cannot be the doc's title"
+                : "Each alias must be different",
+            field: "aliases",
+          })
+        }
+        seen.add(alias.toLowerCase())
+      }
+      return yield* changeDoc({
+        docId: input.docId,
+        version: input.version,
+        action: "doc.aliases",
+        kind: "properties_changed",
+        patch: { aliases: [...input.aliases] },
+      })
     }),
 })
 

@@ -1,8 +1,14 @@
 import { useState } from "react"
 import { Trans, useLingui } from "@lingui/react/macro"
-import type { Editor } from "@tiptap/core"
-import type { DocId } from "@audit/domain/ids"
+import type { TextSurface } from "./text-surface.ts"
+import type { AiProposalId, DocId } from "@audit/domain/ids"
 import { Button } from "@audit/ui/components/ui/button.tsx"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@audit/ui/components/ui/dialog.tsx"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +19,8 @@ import { Sparkles } from "lucide-react"
 import { ErrorMessage } from "../feedback.tsx"
 import { AiTextDialog, useAiAction } from "../ai/ai-text-dialog.tsx"
 import { openAssistantWith } from "../ai/ai-store.ts"
+import { ProposalCard } from "../ai/assistant-parts.tsx"
+import { MarkdownText } from "../rich-text/rich-text.tsx"
 
 interface Result {
   readonly title: string
@@ -21,34 +29,37 @@ interface Result {
   readonly replace: { readonly from: number; readonly to: number } | null
 }
 
+/** Links proposed by "Link unlinked mentions", with the model's one-line summary. */
+interface Proposed {
+  readonly text: string
+  readonly proposals: ReadonlyArray<AiProposalId>
+}
+
 /** Editor AI actions. Generated text is previewed and inserted only on request; writes go through proposals. */
 export function DocAiMenu({
   docId,
   title,
   canWrite,
-  editorRef,
+  surface,
 }: {
   readonly docId: DocId
   readonly title: string
   readonly canWrite: boolean
-  readonly editorRef: { readonly current: Editor | null }
+  /** The editor showing the doc (live preview or source mode), read when an action runs. */
+  readonly surface: () => TextSurface | null
 }) {
   const { t } = useLingui()
   const action = useAiAction()
   const [result, setResult] = useState<Result | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-
-  const selectedText = (editor: Editor) => {
-    const { from, to } = editor.state.selection
-    return { from, to, text: editor.state.doc.textBetween(from, to, "\n").trim() }
-  }
+  const [mentions, setMentions] = useState<Proposed | null>(null)
 
   const run = (
     kind: "summarize" | "rewrite" | "fix_grammar",
     label: string,
     needsSelection: boolean,
   ) => {
-    const editor = editorRef.current
+    const editor = surface()
     if (editor === null) return
     setNotice(null)
     if (!needsSelection) {
@@ -58,7 +69,7 @@ export function DocAiMenu({
       )
       return
     }
-    const picked = selectedText(editor)
+    const picked = editor.selection()
     if (picked.text === "") {
       setNotice(t`Select some text first.`)
       return
@@ -77,12 +88,17 @@ export function DocAiMenu({
   }
 
   const insert = (text: string) => {
-    const editor = editorRef.current
+    const editor = surface()
     if (result === null || result.replace === null || editor === null) return
-    const size = editor.state.doc.content.size
-    const from = Math.min(result.replace.from, size)
-    const to = Math.min(result.replace.to, size)
-    editor.chain().focus().insertContentAt({ from, to }, text).run()
+    editor.replace(result.replace, text)
+  }
+
+  const linkMentions = () => {
+    setNotice(null)
+    action.mutate(
+      { surface: "editor", action: "link_mentions", docId },
+      { onSuccess: (data) => setMentions({ text: data.text ?? "", proposals: data.proposals }) },
+    )
   }
 
   return (
@@ -122,6 +138,9 @@ export function DocAiMenu({
           >
             <Trans>Extract tasks in assistant</Trans>
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={linkMentions}>
+            <Trans>Link unlinked mentions</Trans>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {notice === null ? null : <output className="text-sm text-muted-foreground">{notice}</output>}
@@ -137,6 +156,52 @@ export function DocAiMenu({
           onInsert={result.replace === null ? undefined : insert}
         />
       )}
+      {mentions === null ? null : (
+        <LinkMentionsDialog
+          result={mentions}
+          onClose={() => {
+            setMentions(null)
+          }}
+        />
+      )}
     </>
+  )
+}
+
+/** The proposed links, each approved or rejected on its own card. */
+function LinkMentionsDialog({
+  result,
+  onClose,
+}: {
+  readonly result: Proposed
+  readonly onClose: () => void
+}) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            <Trans>Link unlinked mentions</Trans>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="max-h-[60vh] space-y-3 overflow-y-auto">
+          {result.text === "" ? null : <MarkdownText markdown={result.text} className="text-sm" />}
+          {result.proposals.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              <Trans>No unlinked mentions to link.</Trans>
+            </p>
+          ) : (
+            result.proposals.map((proposalId) => (
+              <ProposalCard key={proposalId} proposalId={proposalId} />
+            ))
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

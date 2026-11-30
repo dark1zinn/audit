@@ -493,9 +493,12 @@ describe("collab", () => {
         db,
         owner.actor,
       )(
-        compactDocs
-          .execute({ thresholdBytes: 0 })
-          .pipe(Effect.provideService(LiveDocuments, { isOpen: (open) => open !== id })),
+        compactDocs.execute({ thresholdBytes: 0 }).pipe(
+          Effect.provideService(LiveDocuments, {
+            isOpen: (open) => open !== id,
+            updateLinks: () => Effect.void,
+          }),
+        ),
       )
       expect(result.count).toBe(1)
 
@@ -510,6 +513,49 @@ describe("collab", () => {
       const fresh = connect(editorCookie, new Y.Doc(), id)
       expect((await fresh.outcome).ok).toBe(true)
       await waitFor(() => text(fresh.doc) === text(tab), "the fresh tab to sync")
+    },
+    TIMEOUT,
+  )
+
+  test(
+    "resolving a link updates the open doc live, keeping what was typed and not yet saved",
+    async () => {
+      // A paragraph holding an unresolved [[Fresh page]], as the editor stores it.
+      const source = new Y.Doc()
+      source.transact(() => {
+        const wikilink = new Y.XmlElement("wikilink")
+        wikilink.setAttribute("targetType", "doc")
+        wikilink.setAttribute("title", "Fresh page")
+        const paragraph = new Y.XmlElement("paragraph")
+        paragraph.insert(0, [wikilink])
+        source.getXmlFragment(FIELD).insert(0, [paragraph])
+      })
+      const linked = Y.encodeStateAsUpdate(source)
+      const id = await docHolding("Linking", linked)
+      const tab = connect(editorCookie, new Y.Doc(), id)
+      expect((await tab.outcome).ok).toBe(true)
+      await waitFor(() => text(tab.doc).includes("Fresh page"), "the tab to sync")
+      append(tab.doc, "typed just now")
+
+      const response = await fetch(`${origin}/api/docs/${id}/links/resolve`, {
+        method: "POST",
+        headers: { cookie: editorCookie, origin, "content-type": "application/json" },
+        body: JSON.stringify({ title: "Fresh page" }),
+      })
+      expect(response.status).toBe(200)
+      const { docId: created } = (await response.json()) as { docId: string }
+
+      const link = () => tab.doc.getXmlFragment(FIELD).get(0) as Y.XmlElement
+      await waitFor(
+        () => (link().get(0) as Y.XmlElement).getAttribute("targetId") === created,
+        "the live link to resolve",
+      )
+      expect(text(tab.doc)).toContain("typed just now")
+      await waitFor(async () => {
+        const rows = await db.superuser<{ content_text: string }[]>`
+          select content_text from docs where id = ${id}`
+        return rows[0]?.content_text.includes("typed just now") ?? false
+      }, "the session to save")
     },
     TIMEOUT,
   )

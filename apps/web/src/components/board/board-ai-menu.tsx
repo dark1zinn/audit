@@ -6,6 +6,7 @@ import { Button } from "@audit/ui/components/ui/button.tsx"
 import { ProposalCard } from "../ai/assistant-parts.tsx"
 import { useAiAction } from "../ai/ai-text-dialog.tsx"
 import { ErrorMessage } from "../feedback.tsx"
+import { MarkdownText } from "../rich-text/rich-text.tsx"
 
 export interface TriageResult {
   readonly text: string
@@ -61,7 +62,7 @@ export function TriageResultPanel({ triage }: { readonly triage: TriageState }) 
       {triage.isError ? <ErrorMessage error={triage.error} /> : null}
       {result === null ? null : (
         <section aria-label={t`Backlog triage`} className="space-y-3 rounded-lg border p-4">
-          {result.text === "" ? null : <p className="text-sm whitespace-pre-wrap">{result.text}</p>}
+          {result.text === "" ? null : <MarkdownText markdown={result.text} className="text-sm" />}
           {result.proposals.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               <Trans>No changes suggested.</Trans>

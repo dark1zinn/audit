@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./shadcn.css";
+@import "./rich-text.css";
+@import "./rich-blocks.css";
 @import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));

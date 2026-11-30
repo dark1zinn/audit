@@ -11,19 +11,31 @@ import type { EntityId, UserId } from "@audit/domain/ids"
 import { Context, Effect } from "effect"
 import { emit } from "./trail.ts"
 
+/**
+ * What a reference points at: an entity, or (for an unresolved `[[Title]]` link, `targetId` null)
+ * the title it names. `anchor` is a heading id or `^` and a block id in the target.
+ */
 export interface ReferenceTarget {
-  readonly targetId: EntityId
+  readonly targetId: EntityId | null
+  readonly anchor?: string | null
+  readonly title?: string | null
   readonly snippet?: string
 }
 
 export interface StoredReference {
-  readonly targetId: EntityId
+  readonly id: string
+  readonly targetId: EntityId | null
+  readonly anchor: string | null
+  readonly title: string | null
   readonly snippet: string | null
 }
 
 export interface NewReference {
   readonly sourceId: EntityId
-  readonly targetId: EntityId
+  readonly targetId: EntityId | null
+  readonly targetAnchor: string | null
+  /** Set only while unresolved (`targetId` null). */
+  readonly targetTitle: string | null
   readonly kind: ReferenceKind
   readonly snippet: string | null
   readonly createdBy: UserId | null
@@ -75,18 +87,10 @@ export interface ReferenceStoreShape {
     viewer: Actor,
     ids: ReadonlyArray<EntityId>,
   ) => Effect.Effect<ReadonlyArray<EntityId>>
-  readonly deleteTargets: (
-    sourceId: EntityId,
-    kind: ReferenceKind,
-    targetIds: ReadonlyArray<EntityId>,
-  ) => Effect.Effect<void>
+  /** Deletes the reference rows with these ids. */
+  readonly deleteRows: (ids: ReadonlyArray<string>) => Effect.Effect<void>
   readonly insert: (rows: ReadonlyArray<NewReference>) => Effect.Effect<void>
-  readonly updateSnippet: (
-    sourceId: EntityId,
-    targetId: EntityId,
-    kind: ReferenceKind,
-    snippet: string | null,
-  ) => Effect.Effect<void>
+  readonly updateSnippet: (id: string, snippet: string | null) => Effect.Effect<void>
   /** Entities with these ids, live or soft-deleted. */
   readonly findEntities: (
     ids: ReadonlyArray<EntityId>,
@@ -97,14 +101,30 @@ export interface ReferenceStoreShape {
     viewer: Actor,
     targetId: EntityId,
   ) => Effect.Effect<ReadonlyArray<BacklinkSource>>
+  /**
+   * Live docs `viewer` can see holding an unresolved wikilink or embed whose title is `title`,
+   * ignoring case.
+   */
+  readonly listUnresolvedSources: (
+    viewer: Actor,
+    title: string,
+  ) => Effect.Effect<ReadonlyArray<EntityId>>
 }
 
 export class ReferenceStore extends Context.Service<ReferenceStore, ReferenceStoreShape>()(
   "@audit/application/ReferenceStore",
 ) {}
 
+/** One reference's identity: its target (id, or title while unresolved) and anchor. */
+const targetKey = (target: {
+  readonly targetId: EntityId | null
+  readonly anchor?: string | null
+  readonly title?: string | null
+}) => `${target.targetId ?? `\u0000${target.title ?? ""}`}\u0000${target.anchor ?? ""}`
+
 /**
- * Makes the `kind` references from `sourceId` exactly `targets`. Unknown target IDs are ignored.
+ * Makes the `kind` references from `sourceId` exactly `targets`. Unknown target IDs are ignored;
+ * unresolved targets (no id, a title) are kept as they name nothing the actor could not see.
  * Targets the content no longer names are removed even when the actor cannot see them: the
  * content is the source of truth, and dropping a row reveals nothing. Every target whose backlinks
  * changed (added, removed or re-snippeted) gets a `BacklinksChanged` event, so open backlink panels
@@ -119,37 +139,57 @@ export const syncReferences = (
     const store = yield* ReferenceStore
     const actor = yield* CurrentActor
     const existing = yield* store.listTargets(sourceId, kind)
-    const wanted = new Map(targets.map((t) => [t.targetId as string, t.snippet ?? null]))
-    const current = new Map(existing.map((r) => [r.targetId as string, r.snippet]))
+    const wanted = new Map(targets.map((target) => [targetKey(target), target]))
+    const current = new Map(existing.map((row) => [targetKey(row), row]))
 
-    const removed = [...current.keys()].filter((id) => !wanted.has(id)) as EntityId[]
-    if (removed.length > 0) {
-      yield* store.deleteTargets(sourceId, kind, removed)
-    }
+    const removed = [...current].filter(([key]) => !wanted.has(key)).map(([, row]) => row)
+    if (removed.length > 0) yield* store.deleteRows(removed.map((row) => row.id))
 
-    const candidates = [...wanted.keys()].filter((id) => !current.has(id)) as EntityId[]
-    const known = candidates.length === 0 ? [] : yield* store.filterVisible(actor, candidates)
-    const added = known.filter((id) => id !== sourceId)
+    const candidates = [...wanted].filter(([key]) => !current.has(key)).map(([, target]) => target)
+    const candidateIds = [
+      ...new Set(
+        candidates.flatMap((target) => (target.targetId === null ? [] : [target.targetId])),
+      ),
+    ]
+    const visible = new Set<string>(
+      candidateIds.length === 0 ? [] : yield* store.filterVisible(actor, candidateIds),
+    )
+    const added = candidates.filter((target) =>
+      target.targetId === null
+        ? (target.title ?? "").length > 0
+        : visible.has(target.targetId) && target.targetId !== sourceId,
+    )
     if (added.length > 0) {
       yield* store.insert(
-        added.map((targetId) => ({
+        added.map((target) => ({
           sourceId,
-          targetId,
+          targetId: target.targetId,
+          targetAnchor: target.anchor ?? null,
+          targetTitle: target.targetId === null ? (target.title ?? null) : null,
           kind,
-          snippet: wanted.get(targetId) ?? null,
+          snippet: target.snippet ?? null,
           createdBy: actorUserId(actor),
         })),
       )
     }
 
-    const resnippeted: Array<EntityId> = []
-    for (const [targetId, snippet] of wanted) {
-      if (current.has(targetId) && current.get(targetId) !== snippet) {
-        yield* store.updateSnippet(sourceId, targetId as EntityId, kind, snippet)
-        resnippeted.push(targetId as EntityId)
+    const resnippeted: Array<EntityId | null> = []
+    for (const [key, target] of wanted) {
+      const row = current.get(key)
+      if (row !== undefined && row.snippet !== (target.snippet ?? null)) {
+        yield* store.updateSnippet(row.id, target.snippet ?? null)
+        resnippeted.push(row.targetId)
       }
     }
-    for (const targetId of [...removed, ...added, ...resnippeted]) {
+    const changed = new Set<EntityId>()
+    for (const targetId of [
+      ...removed.map((row) => row.targetId),
+      ...added.map((target) => target.targetId),
+      ...resnippeted,
+    ]) {
+      if (targetId !== null) changed.add(targetId)
+    }
+    for (const targetId of changed) {
       yield* emit({
         _tag: "BacklinksChanged",
         entityId: targetId,
@@ -158,7 +198,9 @@ export const syncReferences = (
         version: null,
       })
     }
-    return added
+    return [
+      ...new Set(added.flatMap((target) => (target.targetId === null ? [] : [target.targetId]))),
+    ]
   })
 
 /**
@@ -216,7 +258,11 @@ export const resolveEntities = (ids: ReadonlyArray<EntityId>) =>
     return out
   })
 
-/** Live sources the caller can see that reference `entityId`, grouped by source type. */
+/**
+ * Live sources the caller can see that reference `entityId`, grouped by source type. Each source is
+ * listed once, with every kind of reference it makes (a doc that links and embeds the target is one
+ * item with both kinds) and the snippet of its most recent one.
+ */
 export const backlinks = (entityId: EntityId) =>
   Effect.gen(function* () {
     const store = yield* ReferenceStore
@@ -224,13 +270,22 @@ export const backlinks = (entityId: EntityId) =>
     const [target] = yield* store.filterVisible(actor, [entityId])
     if (target === undefined) return []
     const rows = yield* store.listBacklinkSources(actor, entityId)
-    const groups = new Map<string, Backlink[]>()
+    const sources = new Map<
+      string,
+      { readonly row: BacklinkSource; readonly kinds: ReferenceKind[] }
+    >()
     for (const row of rows) {
+      const listed = sources.get(row.sourceId)
+      if (listed === undefined) sources.set(row.sourceId, { row, kinds: [row.kind] })
+      else if (!listed.kinds.includes(row.kind)) listed.kinds.push(row.kind)
+    }
+    const groups = new Map<string, Backlink[]>()
+    for (const { row, kinds } of sources.values()) {
       const item: Backlink = {
         sourceId: row.sourceId,
         sourceType: row.sourceType,
         sourceTitle: row.sourceTitle,
-        kind: row.kind,
+        kinds,
         snippet: row.snippet ?? "",
         updatedAt: row.updatedAt,
       }

@@ -11,6 +11,7 @@ import { callApi } from "../../lib/api.ts"
 import { membersQuery } from "../../lib/queries.ts"
 import { EmptyState, ErrorMessage } from "../feedback.tsx"
 import { RichEditor } from "./rich-editor.tsx"
+import { RichText } from "../rich-text/rich-text.tsx"
 import { invalidateTask } from "./queries.ts"
 import { emptyDoc, richText } from "./rich-text.ts"
 
@@ -72,7 +73,6 @@ export function CommentsSection({ task, currentUserId, canComment }: CommentsSec
           <RichEditor
             key={composerKey}
             value={emptyDoc}
-            editable
             label={t`New comment`}
             onChange={setDraft}
           />
@@ -225,14 +225,14 @@ function CommentItem({
       </header>
 
       {editing === null ? (
-        <RichEditor
+        <RichText
           key={comment.version}
-          value={comment.body}
-          editable={false}
-          label={t`Comment`}
+          doc={comment.body}
+          variant="compact"
+          className="rounded-md border bg-background px-3 py-2 text-sm"
         />
       ) : (
-        <RichEditor value={comment.body} editable label={t`Edit comment`} onChange={setEditing} />
+        <RichEditor value={comment.body} label={t`Edit comment`} onChange={setEditing} />
       )}
 
       <div className="flex flex-wrap gap-2">
@@ -287,13 +287,7 @@ function CommentItem({
 
       {replying !== null && (
         <div className="space-y-2">
-          <RichEditor
-            key={replyKey}
-            value={emptyDoc}
-            editable
-            label={t`Reply`}
-            onChange={setReplying}
-          />
+          <RichEditor key={replyKey} value={emptyDoc} label={t`Reply`} onChange={setReplying} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setReplying(null)}>
               {t`Cancel`}

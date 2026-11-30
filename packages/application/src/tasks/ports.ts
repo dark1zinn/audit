@@ -68,6 +68,8 @@ export interface TaskRowFilter {
   readonly dueBefore?: Date
   readonly assigneeId?: UserId
   readonly labelId?: LabelId
+  /** Carrying each of these tags (itself or a tag nested under it). */
+  readonly tags?: ReadonlyArray<string>
   readonly priority?: Priority
   readonly category?: ColumnCategory
   /** Case-insensitive substring of the title, matched literally. */

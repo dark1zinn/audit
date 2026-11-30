@@ -7,7 +7,8 @@ import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
-import { softDeleteEntity, touchEntity } from "../entities.ts"
+import { DocsReads } from "../docs/ports.ts"
+import { softDeleteEntity, softDeleteTree, touchEntity } from "../entities.ts"
 import { record, emit } from "../trail.ts"
 import { buildPersonalExport } from "./export.ts"
 import { IdentityStore } from "../identity/ports.ts"
@@ -104,7 +105,8 @@ export const transferOwnership = Command.make("people.transferOwnership", {
 
 /**
  * Removes a member from the workspace and anonymises them. The `user` row survives because
- * trail, comments, and messages reference it; personal state is deleted outright. Open tasks
+ * trail, comments, and messages reference it; personal state is deleted outright, and so are
+ * their personal calendars and private docs (daily notes), which nobody else may keep. Open tasks
  * move to the owner so nothing is left unassigned.
  */
 export const deleteMember = Command.make("people.deleteMember", {
@@ -141,10 +143,13 @@ export const deleteMember = Command.make("people.deleteMember", {
       for (const id of [...ownedCalendars, ...ownedEvents]) {
         yield* softDeleteEntity(id)
       }
+      // Private docs go with whatever sits under them; retention purges them like any deletion.
+      const personalDocs = yield* (yield* DocsReads).listPersonalDocs(userId)
+      const deletedAt = new Date()
+      for (const doc of personalDocs) yield* softDeleteTree(doc.id, deletedAt)
 
       yield* store.deletePersonalState(userId, openTaskIds)
 
-      const deletedAt = new Date()
       yield* (yield* IdentityStore).revokePendingInvitesBy(userId, deletedAt)
       yield* store.anonymiseUser(userId, deletedAt)
       yield* touchEntity(userId, { title: "Deleted member", searchText: "" })
@@ -154,7 +159,10 @@ export const deleteMember = Command.make("people.deleteMember", {
         action: "member.deleted",
         entityId: userId,
         entityType: "user",
-        details: { reassignedTaskCount: openTaskIds.length },
+        details: {
+          reassignedTaskCount: openTaskIds.length,
+          deletedPersonalDocCount: personalDocs.length,
+        },
       })
       yield* memberEvent(userId, actorId)
     }),

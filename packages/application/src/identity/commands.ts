@@ -8,6 +8,7 @@ import {
   CreateInviteInput,
   CreateTeamInput,
   defaultWorkspaceSettings,
+  EditorPrefsInput,
   PasswordResetIssued,
   RemoveTeamMemberInput,
   SetTeamMemberInput,
@@ -27,7 +28,7 @@ import { notify } from "../notifications/notify.ts"
 import { inviteMailJob, sendResetPasswordEmail } from "../notifications/account-mail.ts"
 import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
-import { diff, emit, record } from "../trail.ts"
+import { diff, emit, nothingChanged, record } from "../trail.ts"
 import { checkTimezone, createAccount, normalizeEmail } from "./accounts.ts"
 import { inviterStillAllowed, inviteStatus, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
@@ -477,6 +478,47 @@ export const updateProfile = Command.make("profile.updated", {
         _tag: "ProfileUpdated",
         userId,
         entityId: userId,
+        projectId: null,
+        actorId: userId,
+        version: null,
+      })
+    }),
+})
+
+/**
+ * The signed-in person's own editor preferences. Stored even while the workspace has source mode
+ * off, so the opt-in holds once an admin turns it on; `vimKeys` only applies in source mode.
+ * No realtime event: nobody else sees these preferences.
+ */
+export const updateEditorPrefs = Command.make("profile.editor_updated", {
+  input: EditorPrefsInput,
+  output: Schema.Void,
+  authorize: () => Effect.void,
+  run: (input) =>
+    Effect.gen(function* () {
+      const store = yield* IdentityStore
+      const userId = yield* currentUserId
+      const before = yield* store.findProfile(userId)
+      if (before === undefined) return yield* new NotFound({ entity: "member", id: userId })
+      const changes = diff(
+        before,
+        { editorSourceMode: input.sourceMode, editorVimKeys: input.vimKeys },
+        ["editorSourceMode", "editorVimKeys"],
+      )
+      // Saving the same values writes nothing, so it leaves no audit entry.
+      if (Object.keys(changes).length === 0) return yield* nothingChanged
+      yield* store.updateEditorPrefs(userId, input)
+      yield* record({
+        action: "profile.editor_updated",
+        entityId: userId,
+        entityType: "user",
+        diff: changes,
+      })
+      // Only this person's other tabs hear of it; nobody else learns their preferences changed.
+      yield* emit({
+        _tag: "PreferencesChanged",
+        userId,
+        entityId: null,
         projectId: null,
         actorId: userId,
         version: null,

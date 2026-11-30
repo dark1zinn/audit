@@ -9,6 +9,7 @@ import { docHref } from "../../lib/entity-links.ts"
 import { docKeys, docQuery, docTreeQuery } from "../docs/queries.ts"
 import type { MoveTarget } from "../docs/tree.ts"
 import { moveDown, moveFor, moveUp, subtreeIds } from "../docs/tree.ts"
+import { useVaultExport } from "../docs/vault-export.ts"
 import type { ActionGroup, EntityAction, EntityTarget } from "./types.ts"
 import { absoluteHref, useCopyText, useGo, useRunAction } from "./shared.ts"
 
@@ -49,6 +50,7 @@ export const useDocActions = (
   const tree = useQuery({ ...docTreeQuery(doc?.projectId ?? null), enabled })
   const me = useQuery(sessionQuery)
   const move = useMoveDoc()
+  const exportVault = useVaultExport()
 
   const projectId = doc?.projectId ?? null
   const run = useRunAction(async () => {
@@ -159,6 +161,16 @@ export const useDocActions = (
       label: t`HTML`,
       run: () => window.location.assign(`/api/docs/${doc.id}/export/html`),
     },
+    {
+      id: "export-vault-portable",
+      label: t`Obsidian vault (.zip)`,
+      run: () => exportVault(doc.id, "portable"),
+    },
+    {
+      id: "export-vault-lossless",
+      label: t`Lossless vault for re-import (.zip)`,
+      run: () => exportVault(doc.id, "lossless"),
+    },
   ]
 
   return [
@@ -183,6 +195,9 @@ export const useDocActions = (
       ...(target.onNewSubDoc === undefined
         ? []
         : [{ id: "new-sub-doc", label: t`New sub-doc`, run: target.onNewSubDoc }]),
+      ...(target.onImportVault === undefined
+        ? []
+        : [{ id: "import-vault", label: t`Import vault here…`, run: target.onImportVault }]),
     ],
     [
       { id: "structure", label: t`Move`, children: structure, pending: tree.isPending && enabled },

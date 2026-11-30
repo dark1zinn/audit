@@ -21,6 +21,8 @@ import { aiAdminHandlers } from "./ai-admin.ts"
 import { aiHandlers } from "./ai.ts"
 import { signupHandlers } from "./signup.ts"
 import { searchHandlers } from "./search.ts"
+import { tagsHandlers } from "./tags.ts"
+import { graphHandlers } from "./graph.ts"
 import type { ApiHandlers } from "../contract/handlers.ts"
 import type { ServerServices } from "../services.ts"
 
@@ -47,4 +49,6 @@ export const apiHandlers: ApiHandlers<ServerServices> = {
   ai: aiHandlers,
   signup: signupHandlers,
   search: searchHandlers,
+  tags: tagsHandlers,
+  graph: graphHandlers,
 }

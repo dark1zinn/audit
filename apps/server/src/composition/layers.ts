@@ -19,6 +19,7 @@ import { webPushTransport } from "@audit/infrastructure/push/web-push"
 import { disabledMailer } from "@audit/infrastructure/mail/disabled"
 import { smtpMailer } from "@audit/infrastructure/mail/smtp"
 import { mediaProcessorLayer } from "@audit/infrastructure/media"
+import { vaultArchiveLayer } from "@audit/infrastructure/zip"
 import { pgBossLayer } from "@audit/infrastructure/jobs"
 import { Layer, Option, Redacted } from "effect"
 import { jobDefinitions } from "@audit/application/jobs"
@@ -47,6 +48,7 @@ export const makeInfrastructureLayer = (config: AppConfigShape) => {
     inProcessEventBusLayer,
     blobStoreLayer,
     mediaProcessorLayer,
+    vaultArchiveLayer,
     hibpPasswordBreaches,
     argon2PasswordHasher,
     authCipherLayer,

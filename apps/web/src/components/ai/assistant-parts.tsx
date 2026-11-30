@@ -17,6 +17,7 @@ import { Label } from "@audit/ui/components/ui/label.tsx"
 import { callApi } from "../../lib/api.ts"
 import { aiKeys, aiPreferencesQuery, aiProposalsQuery } from "../../lib/ai.ts"
 import { ErrorMessage, LoadingRows } from "../feedback.tsx"
+import { MarkdownText } from "../rich-text/rich-text.tsx"
 
 export interface LiveTool {
   readonly callId: string
@@ -234,10 +235,21 @@ export function ProposalCard({ proposalId }: { readonly proposalId: AiProposalId
   )
 }
 
-export function PartView({ part }: { readonly part: AiPart }) {
+/** `markdown`: the text part is an assistant reply, written in the Markdown dialect. */
+export function PartView({
+  part,
+  markdown,
+}: {
+  readonly part: AiPart
+  readonly markdown: boolean
+}) {
   switch (part._tag) {
     case "text":
-      return <p className="text-sm break-words whitespace-pre-wrap">{part.text}</p>
+      return markdown ? (
+        <MarkdownText markdown={part.text} className="text-sm" />
+      ) : (
+        <p className="text-sm break-words whitespace-pre-wrap">{part.text}</p>
+      )
     case "tool-call":
       return <ToolCard kind="call" name={part.name} value={part.input} />
     case "tool-result":
@@ -263,7 +275,7 @@ export function MessageView({ message }: { readonly message: AiMessage }) {
       }
     >
       {message.parts.map((part, index) => (
-        <PartView key={index} part={part} />
+        <PartView key={index} part={part} markdown={!mine} />
       ))}
     </div>
   )
@@ -280,9 +292,7 @@ export function LiveTurnView({
   return (
     <div className="space-y-2" aria-busy="true">
       <p className="sr-only">{live.userText}</p>
-      {live.text === "" ? null : (
-        <p className="text-sm break-words whitespace-pre-wrap">{live.text}</p>
-      )}
+      {live.text === "" ? null : <MarkdownText markdown={live.text} className="text-sm" />}
       {live.tools.map((tool) => (
         <Fragment key={tool.callId}>
           <ToolCard kind="call" name={tool.name} value={tool.input} />

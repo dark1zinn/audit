@@ -9,6 +9,7 @@ import { CurrentActor } from "@audit/domain/actor"
 import type { EntityId, ProjectId } from "@audit/domain/ids"
 import { Effect } from "effect"
 import { rrf } from "./chunk.ts"
+import { jsonToMarkdown } from "@audit/editor/markdown"
 import { currentEmbeddingModel, embedTexts } from "./embeddings.ts"
 import type { Secrets } from "../shared/secrets.ts"
 import type { AiModels } from "./models.ts"
@@ -49,6 +50,34 @@ const urlFor = (row: ChunkCandidate): string => {
 }
 
 const keyOf = (row: ChunkCandidate) => `${row.entity_id}:${row.chunk}`
+
+/**
+ * The wikilink an answer cites the chunk with: `[[Doc#Heading]]` (or `[[ENG-142]]` for a task) in
+ * lossless form, so the comment carries the target and heading ids the reply resolves exactly,
+ * after checking them again for the person. Null for messages and events.
+ */
+const citeOf = (row: ChunkCandidate): string | null => {
+  if (row.type !== "doc" && row.type !== "task") return null
+  const key =
+    row.type === "task" && row.project_key !== null && row.task_number !== null
+      ? `${row.project_key}-${row.task_number}`
+      : null
+  const heading = row.type === "doc" ? row.heading : null
+  const link = {
+    type: "wikilink",
+    attrs: {
+      targetType: row.type,
+      targetId: row.entity_id,
+      anchor: row.type === "doc" ? (row.anchor ?? heading) : null,
+      alias: null,
+      title: key ?? row.title,
+    },
+  }
+  return jsonToMarkdown(
+    { type: "doc", content: [{ type: "paragraph", content: [link] }] },
+    { mode: "lossless", resolveAnchor: () => heading },
+  ).trim()
+}
 
 /**
  * Visible candidates ranked best first. Fused with RRF when vectors are usable, otherwise the
@@ -102,6 +131,9 @@ export const retrieveContext = (
       chunk: row.chunk,
       text: row.text,
       url: urlFor(row),
+      anchor: row.anchor,
+      heading: row.heading,
+      cite: citeOf(row),
       projectId: row.project_id as ProjectId | null,
       score,
     }))

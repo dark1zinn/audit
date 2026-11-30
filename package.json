@@ -21,6 +21,7 @@
     "dev": "bun scripts/dev.ts",
     "dev:web": "bun run --cwd apps/web dev",
     "build:web": "bun run --cwd apps/web build",
+    "check:bundle": "bun scripts/check-bundle.ts",
     "e2e": "bun scripts/e2e.ts",
     "drill": "bun scripts/drill.ts",
     "test:upgrade": "bun scripts/upgrade-test.ts",
@@ -44,6 +45,7 @@
     "vue": "3.5.45"
   },
   "overrides": {
-    "glob": "14.0.6"
+    "glob": "14.0.6",
+    "katex": "0.19.1"
   }
 }

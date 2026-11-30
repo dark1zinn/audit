@@ -57,6 +57,8 @@ import { record, emit, diff } from "../trail.ts"
 import { Jobs } from "../shared/jobs.ts"
 import { taskRows, toCards } from "./cards.ts"
 import { extractMentions } from "@audit/editor/mentions"
+import type { JsonNode } from "@audit/editor/json"
+import { setEntityTags, taskTagsAfter } from "../tags/tags.ts"
 import { notify, notifyWatchers, plainText, watch } from "../notifications/notify.ts"
 import { completedAtFor } from "./state.ts"
 
@@ -140,6 +142,7 @@ const updatedFields = [
   "parentId",
   "assignees",
   "labels",
+  "tags",
   "startAt",
   "dueAt",
   "estimate",
@@ -536,6 +539,15 @@ export const createTask = Command.make("task.create", {
       }
       yield* addAssignees(state, input.assignees ?? [], userId)
       yield* addLabels(id, board.projectId, input.labels ?? [])
+      if (input.tags !== undefined || (description !== undefined && description !== null)) {
+        const tagged = taskTagsAfter({
+          current: [],
+          before: null,
+          description: (description ?? null) as JsonNode | null,
+          field: input.tags,
+        })
+        yield* setEntityTags(id, board.projectId, tagged.tags)
+      }
       yield* watch(id, userId)
       if (description !== undefined && description !== null) {
         yield* syncMentions(id, id, description, userId, {})
@@ -581,9 +593,21 @@ export const updateTask = Command.make("task.update", {
       if (input.parentId !== undefined) {
         yield* requireReparent(state, input.parentId)
       }
-      const description = input.description
+      const cleaned = input.description
         ? yield* cleanRichDoc(input.description, "description", "doc")
         : input.description
+      // The description's `#tags` and the tag field are one set; removing a tag in the field
+      // turns its `#tag` in the description into text.
+      const tagged =
+        input.tags === undefined && cleaned === undefined
+          ? undefined
+          : taskTagsAfter({
+              current: before.card.tags,
+              before: before.description as JsonNode | null,
+              description: cleaned as JsonNode | null | undefined,
+              field: input.tags,
+            })
+      const description = (tagged === undefined ? cleaned : tagged.description) as typeof cleaned
 
       const patch: Types.Mutable<TaskPatch> = {}
       if (input.priority !== undefined) patch.priority = input.priority
@@ -629,6 +653,7 @@ export const updateTask = Command.make("task.update", {
           input.labels.filter((id) => !current.includes(id)),
         )
       }
+      if (tagged !== undefined) yield* setEntityTags(input.taskId, state.projectId, tagged.tags)
 
       const nextTitle = input.title ?? state.title
       const version = yield* touchEntity(input.taskId, {

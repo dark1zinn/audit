@@ -30,6 +30,7 @@ export const card = (
   position,
   assignees: [],
   labels: [],
+  tags: [],
   parentId: null,
   startAt: null,
   dueAt: null,

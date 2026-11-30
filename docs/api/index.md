@@ -35,7 +35,11 @@ Other operational endpoints are outside `/api/`: `GET /healthz`, `GET /readyz`.
 Some routes are plain HTTP handlers rather than part of the typed API, so they are not in the
 OpenAPI document: `POST /api/files?parentId=<entity id>` (multipart, the file in the part `file`,
 up to the workspace upload limit), `POST /api/admin/branding/logo` (multipart; PNG, JPEG or WebP,
-up to 2 MiB) and `POST /api/admin/export` (NDJSON workspace export). Uploads are checked for
+up to 2 MiB), `POST /api/admin/export` (NDJSON workspace export), `POST /api/vault/import?parentId=`
+(multipart, an Obsidian vault `.zip` in the part `file`, up to 1 GiB; answers `202` with the queued
+import, which `GET /api/vault/imports/:importId` follows) and
+`POST /api/vault/export?rootId=&mode=portable|lossless` (a vault `.zip`; without `rootId`, the
+workspace). Uploads are checked for
 permission before their body is read. Files are served under `/files/*`, calendar feeds under
 `/ical/*`, and the realtime endpoints are `/rpc` (WebSocket) and `/collab` (WebSocket).
 

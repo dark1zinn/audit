@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "61762c07-7ad4-4884-a6b4-3c5a54ebf550",
+  "prevIds": [
+    "0b7aae39-c6ef-479e-8e44-be34e24c1300"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "embeddings",
+        "anchor"
+      ],
+      "writes": [
+        "s|col|public.embeddings.anchor",
+        "n|col|public.embeddings.anchor",
+        "e|col|public.embeddings.anchor"
+      ],
+      "reads": [
+        "n|tbl|public.embeddings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "embeddings",
+        "heading"
+      ],
+      "writes": [
+        "s|col|public.embeddings.heading",
+        "n|col|public.embeddings.heading",
+        "e|col|public.embeddings.heading"
+      ],
+      "reads": [
+        "n|tbl|public.embeddings",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "embeddings",
+        "name": "anchor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "embeddings",
+        "name": "heading",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

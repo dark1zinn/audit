@@ -31,7 +31,8 @@ interface EntityChipProps {
   readonly label: string
 }
 
-const ICON_BY_TYPE: Readonly<Record<string, LucideIcon>> = {
+/** The icon of each entity type a chip shows. */
+export const ICON_BY_TYPE: Readonly<Record<string, LucideIcon>> = {
   task: CircleCheck,
   project: FolderKanban,
   board: FolderKanban,

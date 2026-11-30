@@ -12,6 +12,7 @@ import { EventBus } from "@audit/application/shared/event-bus"
 import type { Secrets } from "@audit/application/shared/secrets"
 import { loadDocState, saveDocContent } from "@audit/application/docs/content"
 import { DocsReads } from "@audit/application/docs/ports"
+import type { LiveEdit } from "@audit/application/docs/live-documents"
 import { CurrentActor, type UserActor, UserActor as UserActorSchema } from "@audit/domain/actor"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
 import { type DomainEvent, DocChanged } from "@audit/domain/events"
@@ -79,6 +80,11 @@ export interface Collab {
   readonly documentsCount: () => number
   /** True while a session holds the doc in memory. */
   readonly isOpen: (docId: DocId) => boolean
+  /**
+   * Applies `edit` (link attribute updates) to an open doc, so concurrent typing merges, then
+   * saves it as `actor`. Does nothing when the doc is not open.
+   */
+  readonly updateLinks: (docId: DocId, edit: LiveEdit, actor: UserActor) => Promise<void>
 }
 
 /** Errors that mean this user's edits can never be saved, so retrying the store cannot help. */
@@ -321,6 +327,17 @@ export const createCollab = (options: CollabOptions): Collab => {
     }
   }
 
+  const applyLinks = async (docId: DocId, edit: LiveEdit, actor: UserActor) => {
+    const name = `doc:${docId}`
+    if (!hocuspocus.documents.has(name)) return
+    const connection = await hocuspocus.openDirectConnection(name, { actor })
+    try {
+      await connection.transact(edit)
+    } finally {
+      await connection.disconnect()
+    }
+  }
+
   const isRestored = (event: unknown): event is typeof DocChanged.Type =>
     Schema.is(DocChanged)(event) && (event.kind === "restored" || event.kind === "repaired")
 
@@ -407,5 +424,6 @@ export const createCollab = (options: CollabOptions): Collab => {
 
     documentsCount: () => hocuspocus.getDocumentsCount(),
     isOpen: (docId) => hocuspocus.documents.has(`doc:${docId}`),
+    updateLinks: applyLinks,
   }
 }

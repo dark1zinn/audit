@@ -30,7 +30,7 @@ import { membersQuery, projectsQuery, boardsQuery } from "../../lib/queries.ts"
 import { Pin } from "lucide-react"
 import { EmptyState, ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { fieldWidth } from "../form.tsx"
-import { MessageBody } from "./message-body.tsx"
+import { RichText } from "../rich-text/rich-text.tsx"
 
 const MAX_GROUP_PEOPLE = 8
 
@@ -366,7 +366,7 @@ function PinsForm({ open, channelId }: PinsDialogProps) {
         {pins.data?.map((message) => (
           <li key={message.id} className="rounded-md border p-3">
             <p className="text-xs text-muted-foreground">{message.author.name}</p>
-            <MessageBody body={message.body} />
+            <RichText doc={message.body} variant="compact" className="text-sm" />
             <Button
               size="sm"
               variant="ghost"

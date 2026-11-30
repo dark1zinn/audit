@@ -4,6 +4,7 @@ import { RouterProvider } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { AppProviders } from "./components/providers.tsx"
+import { activateInitialLocale } from "./i18n.ts"
 import { createAppRouter } from "./router.tsx"
 
 const queryClient = new QueryClient({
@@ -20,12 +21,16 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
 const root = document.getElementById("root")
 if (root === null) throw new Error("Missing #root element")
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AppProviders>
-        <RouterProvider router={router} />
-      </AppProviders>
-    </QueryClientProvider>
-  </StrictMode>,
-)
+const mount = (element: HTMLElement) =>
+  createRoot(element).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <AppProviders>
+          <RouterProvider router={router} />
+        </AppProviders>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+
+// The first paint is in the reader's language: a non-default catalog loads before the app mounts.
+void activateInitialLocale().finally(() => mount(root))

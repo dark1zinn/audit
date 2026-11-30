@@ -33,6 +33,7 @@ import type { PgColumn } from "drizzle-orm/pg-core"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
+import { carriesTags } from "./tags.ts"
 
 const HEADLINE = `StartSel=${SNIPPET_MARK_START}, StopSel=${SNIPPET_MARK_END}, MaxFragments=1, MaxWords=24, MinWords=5`
 
@@ -80,6 +81,17 @@ const hitJoins = sql`
 /** Hit columns; `snippet` is raw (unescaped) text. */
 const hitColumns = (snippet: SQL) =>
   sql`m.id, m.type, m.title, m.project_id, m.updated_at, ${snippet} as snippet, ${hitUrl} as url`
+
+interface SwitchRow {
+  readonly doc_id: string
+  readonly title: string
+  readonly icon: string | null
+  readonly project_id: string | null
+  readonly project_key: string | null
+  readonly match: "title" | "alias" | "heading"
+  readonly text: string
+  readonly updated_at: Date | string
+}
 
 interface WindowRow {
   readonly id: string
@@ -135,6 +147,9 @@ const filterConditions = (filter: SearchFilter): SQL[] => {
     conditions.push(sql`exists (
         select 1 from "references" r
         where r.source_id = e.id and r.target_id = ${filter.mentionsUserId} and r.kind = 'mention')`)
+  }
+  if (filter.tags !== undefined && filter.tags.length > 0) {
+    conditions.push(carriesTags(sql`e.id`, filter.tags))
   }
   return conditions
 }
@@ -355,6 +370,71 @@ export const SearchReadsLive = Layer.effect(
           and (m.title ilike ${contains} or m.title % ${q})
         order by (m.title ilike ${prefix}) desc, similarity(m.title, ${q}) desc, m.title
         limit ${limit}`)
+      },
+      listDocSwitchHits: (viewer, q, limit, tags) => {
+        const prefix = `${likeEscape(q)}%`
+        const contains = `%${likeEscape(q)}%`
+        // The letters of the query in order, anything between them: "dlnt" finds "Daily notes".
+        const fuzzy = `%${[...q.replace(/\s+/g, "")].map(likeEscape).join("%")}%`
+        const tagged = tags.length === 0 ? sql`true` : carriesTags(sql`d.id`, tags)
+        // Without a query (a `tag:` search alone) every tagged doc matches by its title.
+        const searching = q === "" ? sql`false` : sql`true`
+        return db
+          .execute<SwitchRow>(sql`
+          with candidates as (
+            select d.id, 'title' as match, e.title as text
+            from docs d join entities e on e.id = d.id
+            where e.deleted_at is null and (e.title ilike ${fuzzy} or e.title % ${q}) and ${tagged}
+            union all
+            select d.id, 'alias', a.alias
+            from docs d join entities e on e.id = d.id
+            cross join lateral unnest(d.aliases) as a(alias)
+            where e.deleted_at is null and ${searching} and ${tagged}
+              and (a.alias ilike ${fuzzy} or a.alias % ${q})
+            union all
+            select d.id, 'heading', h.text
+            from docs d join entities e on e.id = d.id
+            cross join lateral (
+              select left((
+                select string_agg(part #>> '{}', '')
+                from jsonb_path_query(node, 'strict $.**.text') as part
+              ), 300) as text
+              from jsonb_path_query(d.content, 'strict $.** ? (@.type == "heading")') as node
+            ) h
+            where e.deleted_at is null and ${searching} and ${tagged}
+              and d.content_text ilike ${contains} and h.text ilike ${contains}
+          )
+          select c.id as doc_id, e.title, d.icon, d.project_id, p.key as project_key,
+            c.match, c.text, e.updated_at
+          from candidates c
+          join docs d on d.id = c.id
+          join entities e on e.id = c.id
+          left join projects p on p.id = d.project_id
+          where ${visibilityCondition(viewer, sql`c.id`)}
+          order by
+            (case when lower(c.text) = lower(${q}) then 4
+              when c.text ilike ${prefix} then 3
+              when c.text ilike ${contains} then 2
+              else 1 end)
+            + (case c.match when 'title' then 0.3 when 'alias' then 0.2 else 0 end)
+            + similarity(c.text, ${q}) desc,
+            e.updated_at desc, c.text, c.id
+          limit ${limit}`)
+          .pipe(
+            Effect.map((result) =>
+              result.rows.map((row) => ({
+                docId: row.doc_id,
+                title: row.title,
+                icon: row.icon,
+                projectId: row.project_id,
+                projectKey: row.project_key,
+                match: row.match,
+                text: row.text,
+                updatedAt: new Date(row.updated_at),
+              })),
+            ),
+            Effect.orDie,
+          )
       },
       findLatestTrailMark: (action) =>
         db

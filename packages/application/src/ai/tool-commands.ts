@@ -4,27 +4,40 @@
  */
 import { CurrentActor } from "@audit/domain/actor"
 import { NotFound, ValidationError } from "@audit/domain/errors"
-import type { CalendarId, ChannelId, ColumnId, TaskId, UserId } from "@audit/domain/ids"
+import type {
+  CalendarId,
+  ChannelId,
+  ColumnId,
+  CommentId,
+  ProjectId,
+  TaskId,
+  UserId,
+} from "@audit/domain/ids"
 import { BoardId, DocId, EntityId } from "@audit/domain/ids"
 import type { EntityType } from "@audit/domain/entity"
-import type { RelationKind } from "@audit/domain/tasks/schema"
+import type { RelationKind, RichDoc } from "@audit/domain/tasks/schema"
 import { Effect, Schema } from "effect"
 import { createEvent } from "../calendar/commands.ts"
 import { listEvents as listEventsQuery } from "../calendar/queries.ts"
 import { applyDocEdit, createDoc } from "../docs/commands.ts"
 import { contentFingerprint } from "../docs/content.ts"
 import { getDoc } from "../docs/queries.ts"
+import { loadDoc } from "../docs/read.ts"
 import { postMessage } from "../chat/commands.ts"
 import { getMe } from "../identity/queries.ts"
 import { retrieveContext } from "./retrieval.ts"
+import { linkUnlinkedMention } from "../graph/unlinked.ts"
+import type { UnlinkedMention } from "@audit/domain/graph/schema"
+import { applyUpkeepEdit, blockFingerprint, locateQuote, replaceFirst } from "./block-edit.ts"
+import type { JsonNode } from "@audit/editor/json"
 import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
 import { myTasks as myTasksQuery, taskDetail } from "../tasks/queries.ts"
 import { Authz } from "../authz.ts"
 import { AiReads, type EntityLabel } from "./ports.ts"
 import type { ProposalDraft, ProposalPreview } from "./proposals.ts"
-import { richDocFromText } from "./text.ts"
+import { writtenMarkdown } from "./links.ts"
+import { jsonToMarkdown } from "@audit/editor/markdown"
 import { jsonToText } from "@audit/editor/text"
-import { markdownDoc } from "../rich-text.ts"
 
 // ---- read tools ----
 
@@ -94,10 +107,31 @@ const visibleEntity = (
     return label
   })
 
-/** `KEY-12 Title` for a task the caller can see. */
-const taskName = (taskId: TaskId, field: string) =>
+/** `KEY-12 Title` for a task the caller can see, with the project it sits in. */
+const visibleTask = (taskId: TaskId, field: string) =>
   visibleEntity(taskId, "task", "task", field).pipe(
-    Effect.map((label) => `${label.taskKey ?? ""} ${label.title}`.trim()),
+    Effect.map((label) => ({
+      name: `${label.taskKey ?? ""} ${label.title}`.trim(),
+      projectId: label.projectId,
+    })),
+  )
+
+const taskName = (taskId: TaskId, field: string) =>
+  visibleTask(taskId, field).pipe(Effect.map((task) => task.name))
+
+/**
+ * Where links written into something outside a doc tree resolve from: docs at the top of its
+ * project come first, then the rest of the project, then the workspace.
+ */
+const placementIn = (projectId: ProjectId | null, fallback: string) => ({
+  parentId: EntityId.make(projectId ?? fallback),
+  projectId,
+})
+
+/** A description the model wrote in Markdown, links resolved for the person it acts for. */
+const writtenDescription = (markdown: string, projectId: ProjectId | null, fallback: string) =>
+  writtenMarkdown(markdown, "description", "doc", placementIn(projectId, fallback)).pipe(
+    Effect.map((json): RichDoc => json as RichDoc),
   )
 
 /** A visible column with its board, named `Board / Column`. */
@@ -108,7 +142,11 @@ const visibleColumn = (columnId: ColumnId) =>
     if (column === undefined) {
       return yield* new ValidationError({ message: "Unknown column", field: "columnId" })
     }
-    return { boardId: column.boardId, name: `${column.boardTitle} / ${column.name}` }
+    return {
+      boardId: column.boardId,
+      projectId: column.projectId,
+      name: `${column.boardTitle} / ${column.name}`,
+    }
   })
 
 export const createTaskRequest = (input: {
@@ -127,7 +165,13 @@ export const createTaskRequest = (input: {
         title: input.title,
         ...(input.description === undefined
           ? {}
-          : { description: richDocFromText(input.description) }),
+          : {
+              description: yield* writtenDescription(
+                input.description,
+                column.projectId,
+                column.boardId,
+              ),
+            }),
       },
       preview: {
         summary: `Create task "${input.title}"`,
@@ -146,7 +190,7 @@ export const updateTaskRequest = (input: {
   readonly description?: string
 }) =>
   Effect.gen(function* () {
-    const task = yield* taskName(input.taskId, "taskId")
+    const task = yield* visibleTask(input.taskId, "taskId")
     return yield* request({
       command: "task.update",
       schema: updateTask.input,
@@ -155,12 +199,18 @@ export const updateTaskRequest = (input: {
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.description === undefined
           ? {}
-          : { description: richDocFromText(input.description) }),
+          : {
+              description: yield* writtenDescription(
+                input.description,
+                task.projectId,
+                input.taskId,
+              ),
+            }),
       },
       preview: {
-        summary: `Update task ${task}`,
+        summary: `Update task ${task.name}`,
         fields: [
-          { label: "Task", value: task },
+          { label: "Task", value: task.name },
           ...(input.title === undefined ? [] : [{ label: "Title", value: input.title }]),
           ...(input.description === undefined
             ? []
@@ -275,13 +325,21 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
     const reads = yield* AiReads
     const doc = yield* reads.findDocForEdit(yield* CurrentActor, docId)
     if (doc === undefined) return yield* notFound
-    // Parsed with the import's limits: Markdown over the doc size cap is refused unparsed.
-    const after = yield* markdownDoc(input.markdown, "markdown")
+    const placement = yield* loadDoc(docId)
+    // Parsed with the import's limits: Markdown over the doc size cap is refused unparsed. Links
+    // resolve like an import into this doc, among what the person can see.
+    const after = yield* writtenMarkdown(input.markdown, "markdown", "doc", placement)
     return yield* request({
       command: "doc.edit.apply",
       schema: applyDocEdit.input,
-      // The base fingerprint makes approval refuse the edit once the doc has changed since.
-      input: { docId, markdown: input.markdown, baseContentHash: contentFingerprint(doc.content) },
+      // Lossless Markdown carries the resolved link targets to approval, which checks them again
+      // for the approver. The base fingerprint makes approval refuse the edit once the doc has
+      // changed since.
+      input: {
+        docId,
+        markdown: jsonToMarkdown(after, { mode: "lossless" }),
+        baseContentHash: contentFingerprint(doc.content),
+      },
       preview: {
         summary: `Replace the content of "${doc.title}"`,
         fields: [{ label: "Document", value: doc.title }],
@@ -290,6 +348,72 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
       target: input.docId,
     })
   })
+
+/**
+ * Turning `mention`, an unlinked mention of the doc `target` that the caller may link (from
+ * `unlinkedMentions`), into a wikilink; approval runs the same command as the graph panel's Link.
+ */
+export const linkMentionRequest = (
+  target: { readonly id: DocId; readonly title: string },
+  mention: UnlinkedMention,
+) =>
+  request({
+    command: "doc.mention.link",
+    schema: linkUnlinkedMention.input,
+    input: { docId: target.id, sourceId: mention.sourceId },
+    preview: {
+      summary: `Link "${target.title}" in "${mention.sourceTitle}"`,
+      fields: [
+        { label: "Document", value: mention.sourceTitle },
+        { label: "Links to", value: target.title },
+        { label: "Text", value: mention.snippet },
+      ],
+    },
+    target: mention.sourceId,
+  })
+
+/**
+ * A doc-upkeep finding as an edit of the one block holding its quote, pinned to that block's
+ * current content so approval lands on exactly that paragraph. Null when the quote is not in a
+ * block with an id.
+ */
+export const upkeepEditRequest = (
+  doc: { readonly id: DocId; readonly title: string },
+  content: JsonNode,
+  finding: {
+    readonly quote: string
+    readonly replacement: string
+    readonly reason: string
+    /** The suggestion comment the finding was posted as. */
+    readonly commentId: CommentId | null
+  },
+) => {
+  const located = locateQuote(content, finding.quote)
+  const after =
+    located === null ? null : replaceFirst(located.block, finding.quote, finding.replacement)
+  if (located === null || after === null) return Effect.succeed(null)
+  return request({
+    command: "doc.upkeep.apply",
+    schema: applyUpkeepEdit.input,
+    input: {
+      docId: doc.id,
+      blockId: located.blockId,
+      blockHash: blockFingerprint(located.block),
+      quote: finding.quote,
+      replacement: finding.replacement,
+      ...(finding.commentId === null ? {} : { commentId: finding.commentId }),
+    },
+    preview: {
+      summary: `Update a paragraph of "${doc.title}"`,
+      fields: [
+        { label: "Document", value: doc.title },
+        { label: "Reason", value: finding.reason },
+      ],
+      diff: { before: jsonToText(located.block), after: jsonToText(after) },
+    },
+    target: doc.id,
+  })
+}
 
 export const createEventRequest = (input: {
   readonly calendarId: CalendarId
@@ -340,10 +464,16 @@ export const draftMessageRequest = (input: {
       channel.dmMembers.length > 0
         ? `Direct message: ${channel.dmMembers.join(", ")}`
         : `#${channel.title}`
+    const body = yield* writtenMarkdown(
+      input.text,
+      "text",
+      "message",
+      placementIn(channel.projectId, input.channelId),
+    )
     return yield* request({
       command: "message.post",
       schema: postMessage.input,
-      input: { channelId: input.channelId, body: richDocFromText(input.text) },
+      input: { channelId: input.channelId, body: body as RichDoc },
       preview: {
         summary: `Post message in ${name}`,
         fields: [

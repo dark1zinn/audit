@@ -27,6 +27,7 @@ export const adminHandlers: GroupHandlers<"admin", ServerServices> = {
     adminCommands.updateBranding.execute(payload).pipe(Effect.asVoid),
   updateRetention: ({ payload }) =>
     adminCommands.updateRetention.execute(payload).pipe(Effect.asVoid),
+  updateEditor: ({ payload }) => adminCommands.updateEditor.execute(payload).pipe(Effect.asVoid),
   emailStatus: () => adminQueries.emailStatus,
   runOrphanCleanup: () => adminCommands.runOrphanCleanup.execute({}),
   maintenance: () => maintenance.maintenanceStatus,

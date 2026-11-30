@@ -3,13 +3,24 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { fileURLToPath, URL } from "node:url"
-import { defineConfig, type ProxyOptions } from "vite"
+import { defineConfig, type Plugin, type ProxyOptions } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
+import { lazyLibraryFiles, type BuiltFile } from "./precache.ts"
 
 const API_ORIGIN = "http://localhost:3000"
 const linguiConfigPath = fileURLToPath(
   new URL("../../packages/i18n/lingui.config.ts", import.meta.url),
 )
+
+/** Files of on-demand libraries (KaTeX, Mermaid, DOMPurify…), found once the bundle is written. */
+let lazyFiles = new Set<string>()
+const findLazyFiles: Plugin = {
+  name: "audit:lazy-library-files",
+  apply: "build",
+  generateBundle(_options, bundle) {
+    lazyFiles = lazyLibraryFiles(bundle as unknown as Record<string, BuiltFile>)
+  },
+}
 
 // The browser's Origin is the Vite origin; the API checks Origin against AUDIT_URL, so rewrite it.
 const proxy = {
@@ -48,6 +59,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     ...lingui({ macroTransform: true, configPath: linguiConfigPath }),
+    findLazyFiles,
     VitePWA({
       strategies: "injectManifest",
       srcDir: "src",
@@ -65,6 +77,13 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // On-demand libraries are cached when first used (`src/sw.ts`), not precached for all.
+        manifestTransforms: [
+          async (entries) => ({
+            manifest: entries.filter((entry) => !lazyFiles.has(entry.url)),
+            warnings: [],
+          }),
+        ],
       },
     }),
   ],

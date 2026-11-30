@@ -46,6 +46,7 @@ export function ConflictDialog({ conflict, onResolve, onDismiss }: ConflictDialo
     estimate: t`Estimate`,
     assignees: t`Assignees`,
     labels: t`Labels`,
+    tags: t`Tags`,
     parentId: t`Parent`,
   }
   const none = t`None`
@@ -81,6 +82,8 @@ export function ConflictDialog({ conflict, onResolve, onDismiss }: ConflictDialo
         return names(value as ReadonlyArray<string>, members.data ?? [])
       case "labels":
         return names(value as ReadonlyArray<string>, labels.data ?? [])
+      case "tags":
+        return (value as ReadonlyArray<string>).map((path) => `#${path}`).join(", ") || none
       case "parentId":
         return source.parentId === null ? none : String(source.parentId)
     }

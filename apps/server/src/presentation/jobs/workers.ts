@@ -3,6 +3,8 @@ import { startEmbeddingIndexer } from "@audit/application/ai/indexing"
 import { embeddingSyncJob, syncEntity } from "@audit/application/ai/sync"
 import { aiRetentionJob, purgeAiConversations } from "@audit/application/ai/retention"
 import { aiProposalExpireJob, expireProposals } from "@audit/application/ai/proposals"
+import { runVaultImport, vaultImportJob } from "@audit/application/vault/import"
+import type { VaultImportId } from "@audit/domain/docs/vault"
 import { AI_DIGEST_CRON, aiDigestJob, runAiDigests } from "@audit/application/ai/digest"
 import { docUpkeepJob, reviewDoc, startDocUpkeepIndexer } from "@audit/application/ai/doc-upkeep"
 import { docFreshness, docFreshnessJob } from "@audit/application/docs/freshness"
@@ -134,6 +136,10 @@ export const jobWorkersLayer = Layer.effectDiscard(
     )
     yield* jobs.work(aiProposalExpireJob, () =>
       expireProposals().pipe(asSystem, Effect.provide(context)),
+    )
+    // Each import runs as its uploader (`runVaultImport` provides them), never as the system.
+    yield* jobs.work(vaultImportJob, ({ importId }) =>
+      runVaultImport(importId as VaultImportId).pipe(asSystem, Effect.provide(context)),
     )
     yield* jobs.schedule(aiProposalExpireJob, AI_PROPOSAL_EXPIRE_CRON, {})
     yield* jobs.work(aiDigestJob, () => runAiDigests.pipe(asSystem, Effect.provide(context)))

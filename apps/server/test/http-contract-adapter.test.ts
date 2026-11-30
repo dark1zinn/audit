@@ -112,6 +112,20 @@ describe("contract adapter", () => {
     expect(await response.text()).toBe("# Title\n")
   })
 
+  test("the Markdown export mode is a decoded query parameter", async () => {
+    const app = makeApp({
+      docs: {
+        exportMarkdown: (request: { readonly query: { readonly mode?: string } }) =>
+          Effect.succeed(request.query.mode ?? "default"),
+      },
+    })
+    expect(await (await get(app, `/api/docs/${docId}/export/md?mode=lossless`)).text()).toBe(
+      "lossless",
+    )
+    expect(await (await get(app, `/api/docs/${docId}/export/md`)).text()).toBe("default")
+    expect((await get(app, `/api/docs/${docId}/export/md?mode=raw`)).status).toBe(400)
+  })
+
   test("params that do not decode answer 400 with no body", async () => {
     const app = makeApp({ docs: { exportMarkdown: () => Effect.succeed("unreachable") } })
     const response = await get(app, "/api/docs/not-a-uuid/export/md")

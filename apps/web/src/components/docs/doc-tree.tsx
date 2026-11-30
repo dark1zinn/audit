@@ -7,7 +7,16 @@ import { callApi } from "../../lib/api.ts"
 import { openTab } from "./doc-tabs.ts"
 import { invalidateDoc } from "./queries.ts"
 import { useLingui } from "@lingui/react/macro"
-import { DndContext, useDraggable, useDroppable, type DragEndEvent } from "@dnd-kit/core"
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
 import { ChevronDown, ChevronRight } from "lucide-react"
 import type { DocNode } from "@audit/domain/docs/schema"
 import type { DocId } from "@audit/domain/ids"
@@ -25,14 +34,29 @@ interface DocTreeProps {
   readonly hrefFor: (docId: DocId) => string
   /** Opens a doc beside the current one (Shift+Enter, or the row's action menu). */
   readonly onOpenSide?: ((docId: DocId) => void) | undefined
+  /** Opens the vault import dialog with the doc as the folder to import under. */
+  readonly onImportVault?: ((docId: DocId) => void) | undefined
 }
 
 /** Lists docs as an indented tree. Drag to reorder or nest; each row has a menu with the same actions. */
-export const DocTree = ({ docs, activeDocId, projectKey, hrefFor, onOpenSide }: DocTreeProps) => {
+export const DocTree = ({
+  docs,
+  activeDocId,
+  projectKey,
+  hrefFor,
+  onOpenSide,
+  onImportVault,
+}: DocTreeProps) => {
   const { t } = useLingui()
   const move = useMoveDoc()
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [announcement, setAnnouncement] = useState("")
+  // A drag starts only after the pointer moves: a drag swallows the click that ends it, so a
+  // plain click on a row would skip the router and reload the whole page at the link's href.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor),
+  )
   const rows = visibleRows(buildTree(docs), collapsed)
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -57,6 +81,7 @@ export const DocTree = ({ docs, activeDocId, projectKey, hrefFor, onOpenSide }: 
         {announcement}
       </output>
       <DndContext
+        sensors={sensors}
         onDragEnd={onDragEnd}
         accessibility={{
           announcements: {
@@ -79,6 +104,9 @@ export const DocTree = ({ docs, activeDocId, projectKey, hrefFor, onOpenSide }: 
               projectKey={projectKey}
               onOpenSide={
                 onOpenSide === undefined ? undefined : () => onOpenSide(node.doc.id as DocId)
+              }
+              onImportVault={
+                onImportVault === undefined ? undefined : () => onImportVault(node.doc.id as DocId)
               }
               onToggle={() =>
                 setCollapsed((current) => {
@@ -104,6 +132,7 @@ interface TreeRowProps {
   readonly projectKey: string | undefined
   readonly onToggle: () => void
   readonly onOpenSide: (() => void) | undefined
+  readonly onImportVault: (() => void) | undefined
 }
 
 const TreeRow = ({
@@ -114,6 +143,7 @@ const TreeRow = ({
   projectKey,
   onToggle,
   onOpenSide,
+  onImportVault,
 }: TreeRowProps) => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -150,6 +180,7 @@ const TreeRow = ({
     projectKey,
     onRename: startRename,
     onOpenSide,
+    onImportVault,
     onOpenTab: () => openTab({ id: docId, projectKey: projectKey ?? null }),
   }
   return (

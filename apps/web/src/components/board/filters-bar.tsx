@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@audit/ui/components/ui/select.tsx"
 import { fieldWidth } from "../form.tsx"
+import { TagFilterInput } from "../tags/tag-filter.tsx"
 import { type FilterPatch } from "./board-model.ts"
 import { COLUMN_CATEGORIES, PRIORITIES, useCategoryLabels, usePriorityLabels } from "./hooks.ts"
 import { CompletionSelect } from "../list/task-filter-bar.tsx"
@@ -61,6 +62,7 @@ export function FiltersBar({ query, labels, members, onPatch, onReset, actions }
   const activeCount = [
     query.assigneeId,
     query.labelId,
+    query.tag,
     query.priority,
     query.category,
     query.dueAfter,
@@ -171,6 +173,7 @@ export function FiltersBar({ query, labels, members, onPatch, onReset, actions }
             ))}
           </SelectContent>
         </Select>
+        <TagFilterInput value={query.tag} onChange={(tag) => onPatch({ tag })} />
         <FieldLabel className="flex items-center gap-2 text-sm">
           {t`Due from`}
           <Input

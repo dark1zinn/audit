@@ -4,9 +4,11 @@
  */
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { ValidationError } from "@audit/domain/errors"
+import { parseTagQuery } from "@audit/domain/tags/schema"
 import type { TaskCard, TaskFilter } from "@audit/domain/tasks/schema"
 import { Effect } from "effect"
 import { type TaskRow, type TaskRowFilter, TaskReads } from "./ports.ts"
+import { TagStore } from "../tags/ports.ts"
 
 /** Visible, live tasks matching `filter`, in no particular order. */
 export const taskRows = (filter: TaskRowFilter) =>
@@ -21,10 +23,12 @@ export const filterConditions = (filter: TaskFilter) =>
   Effect.gen(function* () {
     const actor = yield* CurrentActor
     const me = actorUserId(actor)
-    const text = filter.text?.trim()
+    const { text, tags: named } = parseTagQuery(filter.text ?? "")
+    const tags = [...new Set([...(filter.tag === undefined ? [] : [filter.tag]), ...named])]
     const conditions: TaskRowFilter = {
       ...(filter.assigneeId === undefined ? {} : { assigneeId: filter.assigneeId }),
       ...(filter.labelId === undefined ? {} : { labelId: filter.labelId }),
+      ...(tags.length === 0 ? {} : { tags }),
       ...(filter.priority === undefined ? {} : { priority: filter.priority }),
       ...(filter.category === undefined ? {} : { category: filter.category }),
       ...(filter.dueAfter === undefined
@@ -33,7 +37,7 @@ export const filterConditions = (filter: TaskFilter) =>
       ...(filter.dueBefore === undefined
         ? {}
         : { dueBefore: yield* parseDate("dueBefore", filter.dueBefore) }),
-      ...(text === undefined || text === "" ? {} : { titleContains: text }),
+      ...(text === "" ? {} : { titleContains: text }),
       ...(filter.mentionsMe === true && me !== null ? { mentioning: me } : {}),
       ...(filter.completed === undefined ? {} : { completed: filter.completed }),
     }
@@ -57,11 +61,13 @@ export const toCards = (rows: ReadonlyArray<TaskRow>) =>
     if (ids.length === 0) return [] as TaskCard[]
     const assigneeRows = yield* reads.listAssigneesOf(ids)
     const labelRows = yield* reads.listLabelsOf(ids)
+    const tagRows = yield* (yield* TagStore).listTagsOf(ids)
     const subtaskRows = yield* reads.countSubtasks(yield* CurrentActor, ids)
     const commentRows = yield* reads.countComments(ids)
 
     const assignees = groupBy(assigneeRows, (row) => row.taskId)
     const labelIds = groupBy(labelRows, (row) => row.taskId)
+    const tagPaths = groupBy(tagRows, (row) => row.entityId)
     const subtasks = new Map(subtaskRows.map((row) => [row.parentId, row]))
     const commentCounts = new Map(commentRows.map((row) => [row.taskId, row.count]))
 
@@ -78,6 +84,7 @@ export const toCards = (rows: ReadonlyArray<TaskRow>) =>
       position: row.position,
       assignees: (assignees.get(row.id) ?? []).map((item) => item.userId),
       labels: (labelIds.get(row.id) ?? []).map((item) => item.labelId),
+      tags: (tagPaths.get(row.id) ?? []).map((item) => item.path),
       parentId: row.parentId,
       startAt: row.startAt,
       dueAt: row.dueAt,

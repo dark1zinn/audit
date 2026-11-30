@@ -336,6 +336,9 @@ export interface IndexedChunk {
   readonly chunk: number
   readonly text: string
   readonly hash: string
+  /** The doc heading the chunk's section starts at; kept current even when the text is unchanged. */
+  readonly anchor: string | null
+  readonly heading: string | null
 }
 
 export interface ChunkVector {
@@ -362,6 +365,9 @@ export interface ChunkCandidate {
   readonly project_key: string | null
   readonly task_number: number | null
   readonly channel_id: string | null
+  /** The doc heading the chunk's section starts at: its block id and text (see `Chunk`). */
+  readonly anchor: string | null
+  readonly heading: string | null
 }
 
 export interface AiIndexStoreShape {
@@ -516,6 +522,21 @@ export interface EntityLabel {
   readonly taskKey: string | null
   /** The members' names of a DM or group DM, otherwise empty. */
   readonly dmMembers: ReadonlyArray<string>
+  /** The project the entity sits in; null in the workspace space. */
+  readonly projectId: ProjectId | null
+}
+
+/** What a wikilink names besides docs: a task by key, a person or a channel by name. */
+export type NamedTargetType = "task" | "user" | "channel"
+
+/** An entity a written `[[ENG-142]]`, `[[@name]]` or `[[~channel]]` may point at. */
+export interface NamedTarget {
+  readonly id: EntityId
+  readonly type: NamedTargetType
+  /** What the link names it by: the task key, the person's or the channel's name. */
+  readonly name: string
+  /** The entity's title, which the link stores as its last known title. */
+  readonly title: string
 }
 
 export interface AiReadsShape {
@@ -536,12 +557,18 @@ export interface AiReadsShape {
     filter: ChunkFilter,
     limit: number,
   ) => Effect.Effect<ReadonlyArray<ChunkCandidate>>
-  /** A column with its board, when that board is live and `viewer` can see it. */
+  /** A column with its board and project, when that board is live and `viewer` can see it. */
   readonly findColumn: (
     viewer: Actor,
     columnId: ColumnId,
   ) => Effect.Effect<
-    { readonly boardId: BoardId; readonly name: string; readonly boardTitle: string } | undefined
+    | {
+        readonly boardId: BoardId
+        readonly name: string
+        readonly boardTitle: string
+        readonly projectId: ProjectId | null
+      }
+    | undefined
   >
   /** The label of an entity, when it is live and `viewer` can see it. */
   readonly findEntityLabel: (
@@ -562,6 +589,14 @@ export interface AiReadsShape {
   ) => Effect.Effect<
     { readonly title: string; readonly text: string; readonly content: unknown } | undefined
   >
+  /**
+   * Live entities `viewer` can see that a wikilink names: tasks by key (`ENG-142`), people and
+   * channels (not DMs) by name, compared ignoring case.
+   */
+  readonly listNamedTargets: (
+    viewer: Actor,
+    names: ReadonlyArray<{ readonly type: NamedTargetType; readonly name: string }>,
+  ) => Effect.Effect<ReadonlyArray<NamedTarget>>
 }
 
 export class AiReads extends Context.Service<AiReads, AiReadsShape>()(

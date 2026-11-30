@@ -20,6 +20,9 @@ manage the channel.
 - Up to 32 different emoji reactions per message; select an emoji again to remove yours.
 - **Pin** a message to the channel. **Save** a message for yourself.
 - **Convert to task** creates a task from a message. Deleted messages cannot be converted.
+- Write with Markdown: lists, checklists, quotes, code (` ``` ` then a space), **bold**, _italic_,
+  `~~strike~~`, `` `code` `` and `[links](https://…)` turn into formatting as you type. Enter sends;
+  Shift+Enter starts a new line, list item or code line.
 - Attach a file in the composer. File size follows the workspace upload limit (default 50 MB).
 - You see a typing indicator while others type.
 

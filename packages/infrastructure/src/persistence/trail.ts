@@ -42,8 +42,9 @@ const toEvent = (
 
 /**
  * Rows `viewer` may read (see `TrailStoreShape.listEvents`): the subject entity is visible, deleted
- * or not; a purged subject falls back to its channel or to owner/admin management of its kind; a
- * channel named in `details.channelId` must be visible too.
+ * or not; a purged subject falls back to its channel or to owner/admin management of its kind,
+ * which never covers a person's private docs (`meta.personal`, kept on the row because the doc that
+ * said so is gone); a channel named in `details.channelId` must be visible too.
  * A row naming nothing at all (the command pipeline's row for a command that recorded no entry:
  * read state, saved messages, preferences) is its actor's own activity, readable only by them.
  */
@@ -57,7 +58,7 @@ const readableBy = (viewer: Actor): SQL | undefined => {
       or ${visibleTo(userId, entityId, { includeDeleted: true })}
       or (not exists (select 1 from entities tr_e where tr_e.id = ${entityId})
         and (${channelId} is not null
-          or ${adminManagedKind(viewerId, sql`${trailEvents.entityType}`, sql`${trailEvents.projectId}`)})))
+          or ${adminManagedKind(viewerId, sql`${trailEvents.entityType}`, sql`${trailEvents.projectId}`, sql`${trailEvents.meta}`)})))
     and (${channelId} is null
       or ${visibleTo(userId, sql`${channelId}::uuid`, { includeDeleted: true })})
     and not (${entityId} is null and ${trailEvents.projectId} is null and ${trailEvents.diff} is null
@@ -69,41 +70,56 @@ export const TrailStoreLive = Layer.effect(
   TrailStore,
   Effect.gen(function* () {
     const db = yield* Db
+    /** Whether `table.column` exists yet; cached once seen, since a migrated column stays. */
+    const columnProbe = (table: string, column: string) => {
+      let present = false
+      return Effect.suspend(() =>
+        present
+          ? Effect.succeed(true)
+          : db
+              .execute<{ present: boolean }>(
+                sql`select exists (select 1 from information_schema.columns
+                  where table_schema = current_schema() and table_name = ${table}
+                    and column_name = ${column}) as present`,
+              )
+              .pipe(
+                Effect.map((result) => {
+                  present = result.rows[0]?.present === true
+                  return present
+                }),
+                Effect.orDie,
+              ),
+      )
+    }
     /**
      * Whether the database has row MACs (the `trail_row_mac` migration). An operator command such
      * as `audit backup` can run with this build before the server migrates the database; its trail
      * rows are then written as before, and once the migration runs they fall below
-     * `trail_key.row_mac_from` and verify through the chain alone. Once seen, the column stays.
+     * `trail_key.row_mac_from` and verify through the chain alone.
      */
-    let rowMacs = false
-    const hasRowMacs = Effect.suspend(() =>
-      rowMacs
-        ? Effect.succeed(true)
-        : db
-            .execute<{ present: boolean }>(
-              sql`select exists (select 1 from information_schema.columns
-                where table_schema = current_schema() and table_name = 'trail_events'
-                  and column_name = 'row_mac') as present`,
-            )
-            .pipe(
-              Effect.map((result) => {
-                rowMacs = result.rows[0]?.present === true
-                return rowMacs
-              }),
-              Effect.orDie,
-            ),
-    )
+    const hasRowMacs = columnProbe("trail_events", "row_mac")
+    /** Whether docs can be a person's private docs yet (the `daily_notes` migration), likewise. */
+    const hasPersonalDocs = columnProbe("docs", "personal_owner_id")
     return TrailStore.of({
       // One statement computes the row MAC over the values it inserts (id and time included).
       append: (row, key) =>
         Effect.gen(function* () {
           const actor = actorColumns(row.actor)
+          // A row whose subject sits in a person's private docs (a daily note, its comments and
+          // files) says so in `meta.personal`, so it stays out of admin reach after a purge.
+          const personal =
+            row.entityId !== null && (yield* hasPersonalDocs)
+              ? sql`case when exists (
+                  select 1 from entities tr_s join docs tr_d on tr_d.id = any(tr_s.access_path)
+                  where tr_s.id = ${row.entityId}::uuid and tr_d.personal_owner_id is not null
+                ) then '{"personal": true}'::jsonb else '{}'::jsonb end`
+              : sql`'{}'::jsonb`
           const values = sql`select uuidv7() as id, now() as at, ${actor.actorType}::text as actor_type,
             ${actor.actorId}::uuid as actor_id, ${actor.onBehalfOf}::uuid as on_behalf_of,
             ${row.action}::text as action, ${row.entityId}::uuid as entity_id,
             ${row.entityType}::text as entity_type, ${row.projectId}::uuid as project_id,
             ${row.diff === null ? null : JSON.stringify(row.diff)}::jsonb as diff,
-            ${JSON.stringify(row.meta)}::jsonb as meta`
+            ${JSON.stringify(row.meta)}::jsonb || ${personal} as meta`
           const statement = (yield* hasRowMacs)
             ? sql`insert into trail_events (id, at, actor_type, actor_id, on_behalf_of, action,
                   entity_id, entity_type, project_id, diff, meta, row_mac)

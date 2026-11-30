@@ -48,6 +48,11 @@ export const ProfileUpdated = Schema.TaggedStruct("ProfileUpdated", { ...base, u
  * actor, which the reader may not be allowed to see.
  */
 export const BacklinksChanged = Schema.TaggedStruct("BacklinksChanged", base)
+/**
+ * The tags `entityId` (a doc or task) carries changed. Sent to workspace subscribers who may read
+ * the entity, so open tag views refresh; it names no tag, which would tell about the entity.
+ */
+export const TagsChanged = Schema.TaggedStruct("TagsChanged", base)
 
 /** Project lifecycle, access and settings. `entityId` is the project id. */
 export const ProjectChanged = Schema.TaggedStruct("ProjectChanged", {
@@ -123,6 +128,7 @@ export const DocChanged = Schema.TaggedStruct("DocChanged", {
     "review_changed",
     "verified",
     "access_changed",
+    "properties_changed",
     "edited",
     /** A save whose unsafe content was dropped; live sessions take the stored state. */
     "repaired",
@@ -188,6 +194,12 @@ export const ReadStateChanged = Schema.TaggedStruct("ReadStateChanged", {
   kind: Schema.Literals(["read", "muted_changed", "thread_followed", "thread_unfollowed"]),
 })
 
+/** A person's own preferences (editor settings). Sent to their `inbox` only, so their other tabs refetch `Me`. */
+export const PreferencesChanged = Schema.TaggedStruct("PreferencesChanged", {
+  ...base,
+  userId: UserId,
+})
+
 /**
  * Events and occurrences. `entityId` is the event id, `calendarId` routes the event to
  * `entity:<calendarId>` subscribers, and the server checks the viewer can read the calendar.
@@ -212,6 +224,7 @@ export const DomainEvent = Schema.Union([
   WorkspaceUpdated,
   ProfileUpdated,
   BacklinksChanged,
+  TagsChanged,
   ProjectChanged,
   BoardChanged,
   TaskChanged,
@@ -221,6 +234,7 @@ export const DomainEvent = Schema.Union([
   ChannelChanged,
   MessageChanged,
   ReadStateChanged,
+  PreferencesChanged,
   EventChanged,
   CalendarChanged,
 ])

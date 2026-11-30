@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react"
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react"
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import * as Y from "yjs"
 import type { Editor, JSONContent, Range } from "@tiptap/core"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
@@ -22,13 +30,29 @@ import { callApi } from "../../lib/api.ts"
 import { projectsQuery } from "../../lib/queries.ts"
 import { uploadFile } from "../../lib/upload.ts"
 import { collabExtensions } from "./editor-extensions.ts"
-import { SlashCommand, type SlashItem, type SlashState } from "./slash.ts"
+import type { TextSurface } from "./text-surface.ts"
+import { UnsavedSourceNotice } from "./unsaved-source.tsx"
+import { SlashCommand, type SlashState } from "./slash.ts"
+import { docSlashItems } from "./slash-items.ts"
 import { SlashMenu } from "./slash-menu.tsx"
 import { anchorFor, CommentHighlight, type AnchorRange } from "./comments-anchor.ts"
 import { findTemplate } from "@audit/editor/templates"
+import { applyTemplateVars, type TemplateVars } from "@audit/editor/template-vars"
 import { MentionShortcuts } from "../mentions/mention-shortcuts.ts"
 import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-menu.tsx"
-import { MentionPicker, WikilinkPicker } from "../mentions/mention-picker.ts"
+import { useWikilinkPicker, WikilinkPickerMenu } from "../mentions/wikilink-picker-menu.tsx"
+import { TagInput } from "../tags/tag-input.ts"
+import { TagPickerMenu, useTagPicker } from "../tags/tag-picker.tsx"
+import { WikilinkScopeContext } from "../mentions/wikilink-chip.tsx"
+import { EmbedPicker } from "../mentions/embed-picker.ts"
+import { EmbedScope } from "./embed.tsx"
+import { WikilinkInput } from "../mentions/wikilink-query.ts"
+import { anchorsQuery, docQuery, entityRefQuery } from "./queries.ts"
+import { useLinkNavigation } from "../editor/link-navigation.ts"
+import { LivePreview } from "../editor/live-preview.ts"
+import { selectionDoc, toMarkdown } from "../editor/markdown-clipboard.ts"
+import { useCopyText } from "../actions/shared.ts"
+import { Folding } from "../blocks/folding.ts"
 
 /** Hocuspocus endpoint on the page's own origin; the session cookie authenticates it. */
 const collabUrl = () => {
@@ -94,6 +118,8 @@ interface DocEditorProps {
     quote: string,
   ) => void
   readonly template?: string | undefined
+  /** Values for the template's variables (`{{date}}`, `{{title}}`…), read when it is applied. */
+  readonly templateVars?: (() => TemplateVars) | undefined
   /** Lets the surrounding page act on the live editor (AI insert, selection reads). */
   readonly editorRef?: { current: Editor | null } | undefined
   /** Reports the live co-editors (awareness states) so the page can show presence. */
@@ -102,7 +128,21 @@ interface DocEditorProps {
   readonly onEditor?: ((editor: Editor | null) => void) | undefined
   /** Reading mode: the editor is read-only and uses the reading typography. */
   readonly reading?: boolean | undefined
+  /** Where this reader's fold state for this doc is kept (localStorage); never in the doc. */
+  readonly foldKey?: string | undefined
+  /** Source mode: the doc's Markdown in CodeMirror instead of live preview. */
+  readonly source?:
+    | {
+        readonly docTitle: string
+        readonly vimKeys: boolean
+        /** Set to the source editor while it is shown (Copy as Markdown, AI actions). */
+        readonly surfaceRef?: { current: TextSurface | null }
+      }
+    | undefined
 }
+
+/** CodeMirror loads only when someone opens source mode. */
+const SourceEditor = lazy(() => import("./source/source-editor.tsx"))
 
 /** The live editor. Mounted only after its provider exists so the editor never starts empty. */
 export const DocEditor = (props: DocEditorProps) => {
@@ -128,10 +168,48 @@ export const DocEditor = (props: DocEditorProps) => {
           <Trans>Your latest changes were not saved.</Trans>
         </p>
       )}
-      <LiveEditor {...props} ydoc={live.ydoc} provider={live.provider} />
+      {props.source === undefined && <UnsavedSourceNotice docId={props.docId} ydoc={live.ydoc} />}
+      {props.source !== undefined ? (
+        <Suspense fallback={<div className="text-muted-foreground p-4 text-sm">…</div>}>
+          <SourceEditor
+            docId={props.docId}
+            docTitle={props.source.docTitle}
+            ydoc={live.ydoc}
+            provider={live.provider}
+            writable={canWrite(props.role)}
+            vimKeys={props.source.vimKeys}
+            surfaceRef={props.source.surfaceRef}
+            user={props.user}
+          />
+        </Suspense>
+      ) : (
+        <LiveEditor {...props} ydoc={live.ydoc} provider={live.provider} />
+      )}
     </>
   )
 }
+
+/**
+ * Why the document is read-only: the reader chose reading mode (and can switch back), can only
+ * comment, or can only read.
+ */
+export const ReadOnlyNotice = ({
+  role,
+  canEdit,
+}: {
+  readonly role: ResourceRole
+  readonly canEdit: boolean
+}) => (
+  <output className="bg-muted mb-3 block rounded-md p-2 text-sm">
+    {canEdit ? (
+      <Trans>Reading mode. Choose Edit to change this document.</Trans>
+    ) : role === "commenter" ? (
+      <Trans>You can comment on this document but not edit it.</Trans>
+    ) : (
+      <Trans>You can read this document. Ask an editor to change it.</Trans>
+    )}
+  </output>
+)
 
 const LiveEditor = (
   props: DocEditorProps & { readonly ydoc: Y.Doc; readonly provider: HocuspocusProvider },
@@ -147,7 +225,8 @@ const LiveEditor = (
   const internalEditorRef = useRef<Editor | null>(null)
   const editorRef = props.editorRef ?? internalEditorRef
   const { provider, ydoc, docId, role, user, onEditor, onPresence } = props
-  const writable = canWrite(role) && scope !== "readonly" && props.reading !== true
+  const editable = canWrite(role) && scope !== "readonly"
+  const writable = editable && props.reading !== true
 
   useEffect(() => {
     const onAuth = ({ scope: next }: { scope: "read-write" | "readonly" }) => setScope(next)
@@ -177,146 +256,64 @@ const LiveEditor = (
     }
   }
 
-  const items: ReadonlyArray<SlashItem> = [
-    {
-      key: "h1",
-      title: t`Heading 1`,
-      keywords: ["h1", "title"],
-      run: (editor, range) =>
-        editor.chain().focus().deleteRange(range).setNode("heading", { level: 1 }).run(),
-    },
-    {
-      key: "h2",
-      title: t`Heading 2`,
-      keywords: ["h2"],
-      run: (editor, range) =>
-        editor.chain().focus().deleteRange(range).setNode("heading", { level: 2 }).run(),
-    },
-    {
-      key: "h3",
-      title: t`Heading 3`,
-      keywords: ["h3"],
-      run: (editor, range) =>
-        editor.chain().focus().deleteRange(range).setNode("heading", { level: 3 }).run(),
-    },
-    {
-      key: "bullets",
-      title: t`Bulleted list`,
-      keywords: ["ul", "list"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleBulletList().run(),
-    },
-    {
-      key: "numbers",
-      title: t`Numbered list`,
-      keywords: ["ol", "ordered"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
-    },
-    {
-      key: "tasks",
-      title: t`Checklist`,
-      keywords: ["todo", "check"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleTaskList().run(),
-    },
-    {
-      key: "quote",
-      title: t`Quote`,
-      keywords: ["blockquote"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleBlockquote().run(),
-    },
-    {
-      key: "code",
-      title: t`Code block`,
-      keywords: ["pre", "snippet"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
-    },
-    {
-      key: "divider",
-      title: t`Divider`,
-      keywords: ["hr", "line"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
-    },
-    {
-      key: "table",
-      title: t`Table`,
-      keywords: ["grid"],
-      run: (editor, range) =>
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-          .run(),
-    },
-    {
-      key: "callout",
-      title: t`Callout`,
-      keywords: ["note", "info", "warning"],
-      run: (editor, range) =>
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .insertContent({
-            type: "callout",
-            attrs: { type: "info" },
-            content: [{ type: "paragraph" }],
-          })
-          .run(),
-    },
-    {
-      key: "image",
-      title: t`Image`,
-      keywords: ["picture", "upload"],
-      run: (_editor, range) => {
-        pendingFile.current = { range, accept: "image" }
-        imageInput.current?.click()
-      },
-    },
-    {
-      key: "file",
-      title: t`File attachment`,
-      keywords: ["upload", "attach"],
-      run: (_editor, range) => {
-        pendingFile.current = { range, accept: "file" }
-        fileInput.current?.click()
-      },
-    },
-    {
-      key: "task",
-      title: t`Embed task`,
-      keywords: ["ticket", "issue"],
-      run: (_editor, range) => setTaskDialog({ range }),
-    },
-  ]
-
-  const picker = useMentionPicker({ picker: MentionPicker })
-  const wikilink = useMentionPicker({
-    picker: WikilinkPicker,
-    types: ["doc", "task"],
-    onCreateDoc: async (title) => {
-      const doc = await callApi((api) =>
-        api.docs.create({ payload: { parentId: props.parentId, title } }),
-      )
-      return { id: doc.id as EntityId, type: "doc", label: title }
-    },
+  const picker = useMentionPicker()
+  const tags = useTagPicker()
+  const docTitle = useQuery(docQuery(docId)).data?.title ?? ""
+  const createDoc = async (title: string) => {
+    const doc = await callApi((api) =>
+      api.docs.create({ payload: { parentId: props.parentId, title } }),
+    )
+    return { id: doc.id, title: doc.title }
+  }
+  const wikilink = useWikilinkPicker({
+    docId,
+    docTitle,
+    editor: () => editorRef.current,
+    onCreateDoc: createDoc,
   })
+  const embed = useWikilinkPicker({
+    docId,
+    docTitle,
+    editor: () => editorRef.current,
+    onCreateDoc: createDoc,
+    picker: EmbedPicker,
+    files: true,
+  })
+  const links = useLinkNavigation()
+  const queryClient = useQueryClient()
+  const copy = useCopyText()
   const editor = useEditor(
     {
       extensions: [
         ...collabExtensions(ydoc, provider, user),
         picker.extension,
         wikilink.extension,
+        tags.extension,
+        TagInput,
+        embed.extension,
+        WikilinkInput,
         MentionShortcuts,
+        links,
+        LivePreview.configure({
+          docId,
+          loadAnchors: (target) => queryClient.fetchQuery(anchorsQuery(target as DocId)),
+          // As portable export names targets: tasks by key; hidden or deleted ones not at all.
+          loadTitle: async (target) => {
+            const ref = await queryClient.fetchQuery(entityRefQuery(target as EntityId))
+            if (ref === null || ref.restricted || ref.deleted) return null
+            return (ref.type === "task" ? (ref.key ?? ref.title) : ref.title) ?? null
+          },
+        }),
         SlashCommand.configure({
           onState: setSlash,
         }),
         CommentHighlight.configure({ getAnchors: () => props.comments }),
+        Folding.configure({ storageKey: props.foldKey ?? null }),
       ],
       editable: writable && provider.isSynced,
       editorProps: {
         attributes: {
-          class:
-            "prose prose-sm max-w-[72ch] mx-auto min-h-[60vh] focus:outline-none dark:prose-invert",
+          class: "rich-text max-w-[72ch] mx-auto min-h-[60vh] focus:outline-none",
           "aria-label": t`Document content`,
           role: "textbox",
           "aria-multiline": "true",
@@ -385,8 +382,22 @@ const LiveEditor = (
       awareness.off("change", publish)
     }
   }, [provider, onPresence])
+  // Rebuilt after each render so titles follow the active language; the actions touch refs, so the
+  // list is built here rather than during render.
   useEffect(() => {
-    if (editor) Object.assign(editor.storage.slashCommand, { items })
+    if (!editor) return
+    const items = docSlashItems({
+      pickImage: (range) => {
+        pendingFile.current = { range, accept: "image" }
+        imageInput.current?.click()
+      },
+      pickFile: (range) => {
+        pendingFile.current = { range, accept: "file" }
+        fileInput.current?.click()
+      },
+      embedTask: (range) => setTaskDialog({ range }),
+    })
+    Object.assign(editor.storage.slashCommand, { items })
   })
 
   // Edits made before the first sync carry only this tab's Yjs id, which the server reads as a
@@ -407,6 +418,8 @@ const LiveEditor = (
   }, [editor, writable, synced])
 
   const appliedTemplate = useRef(false)
+  // Read when the template is applied, so the variables carry the values of that moment.
+  const readTemplateVars = useEffectEvent(() => props.templateVars?.() ?? {})
   useEffect(() => {
     if (editor === null || props.template === undefined || !writable) return
     const seed = () => {
@@ -414,7 +427,9 @@ const LiveEditor = (
       const found = findTemplate(props.template ?? "")
       if (found === undefined) return
       appliedTemplate.current = true
-      editor.commands.setContent(found.content as JSONContent)
+      editor.commands.setContent(
+        applyTemplateVars(found.content, readTemplateVars()) as JSONContent,
+      )
     }
     if (provider.isSynced) seed()
     provider.on("synced", seed)
@@ -443,15 +458,7 @@ const LiveEditor = (
 
   return (
     <div className="relative">
-      {!writable && (
-        <output className="bg-muted mb-3 block rounded-md p-2 text-sm">
-          {role === "commenter" ? (
-            <Trans>You can comment on this document but not edit it.</Trans>
-          ) : (
-            <Trans>You can read this document. Ask an editor to change it.</Trans>
-          )}
-        </output>
-      )}
+      {!writable && <ReadOnlyNotice role={role} canEdit={editable} />}
       {error !== null && (
         <p role="alert" className="text-destructive text-sm">
           {error}
@@ -474,24 +481,43 @@ const LiveEditor = (
         aria-hidden="true"
         onChange={pickFile}
       />
-      <EditorContent editor={editor} />
+      <WikilinkScopeContext value={{ docId, canResolve: writable }}>
+        <EmbedScope docId={docId}>
+          <EditorContent editor={editor} />
+        </EmbedScope>
+      </WikilinkScopeContext>
       {slash !== null && <SlashMenu state={slash} />}
       <MentionPickerMenu picker={picker} />
-      <MentionPickerMenu picker={wikilink} />
-      {selectionState !== null && !selectionState.empty && props.onSelectionComment && (
-        <Button
-          size="sm"
-          className="mt-2"
-          onClick={() => {
-            if (editor === null) return
-            const { from, to } = editor.state.selection
-            const quote = editor.state.doc.textBetween(from, to, " ")
-            const anchor = anchorFor(editor, from, to)
-            if (anchor !== null) props.onSelectionComment?.(anchor, quote)
-          }}
-        >
-          <Trans>Comment on selection</Trans>
-        </Button>
+      <WikilinkPickerMenu picker={wikilink} />
+      <WikilinkPickerMenu picker={embed} />
+      <TagPickerMenu picker={tags} />
+      {selectionState !== null && !selectionState.empty && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {props.onSelectionComment && (
+            <Button
+              size="sm"
+              onClick={() => {
+                if (editor === null) return
+                const { from, to } = editor.state.selection
+                const quote = editor.state.doc.textBetween(from, to, " ")
+                const anchor = anchorFor(editor, from, to)
+                if (anchor !== null) props.onSelectionComment?.(anchor, quote)
+              }}
+            >
+              <Trans>Comment on selection</Trans>
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (editor !== null)
+                copy(toMarkdown(selectionDoc(editor.state)), t`Copied as Markdown`)
+            }}
+          >
+            <Trans>Copy as Markdown</Trans>
+          </Button>
+        </div>
       )}
       <TaskEmbedDialog
         open={taskDialog !== null}

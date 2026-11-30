@@ -9,13 +9,15 @@ import {
   DOC_TITLE_MAX_LENGTH,
   type ExportFormat,
   type ImportMarkdownInput,
+  type MarkdownMode,
 } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { NotFound, ValidationError } from "@audit/domain/errors"
+import { parseFrontMatter, writeFrontMatter } from "@audit/editor/frontmatter"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
-import { jsonToMarkdown } from "@audit/editor/markdown"
-import { extractMentions } from "@audit/editor/mentions"
+import { extractLinks } from "@audit/editor/links"
+import { jsonToMarkdown, type LinkTarget } from "@audit/editor/markdown"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, readState, replaceContent } from "@audit/editor/ydoc"
 import { createHash } from "node:crypto"
@@ -25,7 +27,16 @@ import { cleanRichDoc, droppedContent } from "../rich-text.ts"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, touchEntity } from "../entities.ts"
-import { syncReferences } from "../references.ts"
+import { resolveEntities } from "../references.ts"
+import {
+  type Placement,
+  resolveLinkTitles,
+  resolveSameNoteLinks,
+  syncDocLinks,
+  vetLinkTargets,
+  visibleDocTitled,
+} from "./links.ts"
+import { exportFrontMatter, importFrontMatter } from "./front-matter.ts"
 import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
@@ -83,21 +94,21 @@ const readClientState = (state: Uint8Array) =>
     return decoded.json
   })
 
-/** Makes the doc's mention references exactly the mentions in `json`. */
-const syncMentions = (docId: DocId, json: JsonNode) =>
-  syncReferences(
-    docId,
-    "mention",
-    extractMentions(json).map((mention) => ({
-      targetId: mention.id as EntityId,
-      snippet: mention.snippet,
-    })),
-  )
+/**
+ * Content as stored: sanitized, with every target id the actor may not see treated as missing and
+ * same-note links (`[[#Heading]]`, from pasted or AI-written Markdown) pointing at the doc itself.
+ */
+const storedContent = (docId: DocId, raw: unknown) =>
+  Effect.gen(function* () {
+    const cleaned = yield* cleanRichDoc(raw, "content", "doc")
+    return { cleaned, json: resolveSameNoteLinks(docId, yield* vetLinkTargets(docId, cleaned)) }
+  })
 
 /**
- * Persists the Yjs state after an edit, with its derived JSON and text, and the mention references.
- * Runs as a command: the actor is the editing user. Every save records `doc.edited` on the doc with
- * the text length and a SHA-256 of the stored content, so the trail shows each version saved.
+ * Persists the Yjs state after an edit, with its derived JSON and text, its references (mentions,
+ * wikilinks, embeds) and anchors. Runs as a command: the actor is the editing user. Every save
+ * records `doc.edited` on the doc with the text length and a SHA-256 of the stored content, so the
+ * trail shows each version saved.
  */
 export const saveDocContent = Command.make("doc.content.save", {
   input: SaveDocContentInput,
@@ -115,10 +126,11 @@ export const saveDocContent = Command.make("doc.content.save", {
       const store = yield* DocsStore
       const doc = yield* loadDoc(docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
-      const json = yield* cleanRichDoc(raw, "content", "doc")
-      // Dropped content (an external image, an unsafe link) must not survive in the stored state;
-      // the "repaired" event then pushes the clean state into live sessions.
-      const repaired = droppedContent(raw, json)
+      const { cleaned, json } = yield* storedContent(docId, raw)
+      // Dropped content (an external image, an unsafe link, a link to an id the editor may not
+      // see) must not survive in the stored state; the "repaired" event then pushes the clean
+      // state into live sessions.
+      const repaired = droppedContent(raw, cleaned) || json !== cleaned
       const text = jsonToText(json)
       const now = new Date()
       yield* store.updateDoc(docId, {
@@ -129,7 +141,7 @@ export const saveDocContent = Command.make("doc.content.save", {
         lastEditedAt: now,
       })
       yield* store.updateSearchText(docId, text, now)
-      yield* syncMentions(docId, json)
+      yield* syncDocLinks(docId, json)
       yield* record({
         action: "doc.edited",
         entityId: docId,
@@ -189,7 +201,7 @@ export const replaceDocState = (
     const store = yield* DocsStore
     const reads = yield* DocsReads
     const doc = yield* loadDoc(docId)
-    const json = isJsonNode(content) ? yield* cleanRichDoc(content, "content", "doc") : EMPTY_DOC
+    const json = isJsonNode(content) ? (yield* storedContent(docId, content)).json : EMPTY_DOC
     const text = jsonToText(json)
     const current = yield* reads.findDocState(docId)
     yield* store.updateDoc(docId, {
@@ -200,7 +212,7 @@ export const replaceDocState = (
       lastEditedAt: new Date(),
     })
     const version = yield* touchEntity(docId, { searchText: text })
-    yield* syncMentions(docId, json)
+    yield* syncDocLinks(docId, json)
     yield* snapshotDoc(docId, change.versionKind, null, editedBy)
     yield* record({
       action: change.action,
@@ -228,8 +240,54 @@ const slugOf = (title: string) => {
   return slug.length > 0 ? slug : "doc"
 }
 
-/** Renders the doc as Markdown or HTML. */
-export const exportDoc = (docId: DocId, format: ExportFormat) =>
+/**
+ * Portable export's link text: the current title (a task's key) and heading text of each target
+ * the exporter can see. A target they cannot see, or a deleted one, keeps the title stored in the
+ * doc, which its readers already have, so nothing new is revealed.
+ */
+export const liveLinkText = (json: JsonNode) =>
+  Effect.gen(function* () {
+    const reads = yield* DocsReads
+    const links = extractLinks(json)
+    const ids = [
+      ...new Set(links.flatMap((link) => (link.targetId === null ? [] : [link.targetId]))),
+    ] as EntityId[]
+    const refs = yield* resolveEntities(ids)
+    const visible = (id: string) => {
+      const ref = refs[id]
+      return ref !== undefined && !ref.restricted && !ref.deleted ? ref : undefined
+    }
+    const headings = new Map<string, ReadonlyMap<string, string>>()
+    for (const link of links) {
+      const id = link.targetId
+      if (id === null || link.anchor === null || headings.has(id) || visible(id)?.type !== "doc") {
+        continue
+      }
+      const anchors = yield* reads.listAnchors(id as DocId)
+      headings.set(
+        id,
+        new Map(
+          anchors.filter((row) => row.kind === "heading").map((row) => [row.anchorId, row.text]),
+        ),
+      )
+    }
+    return {
+      resolveTitle: ({ targetType, targetId }: LinkTarget) => {
+        const ref = targetId === null ? undefined : visible(targetId)
+        return targetType === "task" ? (ref?.key ?? ref?.title) : ref?.title
+      },
+      resolveAnchor: ({ targetId, anchor }: LinkTarget & { readonly anchor: string }) =>
+        targetId === null ? undefined : headings.get(targetId)?.get(anchor),
+    }
+  })
+
+/**
+ * Renders the doc as Markdown (`portable` by default, or `lossless` with every id) or HTML.
+ * Portable links show their targets' current titles where the exporter may see them. Markdown writes
+ * the doc's aliases, `tags` property and other typed properties as front matter, as Obsidian reads
+ * them (`exportFrontMatter`).
+ */
+export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode = "portable") =>
   Effect.gen(function* () {
     const reads = yield* DocsReads
     const row = yield* reads.findDocContent(docId)
@@ -237,10 +295,14 @@ export const exportDoc = (docId: DocId, format: ExportFormat) =>
     const json: JsonNode = isJsonNode(row.content) ? row.content : EMPTY_DOC
     const slug = slugOf(row.title)
     if (format === "md") {
+      const live = mode === "portable" ? yield* liveLinkText(json) : {}
       return {
         filename: `${slug}.md`,
         contentType: "text/markdown; charset=utf-8",
-        body: jsonToMarkdown(json),
+        body: writeFrontMatter(
+          yield* exportFrontMatter(row, mode),
+          jsonToMarkdown(json, { mode, docId, ...live }),
+        ),
       } satisfies ExportedDoc
     }
     const title = row.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
@@ -280,15 +342,41 @@ const headingTitle = (json: JsonNode) => {
 }
 
 /**
- * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
- * the transaction), owned by its importer like a created doc. Returns the new doc id.
+ * A link property's target for a doc imported under `placement`: the carried id when the importer
+ * may read it, else the doc titled so (`visibleDocTitled`), else `null`.
  */
-export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, createdBy: UserId) =>
+export const visiblePropertyLink =
+  (placement: Placement) => (link: { readonly title: string; readonly id: string | null }) =>
+    Effect.gen(function* () {
+      const authz = yield* Authz
+      if (link.id !== null && (yield* authz.can("entity.read", link.id as EntityId))) {
+        return link.id as EntityId
+      }
+      return ((yield* visibleDocTitled(link.title, placement))?.id ?? null) as EntityId | null
+    })
+
+/**
+ * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
+ * the transaction), owned by its importer like a created doc. Target ids carried by the Markdown
+ * are kept only when the importer may see them; unresolved doc links resolve by title among the
+ * docs the importer may see, and same-note links (`[[#Heading]]`) to the new doc. Front matter
+ * becomes the doc's aliases and typed properties (`importFrontMatter`; `tags` the `tags`
+ * property, so the doc carries them besides its body's `#tags`). Returns the new doc id and what
+ * the front matter could not carry over.
+ */
+export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, createdBy: UserId) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
-    const title = input.title ?? headingTitle(json)
-    const text = jsonToText(json)
+    const title = input.title ?? headingTitle(parsed)
     const placement = yield* placementUnder(input.parentId as EntityId)
+    const near = { parentId: input.parentId as EntityId, projectId: placement.projectId }
+    const json = yield* resolveLinkTitles(yield* vetLinkTargets(null, parsed), near)
+    const front = yield* importFrontMatter(parseFrontMatter(input.markdown).data, {
+      title,
+      path: "",
+      resolveLink: visiblePropertyLink(near),
+    })
+    const text = jsonToText(json)
     const id = yield* createEntity<DocId>({
       type: "doc",
       title,
@@ -296,18 +384,22 @@ export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, creat
       parentId: input.parentId as EntityId,
       projectId: placement.projectId,
     })
+    // Same-note links need the new doc's id; they leave the text unchanged.
+    const stored = resolveSameNoteLinks(id, json)
     yield* store.insertDoc({
       id,
       parentDocId: placement.parentDocId,
       projectId: placement.projectId,
       position: yield* positionAmong(input.parentId as EntityId, undefined),
-      ydoc: jsonToState(json),
-      content: json as Record<string, unknown>,
+      ydoc: jsonToState(stored),
+      content: stored as Record<string, unknown>,
       contentText: text,
       lastEditedBy: createdBy,
       lastEditedAt: new Date(),
       ownerUserId: createdBy,
+      properties: front.properties,
+      aliases: [...front.aliases],
     })
-    yield* syncMentions(id, json)
-    return id
+    yield* syncDocLinks(id, stored)
+    return { id, issues: front.issues }
   })

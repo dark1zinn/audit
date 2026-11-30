@@ -6,15 +6,31 @@ const INLINE: Record<string, true> = {
   hardBreak: true,
   taskEmbed: true,
   fileAttachment: true,
+  wikilink: true,
+  tag: true,
+  mathInline: true,
+  footnoteRef: true,
 }
 
 const inlineText = (node: JsonNode): string => {
-  if (node.type === "mention") {
-    const label = stringAttr(node, "label", stringAttr(node, "id"))
-    return label.length > 0 ? `@${label}` : ""
+  switch (node.type) {
+    case "mention": {
+      const label = stringAttr(node, "label", stringAttr(node, "id"))
+      return label.length > 0 ? `@${label}` : ""
+    }
+    case "taskEmbed":
+      return "task"
+    case "fileAttachment":
+      return stringAttr(node, "name")
+    case "wikilink":
+      return stringAttr(node, "alias", stringAttr(node, "title"))
+    case "tag":
+      return `#${stringAttr(node, "path")}`
+    case "mathInline":
+      return stringAttr(node, "latex")
+    case "footnoteRef":
+      return ""
   }
-  if (node.type === "taskEmbed") return "task"
-  if (node.type === "fileAttachment") return stringAttr(node, "name")
   if (typeof node.text === "string") return node.text
   return childrenOf(node)
     .map((child) => inlineText(child))

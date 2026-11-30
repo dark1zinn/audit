@@ -79,23 +79,29 @@ const workspaceAdmin = (userId: SQL) => sql`exists (select 1 from workspace_memb
  * True when the user is a workspace owner or admin and an entity of `type` in project `projectId`
  * is project content (a project, or anything carrying `project_id`) or a doc, restricted or not.
  * DMs, non-project channels and personal calendars carry no `project_id` and are not docs, so they
- * stay private. For rows whose entity is gone (purged trail subjects): live entities use
- * `adminManaged`, which also covers what sits under a doc.
+ * stay private, and so do a person's private docs, which `meta` (a trail row's) marks `personal`.
+ * For rows whose entity is gone (purged trail subjects): live entities use `adminManaged`, which
+ * also covers what sits under a doc.
  */
-export const adminManagedKind = (userId: SQL, type: SQL, projectId: SQL) => sql`(
+export const adminManagedKind = (userId: SQL, type: SQL, projectId: SQL, meta: SQL) => sql`(
   ${workspaceAdmin(userId)}
   and (${type} = 'project' or ${projectId} is not null or ${type} = 'doc')
+  and (${meta} ->> 'personal') is distinct from 'true'
 )`
 
 /**
  * `adminManagedKind` for the entity under `alias`, where "a doc" is any entity whose access path
- * holds one: the doc itself and its comments and files, under a restricted space doc too.
+ * holds one: the doc itself and its comments and files, under a restricted space doc too. A
+ * person's private docs (daily notes) are the exception: admins reach them only through the
+ * recorded admin read, never through this rule.
  */
 const adminManaged = (userId: SQL, alias: string) => sql`(
   ${workspaceAdmin(userId)}
   and (${sql.raw(alias)}.type = 'project' or ${sql.raw(alias)}.project_id is not null
     or exists (select 1 from entities adm_d
       where adm_d.id = any(${sql.raw(alias)}.access_path) and adm_d.type = 'doc'))
+  and not exists (select 1 from docs adm_p
+    where adm_p.id = any(${sql.raw(alias)}.access_path) and adm_p.personal_owner_id is not null)
 )`
 
 /** A uuid `in (…)` list; `null` (matching nothing) when empty. */

@@ -32,7 +32,7 @@ import {
 } from "@audit/ui/components/ui/table.tsx"
 import { EntityActionsButton, EntityContextMenu } from "../components/actions/entity-menu.tsx"
 import { useChangeMemberRole } from "../components/actions/member-actions.ts"
-import { Hash } from "lucide-react"
+import { FileText, Hash } from "lucide-react"
 import { EmptyState, ErrorMessage, LoadingRows, PageHeader } from "../components/feedback.tsx"
 import { fieldWidth } from "../components/form.tsx"
 import { callApi } from "../lib/api.ts"
@@ -51,6 +51,7 @@ function MembersPage() {
   const [resetLink, setResetLink] = useState<string | null>(null)
   const changeRole = useChangeMemberRole()
   const [channelPickerFor, setChannelPickerFor] = useState<Member | null>(null)
+  const [notesPickerFor, setNotesPickerFor] = useState<Member | null>(null)
 
   const roleLabel = (role: WorkspaceRole) => {
     switch (role) {
@@ -118,6 +119,7 @@ function MembersPage() {
                       kind: "member",
                       member,
                       onOpenChannel: () => setChannelPickerFor(member),
+                      onOpenNotes: () => setNotesPickerFor(member),
                       onResetLink: setResetLink,
                     }}
                   >
@@ -182,6 +184,7 @@ function MembersPage() {
                                 kind: "member",
                                 member,
                                 onOpenChannel: () => setChannelPickerFor(member),
+                                onOpenNotes: () => setNotesPickerFor(member),
                                 onResetLink: setResetLink,
                               }}
                               label={t`Actions for ${member.displayName}`}
@@ -199,6 +202,9 @@ function MembersPage() {
       )}
       {channelPickerFor !== null && (
         <ChannelPicker member={channelPickerFor} onClose={() => setChannelPickerFor(null)} />
+      )}
+      {notesPickerFor !== null && (
+        <NotesPicker member={notesPickerFor} onClose={() => setNotesPickerFor(null)} />
       )}
     </>
   )
@@ -352,6 +358,60 @@ function ChannelPicker({
                   className="block rounded-md px-3 py-2 text-sm hover:bg-accent"
                 >
                   {channel.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Lists the member's personal notes (daily notes), exactly what the admin read path opens. The
+ * listing is recorded; opening a note shows it read-only and is recorded too.
+ */
+function NotesPicker({
+  member,
+  onClose,
+}: {
+  readonly member: Member
+  readonly onClose: () => void
+}) {
+  const { t } = useLingui()
+  const notes = useQuery({
+    queryKey: ["admin", "member-docs", member.userId],
+    queryFn: () =>
+      callApi((api) => api.docs.adminMemberDocs({ params: { userId: member.userId } })),
+  })
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            <Trans>Personal notes</Trans>
+          </DialogTitle>
+          <DialogDescription>
+            {t`Daily notes that ${member.displayName} keeps privately. Opening one is read-only and recorded in the audit log.`}
+          </DialogDescription>
+        </DialogHeader>
+        {notes.isPending && <LoadingRows rows={2} />}
+        {notes.isError && <ErrorMessage error={notes.error} />}
+        {notes.data !== undefined && notes.data.length === 0 && (
+          <EmptyState icon={FileText} title={t`No personal notes.`} />
+        )}
+        {notes.data !== undefined && notes.data.length > 0 && (
+          <ul className="grid max-h-96 gap-1 overflow-y-auto">
+            {notes.data.map((note) => (
+              <li key={note.id}>
+                <Link
+                  to="/admin/docs/$docId"
+                  params={{ docId: note.id }}
+                  onClick={onClose}
+                  className="block rounded-md px-3 py-2 text-sm hover:bg-accent"
+                >
+                  {note.title || t`Untitled`}
                 </Link>
               </li>
             ))}

@@ -26,6 +26,8 @@ import {
   toggleCommandPalette,
   useCommandPaletteOpen,
 } from "./palette-store.ts"
+import { setQuickSwitcherOpen } from "../docs/quick-switcher.tsx"
+import { todayIn, useOpenDailyNote } from "../docs/daily-note.tsx"
 
 const THEMES: ReadonlyArray<ThemeMode> = ["light", "dark", "system"]
 
@@ -49,6 +51,7 @@ export function CommandPalette() {
   const projects = useQuery(projectsQuery)
   const hits = useQuery({ ...quickFindQuery(query.trim()), enabled: open })
   const changeLocale = useChangeLocale(me)
+  const openDaily = useOpenDailyNote()
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -176,6 +179,20 @@ export function CommandPalette() {
               onSelect={() => choose(() => void navigate({ to: "/docs", search: { new: "1" } }))}
             >
               {t`New doc`}
+            </CommandItem>
+            <CommandItem
+              value="action-daily-note"
+              onSelect={() => choose(() => openDaily.mutate({ date: todayIn(me.timezone) }))}
+            >
+              {t`Open today's daily note`}
+              <CommandShortcut>{modKey()}+Shift+D</CommandShortcut>
+            </CommandItem>
+            <CommandItem
+              value="action-open-doc"
+              onSelect={() => choose(() => setQuickSwitcherOpen(true))}
+            >
+              {t`Open a doc…`}
+              <CommandShortcut>{modKey()}+O</CommandShortcut>
             </CommandItem>
             <CommandItem
               value="action-new-event"

@@ -54,6 +54,7 @@ import {
 import { Effect, Layer } from "effect"
 import { Db } from "../../database.ts"
 import { visibilityCondition } from "../authz.ts"
+import { carriesTags } from "../tags.ts"
 import { commentColumns, toComment } from "./comments.ts"
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${char}`)
@@ -85,6 +86,9 @@ const filterConditions = (filter: TaskRowFilter) => {
     conditions.push(
       sql`exists (select 1 from ${taskLabels} where ${taskLabels.taskId} = ${tasks.id} and ${taskLabels.labelId} = ${filter.labelId})`,
     )
+  }
+  if (filter.tags !== undefined && filter.tags.length > 0) {
+    conditions.push(carriesTags(sql`${tasks.id}`, filter.tags))
   }
   if (filter.priority !== undefined) conditions.push(eq(tasks.priority, filter.priority))
   if (filter.category !== undefined) conditions.push(eq(boardColumns.category, filter.category))

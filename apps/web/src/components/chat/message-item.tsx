@@ -13,7 +13,7 @@ import { callApi } from "../../lib/api.ts"
 import { messageChangeKeys } from "../../lib/chat.ts"
 import { ErrorMessage } from "../feedback.tsx"
 import { Composer } from "./composer.tsx"
-import { MessageBody } from "./message-body.tsx"
+import { RichText } from "../rich-text/rich-text.tsx"
 import { formatMessageTime } from "./format-time.ts"
 
 export const REACTION_EMOJIS = ["👍", "❤️", "🎉", "👀", "😂", "🙏"] as const
@@ -149,7 +149,7 @@ export function MessageItem({
         </div>
       ) : (
         <div className="mt-1">
-          <MessageBody body={message.body} />
+          <RichText doc={message.body} variant="compact" className="text-sm" />
         </div>
       )}
 

@@ -8,6 +8,7 @@ import type { UserId } from "@audit/domain/ids"
 import { serveApi } from "../../test/api.ts"
 import { renderWithProviders } from "../../test/render.tsx"
 import { keys } from "../lib/queries.ts"
+import { LOCALE_STORAGE_KEY } from "../i18n.ts"
 // Loaded after dom.ts registers the Lingui macro mock; static imports evaluate too early.
 const { AppProviders } = await import("./providers.tsx")
 
@@ -27,7 +28,9 @@ const me = (locale: Me["locale"], defaultLocale: Me["workspace"]["defaultLocale"
     defaultTheme: "light",
     accentColor: "blue",
     membersCanInvite: true,
+    editorSourceMode: false,
   },
+  editor: { sourceMode: false, vimKeys: false },
 })
 
 /** Shows the locale the Lingui provider hands to the app. */
@@ -58,6 +61,7 @@ beforeEach(() => serveApi(() => undefined))
 afterEach(() => {
   cleanup()
   Reflect.deleteProperty(navigator, "languages")
+  localStorage.removeItem(LOCALE_STORAGE_KEY)
 })
 
 describe("app language", () => {
@@ -101,5 +105,21 @@ describe("app language", () => {
     await waitFor(() => expect(language()).toEqual({ lang: "es", active: "es" }))
     reply.resolve(Response.json(Schema.encodeSync(Me)(me("pt-BR", "en"))))
     await waitFor(() => expect(language()).toEqual({ lang: "pt-BR", active: "pt-BR" }))
+  })
+
+  test("while the session loads, the language used last time stays on screen", async () => {
+    const reply = Promise.withResolvers<Response>()
+    serveApi(({ url }) => (url.pathname === "/api/me" ? reply.promise : undefined))
+    localStorage.setItem(LOCALE_STORAGE_KEY, "pt-BR")
+    setBrowserLanguages(["es"])
+    await renderWithProviders(
+      <AppProviders>
+        <ActiveLocale />
+      </AppProviders>,
+    )
+    await waitFor(() => expect(language()).toEqual({ lang: "pt-BR", active: "pt-BR" }))
+    reply.resolve(Response.json(Schema.encodeSync(Me)(me("pt-BR", "en"))))
+    await waitFor(() => expect(language()).toEqual({ lang: "pt-BR", active: "pt-BR" }))
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("pt-BR")
   })
 })

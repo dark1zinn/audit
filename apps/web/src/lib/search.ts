@@ -9,6 +9,7 @@ export const searchKeys = {
   all: ["search"] as const,
   results: (query: SearchQuery) => ["search", "results", query] as const,
   quick: (q: string) => ["search", "quick", q] as const,
+  docs: (q: string) => ["search", "docs", q] as const,
 }
 
 /** Delay before a view counts as "opened"; quick open/close passes do not record a recent item. */
@@ -26,6 +27,14 @@ export const quickFindQuery = (q: string) =>
   queryOptions({
     queryKey: searchKeys.quick(q),
     queryFn: () => callApi((api) => api.search.quick({ query: { q } })),
+    staleTime: 15_000,
+  })
+
+/** Quick switcher candidates: docs whose title, an alias or a heading matches `q`. */
+export const docSwitchQuery = (q: string) =>
+  queryOptions({
+    queryKey: searchKeys.docs(q),
+    queryFn: () => callApi((api) => api.search.docs({ query: { q } })),
     staleTime: 15_000,
   })
 

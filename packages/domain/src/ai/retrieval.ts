@@ -17,6 +17,11 @@ export const RetrievedChunk = Schema.Struct({
   chunk: Schema.Number,
   text: Schema.String,
   url: Schema.String,
+  /** For a doc chunk, the block id and text of the heading its section starts at. */
+  anchor: Schema.NullOr(Schema.String),
+  heading: Schema.NullOr(Schema.String),
+  /** The wikilink an answer cites the chunk with (`[[Doc#Heading]]`, lossless); null for messages and events. */
+  cite: Schema.NullOr(Schema.String),
   projectId: Schema.NullOr(ProjectId),
   score: Schema.Number,
 })

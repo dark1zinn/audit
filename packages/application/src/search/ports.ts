@@ -75,6 +75,8 @@ export interface SearchFilter {
   readonly updatedTo?: Date
   /** Only entities mentioning this user. */
   readonly mentionsUserId?: UserId
+  /** Only entities carrying each of these tags (itself or a tag nested under it). */
+  readonly tags?: ReadonlyArray<string>
 }
 
 /** Last ranked row of the previous page, as exact text so the keyset round-trips losslessly. */
@@ -126,6 +128,18 @@ export interface SearchTrailMark {
   readonly updated: number | null
 }
 
+/** A quick-switcher candidate: a live doc and the title, alias or heading text that matched. */
+export interface DocSwitchRow {
+  readonly docId: string
+  readonly title: string
+  readonly icon: string | null
+  readonly projectId: string | null
+  readonly projectKey: string | null
+  readonly match: "title" | "alias" | "heading"
+  readonly text: string
+  readonly updatedAt: Date
+}
+
 export interface SearchReadsShape {
   /** One ranked candidate window; visibility is reported per row, not filtered. */
   readonly listWindow: (
@@ -165,6 +179,19 @@ export interface SearchReadsShape {
     q: string,
     limit: number,
   ) => Effect.Effect<ReadonlyArray<SearchHitRow>>
+  /**
+   * Live docs `viewer` can see whose title, an alias or a heading matches `q`: as a prefix, a
+   * substring, the letters of `q` in order (fuzzy), or trigram-similar. Best matches first, at
+   * most `limit` rows; one doc may come back once per matching text. With `tags`, only docs
+   * carrying each of them (or a tag nested under it); an empty `q` then lists those docs by title,
+   * most recently updated first.
+   */
+  readonly listDocSwitchHits: (
+    viewer: Actor,
+    q: string,
+    limit: number,
+    tags: ReadonlyArray<string>,
+  ) => Effect.Effect<ReadonlyArray<DocSwitchRow>>
   /** The latest trail event with `action`. */
   readonly findLatestTrailMark: (action: string) => Effect.Effect<SearchTrailMark | undefined>
 }

@@ -18,6 +18,10 @@ const doc = (id: string, parentId: string, position: string): DocNode => ({
   updatedAt: new Date(0),
   version: 1,
   createdBy: null,
+  dailyDate: null,
+  personal: false,
+  properties: {},
+  aliases: [],
 })
 
 const docs = [

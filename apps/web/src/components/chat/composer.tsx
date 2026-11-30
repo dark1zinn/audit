@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import { useLingui } from "@lingui/react/macro"
+import { Extension } from "@tiptap/core"
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react"
 import { Paperclip, Send, type LucideIcon } from "lucide-react"
 import type { ChannelId } from "@audit/domain/ids"
 import type { RichDoc } from "@audit/domain/tasks/schema"
 import { Button } from "@audit/ui/components/ui/button.tsx"
-import { baseExtensions } from "../docs/editor-extensions.ts"
+import { chatExtensions, CHAT_INPUT_RULES } from "../docs/editor-extensions.ts"
+import { useLinkNavigation } from "../editor/link-navigation.ts"
 import { emptyDoc } from "../task-panel/rich-text.ts"
 import { uploadFile } from "../../lib/upload.ts"
 import { ErrorMessage } from "../feedback.tsx"
@@ -13,6 +15,25 @@ import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-
 import { MentionShortcuts } from "../mentions/mention-shortcuts.ts"
 
 const TYPING_REFRESH_MS = 2000
+
+/**
+ * Enter sends, so Shift+Enter is the newline: a new line in a code block, a new item in a list,
+ * and a line break anywhere else. Runs before the hard-break shortcut.
+ */
+const ChatNewline = Extension.create({
+  name: "chatNewline",
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return {
+      "Shift-Enter": ({ editor }) =>
+        editor.commands.first(({ commands }) => [
+          () => commands.newlineInCode(),
+          () => commands.splitListItem("listItem"),
+          () => commands.splitListItem("taskItem"),
+        ]),
+    }
+  },
+})
 
 /** True when the document has no text and no embedded content. */
 export const isBlankDoc = (doc: RichDoc): boolean => {
@@ -53,6 +74,7 @@ export function Composer({
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const picker = useMentionPicker()
+  const links = useLinkNavigation()
   const [empty, setEmpty] = useState(() => isBlankDoc(initial ?? emptyDoc))
   useEffect(() => {
     mentionOpen.current = picker.trigger !== null
@@ -62,7 +84,8 @@ export function Composer({
   const submitRef = useRef<() => void>(() => undefined)
 
   const editor = useEditor({
-    extensions: [...baseExtensions, picker.extension, MentionShortcuts],
+    extensions: [...chatExtensions, picker.extension, MentionShortcuts, links, ChatNewline],
+    enableInputRules: CHAT_INPUT_RULES,
     content: (initial ?? emptyDoc) as JSONContent,
     immediatelyRender: false,
     editorProps: {
@@ -71,7 +94,7 @@ export function Composer({
         "aria-multiline": "true",
         "aria-label": placeholder,
         class:
-          "min-h-10 max-h-48 overflow-y-auto px-3 py-2 text-sm outline-none whitespace-pre-wrap",
+          "rich-text rich-text-compact min-h-10 max-h-48 overflow-y-auto px-3 py-2 text-sm outline-none",
       },
       handleKeyDown: (_view, event) => {
         if (event.key !== "Enter" || event.shiftKey || mentionOpen.current) return false

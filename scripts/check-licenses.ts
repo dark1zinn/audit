@@ -29,6 +29,15 @@ const buildOnly: Record<string, string> = {
   "@axe-core/playwright": "accessibility checks in the e2e suite",
 }
 
+/**
+ * Exact versions whose manifest has no `license` field, with the licence read from the package's
+ * own licence file. Pinned to the version so an upgrade is checked again.
+ */
+const licenceFiles: Record<string, string> = {
+  // Mermaid's colour library; `license` file is MIT.
+  "khroma@2.1.0": "MIT",
+}
+
 const isAllowed = (expression: string): boolean => {
   const cleaned = expression.replace(/[()]/g, " ").trim()
   if (cleaned.includes(" OR ")) return cleaned.split(" OR ").some((part) => isAllowed(part))
@@ -67,7 +76,7 @@ for await (const path of manifests()) {
   const id = `${manifest.name}@${manifest.version}`
   if (seen.has(id) || manifest.private === true) continue
   seen.add(id)
-  const licence = licenceOf(manifest)
+  const licence = licenceOf(manifest) ?? licenceFiles[id] ?? null
   const buildTool = Object.keys(buildOnly).some(
     (name) => manifest.name === name || manifest.name.startsWith(`${name}-`),
   )

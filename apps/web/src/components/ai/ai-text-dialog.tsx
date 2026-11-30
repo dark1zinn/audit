@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@audit/ui/components/ui/dialog.tsx"
 import { callApi } from "../../lib/api.ts"
+import { MarkdownText } from "../rich-text/rich-text.tsx"
 
 /** Runs a one-shot AI action (`POST /api/ai/actions`). Results are read by the caller. */
 export const useAiAction = () =>
@@ -50,8 +51,8 @@ export function AiTextDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="max-h-[60vh] overflow-y-auto rounded-md border bg-muted/40 p-3 text-sm break-words whitespace-pre-wrap">
-          {text === "" ? <Trans>No result.</Trans> : text}
+        <div className="max-h-[60vh] overflow-y-auto rounded-md border bg-muted/40 p-3 text-sm">
+          {text === "" ? <Trans>No result.</Trans> : <MarkdownText markdown={text} />}
         </div>
         <output aria-live="polite" className="text-sm text-muted-foreground">
           {status === "copied" ? t`Copied.` : null}

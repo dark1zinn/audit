@@ -7,6 +7,10 @@ import { sha256Hex } from "../shared/tokens.ts"
 export interface Chunk {
   readonly chunk: number
   readonly text: string
+  /** The block id of the doc heading the chunk's section starts at; null outside one or without an id. */
+  readonly anchor: string | null
+  /** That heading's text; null outside a doc section. */
+  readonly heading: string | null
 }
 
 export const CHUNK_CHARS = 2000
@@ -31,28 +35,56 @@ export const splitLong = (text: string, max = CHUNK_CHARS): ReadonlyArray<string
   return out
 }
 
+/** Chunk text with the doc section it comes from. */
+interface Piece {
+  readonly text: string
+  readonly anchor: string | null
+  readonly heading: string | null
+}
+
 /** Numbers pieces 0..n-1 and drops empties; the title is prefixed to every piece for recall. */
-export const numberChunks = (title: string, pieces: ReadonlyArray<string>): Chunk[] =>
+const numberPieces = (title: string, pieces: ReadonlyArray<Piece>): Chunk[] =>
   pieces
-    .map((piece) => piece.trim())
-    .filter((piece) => piece !== "")
-    .map((piece, index) => ({ chunk: index, text: title === "" ? piece : `${title}\n${piece}` }))
+    .map((piece) => ({ ...piece, text: piece.text.trim() }))
+    .filter((piece) => piece.text !== "")
+    .map((piece, index) => ({
+      chunk: index,
+      text: title === "" ? piece.text : `${title}\n${piece.text}`,
+      anchor: piece.anchor,
+      heading: piece.heading,
+    }))
+
+/** Numbers text outside any doc section (tasks, threads, events). */
+export const numberChunks = (title: string, pieces: ReadonlyArray<string>): Chunk[] =>
+  numberPieces(
+    title,
+    pieces.map((text) => ({ text, anchor: null, heading: null })),
+  )
 
 /** Groups already-rendered blocks into sections that begin at headings. */
 export interface Section {
+  /** The heading's text; empty for the part before the first heading. */
   readonly heading: string
+  /** The heading's block id, which `[[Doc#Heading]]` links and `doc_anchors` use; null without one. */
+  readonly anchor: string | null
   readonly body: string
 }
 
-/** Sections are cut at headings; a section longer than the budget is split on line boundaries. */
-export const chunkSections = (title: string, sections: ReadonlyArray<Section>): Chunk[] => {
-  const pieces: string[] = []
-  for (const section of sections) {
-    const text = [section.heading, section.body].filter((s) => s !== "").join("\n")
-    pieces.push(...splitLong(text))
-  }
-  return numberChunks(title, pieces)
-}
+/**
+ * Sections are cut at headings; a section longer than the budget is split on line boundaries.
+ * Every chunk keeps its section's heading and anchor, so an answer can cite `[[Doc#Heading]]`.
+ */
+export const chunkSections = (title: string, sections: ReadonlyArray<Section>): Chunk[] =>
+  numberPieces(
+    title,
+    sections.flatMap((section) =>
+      splitLong([section.heading, section.body].filter((s) => s !== "").join("\n")).map((text) => ({
+        text,
+        anchor: section.anchor,
+        heading: section.heading === "" ? null : section.heading,
+      })),
+    ),
+  )
 
 /** Chunks a task: title, description, then the most recent comments in one budgeted stream. */
 export const chunkTask = (
@@ -95,5 +127,5 @@ export const rrf = (
   }
   return [...scores.entries()]
     .map(([key, score]) => ({ key, score }))
-    .sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .toSorted((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }

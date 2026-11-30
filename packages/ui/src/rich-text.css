@@ -1,0 +1,483 @@
+/*
+ * Typography for rendered rich text: the docs editor and reading mode, task and event
+ * descriptions, comments, chat messages, AI replies and previews. Every surface puts `rich-text` on
+ * the element holding the content (the ProseMirror root or the read-only renderer), so the same
+ * dialect looks the same everywhere. `rich-text-compact` is the denser variant for chat and
+ * comments. Colours come from the design tokens, so light and dark follow the theme.
+ *
+ * A scoped stylesheet instead of @tailwindcss/typography: the dialect has nodes the plugin knows
+ * nothing about (task lists, callouts, footnotes, wikilinks, tags, tables with resizable columns), its
+ * `prose` defaults would need overriding almost everywhere to match the tokens, and the selectors
+ * here have to follow the editor's DOM exactly.
+ */
+@layer components {
+  .rich-text {
+    --rt-space: 0.75em;
+    --rt-code-bg: var(--muted);
+    overflow-wrap: anywhere;
+    line-height: 1.65;
+    color: var(--foreground);
+  }
+
+  .rich-text > * + *,
+  .rich-text :is(blockquote, aside, li, td, th, [data-footnote]) > * + * {
+    margin-top: var(--rt-space);
+  }
+
+  .rich-text p:empty::before {
+    content: "\200b";
+  }
+
+  /* Headings: a clear scale, tighter leading, more space above than below. */
+  .rich-text :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    scroll-margin-top: 4rem;
+  }
+  .rich-text > :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+    margin-top: 1.25em;
+  }
+  .rich-text h1 {
+    font-size: 1.75em;
+    font-weight: 700;
+  }
+  .rich-text h2 {
+    font-size: 1.4em;
+  }
+  .rich-text h3 {
+    font-size: 1.2em;
+  }
+  .rich-text h4 {
+    font-size: 1.05em;
+  }
+  .rich-text :is(h5, h6) {
+    font-size: 1em;
+  }
+  .rich-text h6 {
+    color: var(--muted-foreground);
+  }
+
+  .rich-text :is(strong, b) {
+    font-weight: 650;
+  }
+
+  /*
+   * Links (the `link` mark renders `a.rich-link`) are always underlined, since colour alone is not
+   * enough to tell them apart, and use the `--link` token, which keeps contrast in both themes.
+   * Hover thickens the line. Mention chips style themselves.
+   */
+  .rich-link {
+    color: var(--link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    text-decoration-color: color-mix(in oklch, var(--link) 55%, transparent);
+    cursor: pointer;
+    border-radius: 2px;
+  }
+  .rich-link:hover {
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--link);
+  }
+  .rich-link:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* Lists: markers back (Tailwind's preflight removes them), nested levels change marker. */
+  .rich-text :is(ul, ol) {
+    padding-inline-start: 1.5em;
+  }
+  .rich-text ul {
+    list-style-type: disc;
+  }
+  .rich-text ul ul {
+    list-style-type: circle;
+  }
+  .rich-text ul ul ul {
+    list-style-type: square;
+  }
+  .rich-text ol {
+    list-style-type: decimal;
+  }
+  .rich-text ol ol {
+    list-style-type: lower-alpha;
+  }
+  .rich-text ol ol ol {
+    list-style-type: lower-roman;
+  }
+  .rich-text li {
+    padding-inline-start: 0.25em;
+  }
+  .rich-text li + li,
+  .rich-text li > :is(ul, ol) {
+    margin-top: 0.25em;
+  }
+  .rich-text li::marker {
+    color: var(--muted-foreground);
+  }
+
+  /* Task lists: the checkbox sits where the bullet would be. */
+  .rich-text ul[data-type="taskList"] {
+    list-style: none;
+    padding-inline-start: 0.25em;
+  }
+  .rich-text ul[data-type="taskList"] li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5em;
+    padding-inline-start: 0;
+  }
+  .rich-text ul[data-type="taskList"] li > :is(label, [data-task-check]) {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 1.65em;
+    user-select: none;
+  }
+  .rich-text ul[data-type="taskList"] li > :is(label, [data-task-check]) input {
+    width: 1em;
+    height: 1em;
+    margin: 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  .rich-text ul[data-type="taskList"] li > :is(label, [data-task-check]) input:disabled {
+    cursor: default;
+  }
+  .rich-text ul[data-type="taskList"] li > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .rich-text ul[data-type="taskList"] > li > div {
+    margin-top: 0;
+  }
+  .rich-text ul[data-type="taskList"] li[data-checked="true"] > div {
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, var(--muted-foreground) 60%, transparent);
+  }
+
+  .rich-text blockquote {
+    border-inline-start: 3px solid var(--border);
+    padding-inline-start: 1em;
+    color: var(--muted-foreground);
+  }
+
+  /* Inline code and code blocks. */
+  .rich-text code {
+    border-radius: 0.3em;
+    background: var(--rt-code-bg);
+    padding: 0.1em 0.35em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875em;
+  }
+  .rich-text pre {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 0.375rem);
+    background: var(--rt-code-bg);
+    padding: 0.75em 1em;
+    line-height: 1.5;
+    white-space: pre;
+  }
+  .rich-text pre code {
+    background: none;
+    padding: 0;
+    font-size: 0.875em;
+  }
+
+  .rich-text hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin-block: 1.5em;
+  }
+
+  .rich-text mark {
+    border-radius: 0.2em;
+    background: color-mix(in oklch, var(--warning) 35%, transparent);
+    color: inherit;
+    padding: 0 0.1em;
+  }
+
+  .rich-text img {
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-md, 0.375rem);
+  }
+  .rich-text img.ProseMirror-selectednode {
+    outline: 2px solid var(--ring);
+  }
+
+  /* Tables: the editor wraps them in `.tableWrapper` so wide tables scroll sideways. */
+  .rich-text .tableWrapper,
+  .rich-text .rich-table {
+    overflow-x: auto;
+  }
+  .rich-text table {
+    border-collapse: collapse;
+    table-layout: fixed;
+    width: 100%;
+    font-size: 0.95em;
+  }
+  .rich-text :is(th, td) {
+    position: relative;
+    border: 1px solid var(--border);
+    padding: 0.35em 0.6em;
+    vertical-align: top;
+    text-align: start;
+    min-width: 4em;
+  }
+  .rich-text th {
+    background: var(--muted);
+    font-weight: 600;
+  }
+  .rich-text .selectedCell::after {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in oklch, var(--ring) 15%, transparent);
+    content: "";
+    pointer-events: none;
+  }
+  .rich-text .column-resize-handle {
+    position: absolute;
+    top: 0;
+    right: -2px;
+    bottom: 0;
+    width: 4px;
+    background: var(--ring);
+    pointer-events: none;
+  }
+  .rich-text.resize-cursor {
+    cursor: col-resize;
+  }
+
+  /*
+   * Callouts. Obsidian's types map onto a few colours; legacy `info/warning/success/danger` keep
+   * theirs, and unknown types fall back to `note`.
+   */
+  .rich-text aside[data-callout] {
+    --callout: oklch(0.55 0.15 255);
+    border: 1px solid color-mix(in oklch, var(--callout) 35%, transparent);
+    border-inline-start-width: 4px;
+    border-inline-start-color: var(--callout);
+    border-radius: var(--radius-md, 0.375rem);
+    background: color-mix(in oklch, var(--callout) 8%, transparent);
+    padding: 0.75em 1em;
+  }
+  /* The title, or the type for a foldable callout without one; a folded callout shows only that. */
+  .rich-text aside[data-callout]:is([data-title], [data-foldable])::before {
+    display: block;
+    color: var(--callout);
+    font-weight: 600;
+    content: attr(data-title);
+  }
+  .rich-text aside[data-callout][data-foldable]:not([data-title])::before {
+    text-transform: capitalize;
+    content: attr(data-type);
+  }
+  /* Arrows for static renders; the editor draws a fold toggle instead (`data-fold`, rich-blocks.css). */
+  .rich-text aside[data-callout][data-foldable]:not([data-fold])::before {
+    content: "▾ " attr(data-title);
+  }
+  .rich-text aside[data-callout][data-foldable]:not([data-title], [data-fold])::before {
+    content: "▾ " attr(data-type);
+  }
+  .rich-text aside[data-callout][data-foldable][data-folded]:not([data-fold])::before {
+    content: "▸ " attr(data-title);
+  }
+  .rich-text
+    aside[data-callout][data-foldable][data-folded]:not([data-title], [data-fold])::before {
+    content: "▸ " attr(data-type);
+  }
+  .rich-text aside[data-callout]:is([data-title], [data-foldable]) > :first-child {
+    margin-top: 0.25em;
+  }
+  /* Folded: the stored default in static renders, the reader's own choice in the editor. */
+  .rich-text
+    aside[data-callout][data-foldable]:is([data-folded]:not([data-fold]), [data-fold="closed"])
+    > :not(.fold-toggle) {
+    display: none;
+  }
+  .rich-text
+    aside[data-callout]:is([data-type="abstract"], [data-type="summary"], [data-type="tldr"]) {
+    --callout: oklch(0.6 0.12 210);
+  }
+  .rich-text
+    aside[data-callout]:is([data-type="tip"], [data-type="hint"], [data-type="important"]) {
+    --callout: oklch(0.6 0.12 180);
+  }
+  .rich-text
+    aside[data-callout]:is([data-type="success"], [data-type="check"], [data-type="done"]) {
+    --callout: oklch(0.58 0.15 150);
+  }
+  .rich-text aside[data-callout]:is([data-type="question"], [data-type="help"], [data-type="faq"]) {
+    --callout: oklch(0.68 0.15 85);
+  }
+  .rich-text
+    aside[data-callout]:is([data-type="warning"], [data-type="caution"], [data-type="attention"]) {
+    --callout: oklch(0.68 0.16 60);
+  }
+  .rich-text
+    aside[data-callout]:is(
+      [data-type="failure"],
+      [data-type="fail"],
+      [data-type="missing"],
+      [data-type="danger"],
+      [data-type="error"],
+      [data-type="bug"]
+    ) {
+    --callout: oklch(0.58 0.2 25);
+  }
+  .rich-text aside[data-callout][data-type="example"] {
+    --callout: oklch(0.58 0.18 300);
+  }
+  .rich-text aside[data-callout]:is([data-type="quote"], [data-type="cite"]) {
+    --callout: oklch(0.6 0 0);
+  }
+  .dark .rich-text aside[data-callout] {
+    background: color-mix(in oklch, var(--callout) 14%, transparent);
+  }
+  .dark .rich-text aside[data-callout]:is([data-title], [data-foldable])::before {
+    color: oklch(from var(--callout) max(l, 0.78) c h);
+  }
+
+  /* Footnotes: a small superscript reference and a muted list at the end. */
+  .rich-text sup[data-footnote-ref] {
+    color: var(--link);
+    font-size: 0.75em;
+    line-height: 0;
+  }
+  .rich-text sup[data-footnote-ref]::before {
+    content: "[";
+  }
+  .rich-text sup[data-footnote-ref]::after {
+    content: "]";
+  }
+  .rich-text section[data-footnotes] {
+    margin-top: 2em;
+    border-top: 1px solid var(--border);
+    padding-top: 0.75em;
+    color: var(--muted-foreground);
+    font-size: 0.875em;
+  }
+  .rich-text div[data-footnote] {
+    display: flex;
+    gap: 0.5em;
+  }
+  .rich-text div[data-footnote]::before {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    content: attr(data-id) ".";
+  }
+  .rich-text div[data-footnote] + div[data-footnote] {
+    margin-top: 0.25em;
+  }
+
+  /* Tags, math source (until it renders) and embed placeholders. */
+  .rich-text [data-tag] {
+    border-radius: 999px;
+    background: color-mix(in oklch, var(--brand) 12%, transparent);
+    padding: 0 0.45em;
+    color: var(--link);
+    font-size: 0.9em;
+  }
+  .rich-text :is([data-math-inline], [data-math-block]) {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+  }
+  .rich-text [data-math-block] {
+    overflow-x: auto;
+    text-align: center;
+  }
+  /* Embeds: the target's content inside a quiet frame, headed by a link to the target. */
+  .rich-text [data-embed] {
+    border: 1px solid var(--border);
+    border-left: 3px solid color-mix(in oklch, var(--brand) 45%, var(--border));
+    border-radius: var(--radius-md, 0.375rem);
+    padding: 0.5em 1em;
+  }
+  .rich-text [data-embed-header] {
+    margin-bottom: 0.25em;
+    font-size: 0.85em;
+  }
+  .rich-text [data-embed-notice] {
+    color: var(--muted-foreground);
+    font-size: 0.9em;
+  }
+  .rich-text [data-embed][data-embed-notice] {
+    border-style: dashed;
+    border-left-width: 1px;
+  }
+  .rich-text [data-embed-image] {
+    max-width: 100%;
+    border-radius: var(--radius-md, 0.375rem);
+  }
+
+  /* An embed shown as a link (compact text): dimmed while unresolved (no target id yet). */
+  .rich-text [data-wikilink] {
+    border-radius: 0.3em;
+    background: color-mix(in oklch, var(--brand) 10%, transparent);
+    padding: 0 0.3em;
+    color: var(--link);
+    font-weight: 500;
+  }
+  .rich-text [data-wikilink]:not([targetid]) {
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+
+  /*
+   * Live preview (docs editor): the Markdown of the caret's line, drawn around its formatting in a
+   * quiet monospace so it reads as syntax, not content. A link's destination and a wikilink's
+   * brackets open a source field on click.
+   */
+  .rich-text .live-syntax {
+    color: var(--muted-foreground);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85em;
+    font-weight: 400;
+    font-style: normal;
+    white-space: pre-wrap;
+  }
+  .rich-text .live-syntax-action {
+    cursor: pointer;
+  }
+  .rich-text .live-source-hidden {
+    display: none;
+  }
+  .rich-text .live-source-input {
+    border: 1px solid var(--input);
+    border-radius: 0.25em;
+    background: var(--background);
+    color: var(--foreground);
+    padding: 0 0.25em;
+    font: inherit;
+  }
+  .rich-text .live-source-input[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+
+  /* Compact: chat messages and comments keep a tight rhythm and a smaller heading scale. */
+  .rich-text-compact {
+    --rt-space: 0.375em;
+    line-height: 1.5;
+  }
+  .rich-text-compact :is(h1, h2, h3, h4, h5, h6) {
+    font-size: 1em;
+  }
+  .rich-text-compact h1 {
+    font-size: 1.15em;
+  }
+  .rich-text-compact h2 {
+    font-size: 1.075em;
+  }
+  .rich-text-compact > :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+    margin-top: 0.75em;
+  }
+  .rich-text-compact hr {
+    margin-block: 0.75em;
+  }
+}

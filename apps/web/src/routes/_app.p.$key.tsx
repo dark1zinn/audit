@@ -123,6 +123,14 @@ function ProjectHeader({ projectId }: { readonly projectId: ProjectId }) {
         >
           <Trans>Docs</Trans>
         </Link>
+        <Link
+          to="/p/$key/graph"
+          params={{ key }}
+          className={tabClass}
+          activeProps={{ "aria-current": "page" }}
+        >
+          <Trans>Graph</Trans>
+        </Link>
         {project.myRole === "manager" && (
           <Link
             to="/p/$key/settings"

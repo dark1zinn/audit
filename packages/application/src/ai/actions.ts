@@ -25,13 +25,17 @@ import { loadAiContext } from "./guard.ts"
 import { AiModels } from "./models.ts"
 import { type ProposalDraft, proposeChange } from "./proposals.ts"
 import { createActionConversation } from "./conversations.ts"
-import { createTaskRequest, moveTaskRequest } from "./tool-commands.ts"
+import { createTaskRequest, linkMentionRequest, moveTaskRequest } from "./tool-commands.ts"
+import { loadDoc } from "../docs/read.ts"
+import { unlinkedMentions } from "../graph/unlinked.ts"
 import type { AiSettings } from "@audit/domain/ai/schema"
 import { meteredCall, reportedTokens } from "./usage.ts"
 
 type ActionFeature = "editor" | "chat" | "board" | "calendar"
 
 type EditorInput = Extract<AiActionInput, { surface: "editor" }>
+type TextEditorInput = Exclude<EditorInput, { action: "link_mentions" }>
+type LinkMentionsInput = Extract<EditorInput, { action: "link_mentions" }>
 type ChatInput = Extract<AiActionInput, { surface: "chat" }>
 type BoardInput = Extract<AiActionInput, { surface: "board" }>
 type BreakDownInput = Extract<BoardInput, { action: "break_down" }>
@@ -92,7 +96,7 @@ const complete = (call: ModelCall, systemPrompt: string, user: string) =>
     return text.length > 0 ? text : null
   })
 
-const editorAction = (input: EditorInput, call: ModelCall) =>
+const editorAction = (input: TextEditorInput, call: ModelCall) =>
   Effect.gen(function* () {
     const authz = yield* Authz
     yield* authz.requireOn("doc.read", input.docId)
@@ -175,14 +179,18 @@ const BoardSuggestions = Schema.Struct({
   suggestions: Schema.Array(Suggestion),
 })
 
+/** Model output with a code fence around it, as models often add, taken off. */
+const withoutFence = (text: string) =>
+  text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+
 /** Model output as JSON, tolerating a code fence. Unparseable output keeps its text, with no suggestions. */
 const parseSuggestions = (text: string) =>
-  Schema.decodeUnknownEffect(Schema.fromJsonString(BoardSuggestions))(
-    text
-      .trim()
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/, ""),
-  ).pipe(Effect.orElseSucceed(() => ({ summary: text, suggestions: [] })))
+  Schema.decodeUnknownEffect(Schema.fromJsonString(BoardSuggestions))(withoutFence(text)).pipe(
+    Effect.orElseSucceed(() => ({ summary: text, suggestions: [] })),
+  )
 
 const cardsOf = (view: BoardViewValue) => view.columns.flatMap((column) => column.tasks)
 
@@ -212,6 +220,53 @@ const proposeAll = (actor: UserActor, title: string, items: ReadonlyArray<Sugges
     }
     return ids
   }).pipe(Effect.provideService(CurrentActor, actor))
+
+const LINK_MENTIONS_TASK = `Each numbered passage comes from another document and names the document titled below in plain text. Keep the passages where the name means that document, not something else spelled the same. Respond with JSON only: {"summary": string, "keep": [number]}. The summary is one sentence.`
+
+const MentionPicks = Schema.Struct({ summary: Schema.String, keep: Schema.Array(Schema.Number) })
+
+/**
+ * "Link these unlinked mentions": the doc's unlinked mentions in docs the person can see and edit
+ * (the graph panel's read, as the AI acting for them), checked by the model for ones that mean
+ * something else, each proposed as a link. Approval runs the panel's link command.
+ */
+const linkMentionsAction = (input: LinkMentionsInput, call: ModelCall) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    yield* authz.requireOn("doc.read", input.docId)
+    const doc = yield* loadDoc(input.docId)
+    const mentions = (yield* unlinkedMentions(input.docId)).filter((mention) => mention.canLink)
+    if (mentions.length === 0) {
+      const none: AiActionResult = { text: null, proposals: [] }
+      return none
+    }
+    const passages = mentions.map(
+      (mention, index) => `${index + 1}. In "${mention.sourceTitle}": ${mention.snippet}`,
+    )
+    const raw =
+      (yield* complete(
+        call,
+        system(call.locale, LINK_MENTIONS_TASK),
+        [`Document: ${doc.title}`, "", ...passages].join("\n"),
+      )) ?? ""
+    // Every listed mention was found by the exact-name matcher; without a usable answer from the
+    // model all of them are offered, each still waiting for approval.
+    const reply = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(MentionPicks))(
+      withoutFence(raw),
+    ).pipe(
+      Effect.orElseSucceed(() => ({ summary: raw, keep: mentions.map((_, index) => index + 1) })),
+    )
+    const keep = new Set(reply.keep)
+    const items: Array<Suggested> = []
+    for (const [index, mention] of mentions.entries()) {
+      if (!keep.has(index + 1)) continue
+      const draft = yield* linkMentionRequest({ id: doc.id, title: doc.title }, mention)
+      items.push({ tool: "link_mentions", draft })
+    }
+    const proposals = yield* proposeAll(call.actor, `Link mentions of "${doc.title}"`, items)
+    const result: AiActionResult = { text: reply.summary, proposals }
+    return result
+  })
 
 const triageAction = (view: BoardViewValue, call: ModelCall) =>
   Effect.gen(function* () {
@@ -316,6 +371,7 @@ const calendarAction = (input: CalendarInput, call: ModelCall) =>
 
 type ActionArms = [
   ReturnType<typeof editorAction>,
+  ReturnType<typeof linkMentionsAction>,
   ReturnType<typeof chatAction>,
   ReturnType<typeof boardAction>,
   ReturnType<typeof calendarAction>,
@@ -329,7 +385,9 @@ const dispatch = (
 ): Effect.Effect<AiActionResult, ActionError, ActionServices> => {
   switch (input.surface) {
     case "editor":
-      return editorAction(input, call)
+      return input.action === "link_mentions"
+        ? linkMentionsAction(input, call)
+        : editorAction(input, call)
     case "chat":
       return chatAction(input, call)
     case "board":

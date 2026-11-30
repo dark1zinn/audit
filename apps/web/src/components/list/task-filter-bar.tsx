@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@audit/ui/components/ui/select.tsx"
 import { fieldWidth } from "../form.tsx"
+import { TagFilterInput } from "../tags/tag-filter.tsx"
 import type { ProjectId } from "@audit/domain/ids"
 import type { ListTasksQuery } from "@audit/domain/tasks/schema"
 import { labelsQuery, membersQuery } from "../../lib/queries.ts"
@@ -60,6 +61,7 @@ export function TaskFilterBar({
       category: undefined,
       labelId: undefined,
       assigneeId: undefined,
+      tag: undefined,
       dueAfter: undefined,
       dueBefore: undefined,
       mentionsMe: undefined,
@@ -123,6 +125,7 @@ export function TaskFilterBar({
           onChange={onChange}
         />
       )}
+      <TagFilterInput value={query.tag} onChange={(tag) => onChange({ tag })} />
       <DueDateInput
         label={t`Due on or after`}
         value={query.dueAfter}

@@ -38,6 +38,11 @@ admins cannot open them, and the admin path answers them like a missing channel.
 Search results and AI tool results are filtered by the same visibility rules, in the database query
 itself.
 
+Ids inside document content (links, embeds) are not trusted: whoever reads the document gets each
+target checked against their own access when it is shown. An embed of something the reader cannot
+see answers exactly like one of a missing or deleted target (**Restricted item**), without the
+title stored in the document.
+
 Project keys (such as `OPS` in `OPS-42`) are workspace identifiers, unique across the workspace, not
 secrets. Creating a project or a channel with a taken key is refused, so a member can learn that a
 restricted project with a given key exists by guessing it. The project's name, content and members

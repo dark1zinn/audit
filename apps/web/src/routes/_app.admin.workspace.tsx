@@ -236,6 +236,55 @@ function WorkspaceForm({
           </form>
         </CardContent>
       </Card>
+      <EditorCard sourceMode={initial.settings.editor?.sourceMode === true} />
     </>
+  )
+}
+
+function EditorCard({ sourceMode }: { readonly sourceMode: boolean }) {
+  const { t } = useLingui()
+  const queryClient = useQueryClient()
+
+  const save = useMutation({
+    mutationFn: (payload: { sourceMode: boolean }) =>
+      callApi((api) => api.admin.updateEditor({ payload })),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.workspace })
+      await queryClient.invalidateQueries({ queryKey: keys.session })
+      toast.success(t`Editor settings saved`)
+    },
+  })
+
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle>
+          <Trans>Editor</Trans>
+        </CardTitle>
+        <CardDescription>
+          <Trans>Editing features people in the workspace can turn on for themselves.</Trans>
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-center justify-between gap-4 rounded-md border p-3">
+          <div className="space-y-1">
+            <Label htmlFor="editorSourceMode">
+              <Trans>Source mode</Trans>
+            </Label>
+            <p className="text-sm text-muted-foreground" id="editorSourceModeHelp">
+              <Trans>Lets people who opt in edit docs as Markdown.</Trans>
+            </p>
+          </div>
+          <Switch
+            id="editorSourceMode"
+            aria-describedby="editorSourceModeHelp"
+            checked={save.isPending ? save.variables.sourceMode : sourceMode}
+            disabled={save.isPending}
+            onCheckedChange={(checked) => save.mutate({ sourceMode: checked })}
+          />
+        </div>
+        {save.error !== null && <ErrorMessage error={save.error} />}
+      </CardContent>
+    </Card>
   )
 }

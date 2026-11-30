@@ -29,12 +29,18 @@ export const ReferenceStoreLive = Layer.effect(
     return ReferenceStore.of({
       listTargets: (sourceId, kind) =>
         db
-          .select({ targetId: references.targetId, snippet: references.snippet })
+          .select({
+            id: references.id,
+            targetId: references.targetId,
+            anchor: references.targetAnchor,
+            title: references.targetTitle,
+            snippet: references.snippet,
+          })
           .from(references)
           .where(and(eq(references.sourceId, sourceId), eq(references.kind, kind)))
           .pipe(
             Effect.map((rows) =>
-              rows.map((row) => ({ targetId: row.targetId as EntityId, snippet: row.snippet })),
+              rows.map((row) => ({ ...row, targetId: row.targetId as EntityId | null })),
             ),
             Effect.orDie,
           ),
@@ -52,16 +58,10 @@ export const ReferenceStoreLive = Layer.effect(
         )
       },
 
-      deleteTargets: (sourceId, kind, targetIds) =>
+      deleteRows: (ids) =>
         db
           .delete(references)
-          .where(
-            and(
-              eq(references.sourceId, sourceId),
-              eq(references.kind, kind),
-              inArray(references.targetId, targetIds),
-            ),
-          )
+          .where(inArray(references.id, [...ids]))
           .pipe(Effect.asVoid, Effect.orDie),
 
       insert: (rows) =>
@@ -70,17 +70,11 @@ export const ReferenceStoreLive = Layer.effect(
           .values([...rows])
           .pipe(Effect.asVoid, Effect.orDie),
 
-      updateSnippet: (sourceId, targetId, kind, snippet) =>
+      updateSnippet: (id, snippet) =>
         db
           .update(references)
           .set({ snippet })
-          .where(
-            and(
-              eq(references.sourceId, sourceId),
-              eq(references.targetId, targetId),
-              eq(references.kind, kind),
-            ),
-          )
+          .where(eq(references.id, id))
           .pipe(Effect.asVoid, Effect.orDie),
 
       findEntities: (ids) =>
@@ -154,6 +148,26 @@ export const ReferenceStoreLive = Layer.effect(
             Effect.map((rows) =>
               rows.map((row) => ({ ...row, sourceId: row.sourceId as EntityId })),
             ),
+            Effect.orDie,
+          ),
+
+      listUnresolvedSources: (viewer, title) =>
+        db
+          .selectDistinct({ sourceId: references.sourceId })
+          .from(references)
+          .innerJoin(entities, eq(entities.id, references.sourceId))
+          .where(
+            and(
+              isNull(references.targetId),
+              inArray(references.kind, ["wikilink", "embed"]),
+              sql`lower(${references.targetTitle}) = ${title.toLowerCase()}`,
+              eq(entities.type, "doc"),
+              isNull(entities.deletedAt),
+              visibilityCondition(viewer, sql`${entities.id}`),
+            ),
+          )
+          .pipe(
+            Effect.map((rows) => rows.map((row) => row.sourceId as EntityId)),
             Effect.orDie,
           ),
     })

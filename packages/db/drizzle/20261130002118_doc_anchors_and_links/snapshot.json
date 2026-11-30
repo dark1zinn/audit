@@ -1,0 +1,440 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "467d98b1-3916-488a-b8cb-d9c8998d1cfa",
+  "prevIds": [
+    "1b80efd5-4faa-4b9f-9b3b-784fd6064857"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_anchors"
+      ],
+      "writes": [
+        "s|tbl|public.doc_anchors",
+        "n|tbl|public.doc_anchors",
+        "e|tbl|public.doc_anchors",
+        "n|rel|public.doc_anchors",
+        "n|type|public.doc_anchors",
+        "n|rel|public.doc_anchors_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "references",
+        "target_anchor"
+      ],
+      "writes": [
+        "s|col|public.references.target_anchor",
+        "n|col|public.references.target_anchor",
+        "e|col|public.references.target_anchor"
+      ],
+      "reads": [
+        "n|tbl|public.references",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "references",
+        "target_title"
+      ],
+      "writes": [
+        "s|col|public.references.target_title",
+        "n|col|public.references.target_title",
+        "e|col|public.references.target_title"
+      ],
+      "reads": [
+        "n|tbl|public.references",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "references",
+        "target_id"
+      ],
+      "writes": [
+        "s|colprop|public.references.target_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.references",
+        "n|sch|public",
+        "n|col|public.references.target_id"
+      ],
+      "sqlHash": "2d50e09edcc9f23f"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "references",
+        "references_source_target_kind_uq"
+      ],
+      "writes": [
+        "s|idx|public.references_source_target_kind_uq",
+        "n|idx|public.references_source_target_kind_uq",
+        "e|idx|public.references_source_target_kind_uq",
+        "n|rel|public.references_source_target_kind_uq"
+      ],
+      "reads": [
+        "n|tbl|public.references",
+        "n|sch|public",
+        "n|col|public.references.source_id",
+        "n|col|public.references.kind"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.references.kind.source_id.target_id"
+      ],
+      "sqlHash": "246c3be502a07778"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "references",
+        "references_unresolved_title_idx"
+      ],
+      "writes": [
+        "s|idx|public.references_unresolved_title_idx",
+        "n|idx|public.references_unresolved_title_idx",
+        "e|idx|public.references_unresolved_title_idx",
+        "n|rel|public.references_unresolved_title_idx"
+      ],
+      "reads": [
+        "n|tbl|public.references",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_anchors"
+      ],
+      "writes": [
+        "s|fk|public.doc_anchors.doc_anchors_doc_id_docs_id_fkey",
+        "n|fk|public.doc_anchors.doc_anchors_doc_id_docs_id_fkey",
+        "e|fk|public.doc_anchors.doc_anchors_doc_id_docs_id_fkey",
+        "n|con|public.doc_anchors.doc_anchors_doc_id_docs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_anchors",
+        "n|sch|public",
+        "n|tbl|public.docs",
+        "n|sch|public",
+        "n|col|public.doc_anchors.doc_id",
+        "n|col|public.docs.id",
+        "e|uniqueness|public.docs.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "references"
+      ],
+      "writes": [
+        "s|ck|public.references.references_target_check",
+        "n|ck|public.references.references_target_check",
+        "e|ck|public.references.references_target_check",
+        "n|con|public.references.references_target_check"
+      ],
+      "reads": [
+        "n|tbl|public.references",
+        "n|sch|public",
+        "n|col|public.references.target_id",
+        "n|col|public.references.target_title"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "references"
+      ],
+      "writes": [
+        "s|ck|public.references.references_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.references",
+        "n|sch|public",
+        "n|col|public.references.kind",
+        "e|col|public.references.kind"
+      ],
+      "sqlHash": "fadf95c9ec3c5e13"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "doc_anchors",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "doc_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "anchor_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "text",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "references",
+        "name": "target_anchor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "references",
+        "name": "target_title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "references",
+        "name": "references_unresolved_title_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "lower(\"target_title\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"target_id\" is null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "doc_anchors_doc_id_docs_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "doc_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "docs",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "doc_anchors_pkey",
+        "columns": [
+          "doc_id",
+          "anchor_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_anchors",
+        "name": "doc_anchors_kind_check",
+        "value": "\"kind\" in ('heading', 'block')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "references",
+        "name": "references_target_check",
+        "value": "\"target_id\" is not null or \"target_title\" is not null",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"references\",\"target_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"references_source_target_kind_uq\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "source_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "coalesce(\"target_id\"::text, \"target_title\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "coalesce(\"target_anchor\", '')",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"references\",\"references_kind_check\"]",
+      "set": {
+        "value": "\"kind\" in ('mention', 'link', 'embed', 'blocks', 'relates', 'duplicates', 'scheduled_for', 'wikilink', 'tag')"
+      }
+    }
+  ]
+}

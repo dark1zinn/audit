@@ -283,6 +283,12 @@ export const AiActionInput = Schema.Union([
     selection: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20000))),
     targetLocale: Schema.optionalKey(Schema.Literals(["en", "pt-BR", "es"])),
   }),
+  /** Proposes turning the doc's unlinked mentions in other docs into wikilinks to it. */
+  Schema.Struct({
+    surface: Schema.Literal("editor"),
+    action: Schema.Literal("link_mentions"),
+    docId: DocId,
+  }),
   Schema.Struct({
     surface: Schema.Literal("chat"),
     action: Schema.Literals(["summarize_channel", "draft_reply"]),
