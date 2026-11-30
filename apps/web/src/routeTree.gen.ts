@@ -54,6 +54,7 @@ import { Route as AppChatCChannelIdRouteImport } from './routes/_app._chat.c.$ch
 import { Route as AppChatChatIndexRouteImport } from './routes/_app._chat.chat.index'
 import { Route as AppChatDmUserIdRouteImport } from './routes/_app._chat.dm.$userId'
 import { Route as AppAdminChannelsChannelIdRouteImport } from './routes/_app.admin.channels.$channelId'
+import { Route as AppAdminDocsDocIdRouteImport } from './routes/_app.admin.docs.$docId'
 import { Route as AppPKeyBoardRouteImport } from './routes/_app.p.$key.board'
 import { Route as AppPKeyCalendarRouteImport } from './routes/_app.p.$key.calendar'
 import { Route as AppPKeyListRouteImport } from './routes/_app.p.$key.list'
@@ -288,6 +289,11 @@ const AppAdminChannelsChannelIdRoute =
     path: '/channels/$channelId',
     getParentRoute: () => AppAdminRoute,
   } as any)
+const AppAdminDocsDocIdRoute = AppAdminDocsDocIdRouteImport.update({
+  id: '/docs/$docId',
+  path: '/docs/$docId',
+  getParentRoute: () => AppAdminRoute,
+} as any)
 const AppPKeyBoardRoute = AppPKeyBoardRouteImport.update({
   id: '/board',
   path: '/board',
@@ -373,6 +379,7 @@ export interface FileRoutesByFullPath {
   '/c/$channelId': typeof AppChatCChannelIdRouteWithChildren
   '/dm/$userId': typeof AppChatDmUserIdRoute
   '/admin/channels/$channelId': typeof AppAdminChannelsChannelIdRoute
+  '/admin/docs/$docId': typeof AppAdminDocsDocIdRoute
   '/p/$key/board': typeof AppPKeyBoardRoute
   '/p/$key/calendar': typeof AppPKeyCalendarRoute
   '/p/$key/list': typeof AppPKeyListRoute
@@ -425,6 +432,7 @@ export interface FileRoutesByTo {
   '/c/$channelId': typeof AppChatCChannelIdRouteWithChildren
   '/dm/$userId': typeof AppChatDmUserIdRoute
   '/admin/channels/$channelId': typeof AppAdminChannelsChannelIdRoute
+  '/admin/docs/$docId': typeof AppAdminDocsDocIdRoute
   '/p/$key/board': typeof AppPKeyBoardRoute
   '/p/$key/calendar': typeof AppPKeyCalendarRoute
   '/p/$key/list': typeof AppPKeyListRoute
@@ -481,6 +489,7 @@ export interface FileRoutesById {
   '/_app/_chat/c/$channelId': typeof AppChatCChannelIdRouteWithChildren
   '/_app/_chat/dm/$userId': typeof AppChatDmUserIdRoute
   '/_app/admin/channels/$channelId': typeof AppAdminChannelsChannelIdRoute
+  '/_app/admin/docs/$docId': typeof AppAdminDocsDocIdRoute
   '/_app/p/$key/board': typeof AppPKeyBoardRoute
   '/_app/p/$key/calendar': typeof AppPKeyCalendarRoute
   '/_app/p/$key/list': typeof AppPKeyListRoute
@@ -536,6 +545,7 @@ export interface FileRouteTypes {
     | '/c/$channelId'
     | '/dm/$userId'
     | '/admin/channels/$channelId'
+    | '/admin/docs/$docId'
     | '/p/$key/board'
     | '/p/$key/calendar'
     | '/p/$key/list'
@@ -588,6 +598,7 @@ export interface FileRouteTypes {
     | '/c/$channelId'
     | '/dm/$userId'
     | '/admin/channels/$channelId'
+    | '/admin/docs/$docId'
     | '/p/$key/board'
     | '/p/$key/calendar'
     | '/p/$key/list'
@@ -643,6 +654,7 @@ export interface FileRouteTypes {
     | '/_app/_chat/c/$channelId'
     | '/_app/_chat/dm/$userId'
     | '/_app/admin/channels/$channelId'
+    | '/_app/admin/docs/$docId'
     | '/_app/p/$key/board'
     | '/_app/p/$key/calendar'
     | '/_app/p/$key/list'
@@ -981,6 +993,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminChannelsChannelIdRouteImport
       parentRoute: typeof AppAdminRoute
     }
+    '/_app/admin/docs/$docId': {
+      id: '/_app/admin/docs/$docId'
+      path: '/docs/$docId'
+      fullPath: '/admin/docs/$docId'
+      preLoaderRoute: typeof AppAdminDocsDocIdRouteImport
+      parentRoute: typeof AppAdminRoute
+    }
     '/_app/p/$key/board': {
       id: '/_app/p/$key/board'
       path: '/board'
@@ -1087,6 +1106,7 @@ interface AppAdminRouteChildren {
   AppAdminWorkspaceRoute: typeof AppAdminWorkspaceRoute
   AppAdminIndexRoute: typeof AppAdminIndexRoute
   AppAdminChannelsChannelIdRoute: typeof AppAdminChannelsChannelIdRoute
+  AppAdminDocsDocIdRoute: typeof AppAdminDocsDocIdRoute
 }
 
 const AppAdminRouteChildren: AppAdminRouteChildren = {
@@ -1106,6 +1126,7 @@ const AppAdminRouteChildren: AppAdminRouteChildren = {
   AppAdminWorkspaceRoute: AppAdminWorkspaceRoute,
   AppAdminIndexRoute: AppAdminIndexRoute,
   AppAdminChannelsChannelIdRoute: AppAdminChannelsChannelIdRoute,
+  AppAdminDocsDocIdRoute: AppAdminDocsDocIdRoute,
 }
 
 const AppAdminRouteWithChildren = AppAdminRoute._addFileChildren(

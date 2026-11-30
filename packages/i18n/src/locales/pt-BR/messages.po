@@ -1597,6 +1597,11 @@ msgstr "Nota diária de {day}"
 msgid "Daily notes"
 msgstr "Notas diárias"
 
+#. placeholder {0}: member.displayName
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+msgid "Daily notes that {0} keeps privately. Opening one is read-only and recorded in the audit log."
+msgstr "Notas diárias que {0} mantém em privado. Abrir uma é somente leitura e fica anotada no registro de auditoria."
+
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.admin.branding.tsx
@@ -3533,6 +3538,10 @@ msgstr "Ainda não há links de saída."
 msgid "No passkeys yet."
 msgstr "Nenhuma chave de acesso ainda."
 
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+msgid "No personal notes."
+msgstr "Nenhuma nota pessoal."
+
 #: ../../apps/web/src/components/chat/dialogs.tsx
 msgid "No pinned messages yet."
 msgstr "Ainda não há mensagens fixadas."
@@ -3802,6 +3811,10 @@ msgstr "Abrir em nova aba"
 #~ msgstr "Abrir navegação"
 
 #: ../../apps/web/src/components/actions/member-actions.ts
+msgid "Open personal notes"
+msgstr "Abrir notas pessoais"
+
+#: ../../apps/web/src/components/actions/member-actions.ts
 msgid "Open private channel"
 msgstr "Abrir canal privado"
 
@@ -4019,6 +4032,14 @@ msgstr "Pessoa"
 #: ../../apps/web/src/routes/_app.admin.access.tsx
 msgid "Person access"
 msgstr "Acesso da pessoa"
+
+#: ../../apps/web/src/routes/_app.admin.docs.$docId.tsx
+msgid "Personal note"
+msgstr "Nota pessoal"
+
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+msgid "Personal notes"
+msgstr "Notas pessoais"
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
 msgid "Pick one person for a direct message, or up to seven for a group (eight with you)."
@@ -5759,6 +5780,7 @@ msgstr "Não testado"
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
 #: ../../apps/web/src/components/docs/typed-properties.tsx
+#: ../../apps/web/src/routes/_app.admin.members.tsx
 msgid "Untitled"
 msgstr "Sem título"
 
@@ -6018,6 +6040,10 @@ msgstr "Você está em dia."
 #: ../../apps/web/src/components/chat/saved-threads.tsx
 msgid "You are not following any threads yet."
 msgstr "Você ainda não segue nenhuma thread."
+
+#: ../../apps/web/src/routes/_app.admin.docs.$docId.tsx
+msgid "You are reading this personal note as an administrator. Access is logged."
+msgstr "Você está lendo esta nota pessoal como administrador. O acesso é registrado."
 
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 msgid "You are reading this private channel as an administrator. Access is logged."

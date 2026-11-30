@@ -114,9 +114,25 @@ export type OpenDailyNoteInput = typeof OpenDailyNoteInput.Type
 export const DailyNoteSetting = Schema.Struct({ enabled: Schema.Boolean })
 export type DailyNoteSetting = typeof DailyNoteSetting.Type
 
-/** A private doc as read through the recorded admin path: its node and its Markdown. */
-export const AdminDocRead = Schema.Struct({ ...DocNode.fields, markdown: Schema.String })
+/**
+ * A private doc as read through the recorded admin path: its node, its content for a read-only
+ * view, and its Markdown.
+ */
+export const AdminDocRead = Schema.Struct({
+  ...DocNode.fields,
+  content: Schema.NullOr(RichDoc),
+  markdown: Schema.String,
+})
 export type AdminDocRead = typeof AdminDocRead.Type
+
+/** One of a person's private docs (daily notes) as listed for the recorded admin read. */
+export const AdminPersonalDocListing = Schema.Struct({
+  id: DocId,
+  title: Schema.String,
+  dailyDate: Schema.NullOr(Schema.String),
+  updatedAt: Schema.Date,
+})
+export type AdminPersonalDocListing = typeof AdminPersonalDocListing.Type
 
 export const DocDetail = Schema.Struct({
   ...DocNode.fields,

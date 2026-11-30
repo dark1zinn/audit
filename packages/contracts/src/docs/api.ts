@@ -2,9 +2,10 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { CommentId, DocId, DocVersionId, EntityId, ProjectId } from "@audit/domain/ids"
+import { CommentId, DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import {
   AdminDocRead,
+  AdminPersonalDocListing,
   DailyNoteSetting,
   OpenDailyNoteInput,
   BacklinkGroup,
@@ -224,6 +225,13 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.get("adminRead", "/api/docs/:docId/admin-read", {
       ...docParams,
       success: AdminDocRead,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("adminMemberDocs", "/api/docs/admin/members/:userId/docs", {
+      params: { userId: UserId },
+      success: Schema.Array(AdminPersonalDocListing),
       error: CommandErrors,
     }),
   )

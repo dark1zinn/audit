@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { grantDocAccess } from "@audit/application/docs/commands"
 import { openDailyNote, setProjectDailyNotes } from "@audit/application/docs/daily"
-import { adminReadDoc, getDoc, spaceTree } from "@audit/application/docs/queries"
+import { adminMemberDocs, adminReadDoc, getDoc, spaceTree } from "@audit/application/docs/queries"
 import { createProject } from "@audit/application/projects/commands"
 import { switchDocs } from "@audit/application/search/queries"
 import { listTrail } from "@audit/application/trail-queries"
-import type { DocId, EntityId, ProjectId } from "@audit/domain/ids"
+import type { DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
 import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
 import { Cause, Exit, Option } from "effect"
@@ -91,6 +91,29 @@ describe("personal daily notes", () => {
     expect(failureTag(await exitAs(database, other.actor)(adminReadDoc(note.id as DocId)))).toBe(
       "Forbidden",
     )
+  })
+
+  test("admins list a member's notes only through a recorded listing, and read one with its content", async () => {
+    const note = await runAs(database, other.actor)(openDailyNote({ date: "2026-12-04" }))
+    const listed = async () =>
+      (
+        await database.superuser`select 1 from trail_events where entity_id = ${other.userId}
+          and action = 'admin.private_docs_listed'`
+      ).length
+    const before = await listed()
+    const listing = await runAs(database, admin.actor)(adminMemberDocs(other.userId as UserId))
+    // The notes only, newest day first; the "Daily notes" folder is not a note.
+    expect(listing.map((item) => item.id)).toEqual([note.id])
+    expect(listing[0]).toMatchObject({ title: "2026-12-04", dailyDate: "2026-12-04" })
+    expect(await listed()).toBe(before + 1)
+
+    const read = await runAs(database, admin.actor)(adminReadDoc(note.id as DocId))
+    expect(read.content).toMatchObject({ type: "doc" })
+
+    expect(
+      failureTag(await exitAs(database, member.actor)(adminMemberDocs(other.userId as UserId))),
+    ).toBe("Forbidden")
+    expect(await listed()).toBe(before + 1)
   })
 
   test("the owner can share a note like any other doc", async () => {

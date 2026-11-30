@@ -2,11 +2,17 @@
  * Doc reads: project and space trees, one doc with the caller's role, versions and export.
  * Single-item reads check `doc.read` on the doc; lists return only the docs the caller may see.
  */
-import type { AdminDocRead, ExportFormat, MarkdownMode } from "@audit/domain/docs/schema"
+import type {
+  AdminDocRead,
+  AdminPersonalDocListing,
+  ExportFormat,
+  MarkdownMode,
+} from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound } from "@audit/domain/errors"
-import type { DocId, DocVersionId, ProjectId } from "@audit/domain/ids"
-import { Effect } from "effect"
+import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
+import { RichDoc } from "@audit/domain/tasks/schema"
+import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { writeTrail } from "../trail.ts"
 import { exportDoc as exportContent } from "./content.ts"
@@ -98,5 +104,37 @@ export const adminReadDoc = (docId: DocId) =>
       details: { docId, ownerId: row.personalOwnerId },
     })
     const exported = yield* exportContent(docId, "md")
-    return { ...toNode(row), markdown: exported.body } satisfies AdminDocRead
+    const stored = (yield* reads.findDocContent(docId))?.content
+    const content = Schema.is(RichDoc)(stored) ? stored : null
+    return { ...toNode(row), content, markdown: exported.body } satisfies AdminDocRead
+  })
+
+/**
+ * A member's private docs (their daily notes), exactly what `adminReadDoc` opens, newest day first.
+ * The listing is recorded, as it shows the days a person kept notes and their titles.
+ */
+export const adminMemberDocs = (userId: UserId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    yield* authz.requireCapability("private.read")
+    yield* writeTrail({
+      action: "admin.private_docs_listed",
+      entityId: userId as EntityId,
+      entityType: "user",
+    })
+    const reads = yield* DocsReads
+    const rows = yield* reads.listPersonalDocs(userId)
+    const listing: ReadonlyArray<AdminPersonalDocListing> = rows
+      .filter((row) => !row.dailyFolder)
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        dailyDate: row.dailyDate,
+        updatedAt: row.updatedAt,
+      }))
+      .toSorted(
+        (a, b) =>
+          (b.dailyDate ?? "").localeCompare(a.dailyDate ?? "") || a.title.localeCompare(b.title),
+      )
+    return listing
   })

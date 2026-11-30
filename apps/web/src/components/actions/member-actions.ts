@@ -95,6 +95,7 @@ export const useMemberActions = (target: MemberTarget | null): ReadonlyArray<Act
             }),
         },
         { id: "open-channel", label: t`Open private channel`, run: target.onOpenChannel },
+        { id: "open-notes", label: t`Open personal notes`, run: target.onOpenNotes },
       ]
     : []
 

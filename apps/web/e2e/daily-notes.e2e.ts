@@ -21,11 +21,12 @@ const newMember = async (owner: import("@playwright/test").Page, browser: Browse
   const context = await browser.newContext()
   const guest = await context.newPage()
   await guest.goto(inviteUrl)
-  await guest.getByLabel("Your name", { exact: true }).fill("Dana Daily")
+  const name = unique("Dana Daily")
+  await guest.getByLabel("Your name", { exact: true }).fill(name)
   await guest.getByLabel("Password", { exact: true }).fill(MEMBER_PASSWORD)
   await guest.getByRole("button", { name: "Create account and join", exact: true }).click()
   await expect(guest).toHaveURL(/\/$/)
-  return { context, page: guest }
+  return { context, page: guest, name }
 }
 
 test("Ctrl/Cmd+Shift+D opens today's private daily note", async ({ page, browser }) => {
@@ -58,4 +59,31 @@ test("Ctrl/Cmd+Shift+D opens today's private daily note", async ({ page, browser
   } finally {
     await member.context.close()
   }
+})
+
+test("an owner opens a member's personal note read-only from the members page", async ({
+  page,
+  browser,
+}) => {
+  const member = await newMember(page, browser)
+  const note = await api<CreatedDoc>(member.page.request, "POST", "/api/docs/daily", {
+    date: "2026-02-03",
+  }).finally(() => member.context.close())
+
+  await page.goto("/admin/members")
+  await page.getByRole("button", { name: `Actions for ${member.name}`, exact: true }).click()
+  await page.getByRole("menuitem", { name: "Open personal notes", exact: true }).click()
+  const picker = page.getByRole("dialog")
+  await expect(picker.getByRole("listitem")).toHaveCount(1)
+  await picker.getByRole("link", { name: "2026-02-03", exact: true }).click()
+
+  await expect(page).toHaveURL(new RegExp(`/admin/docs/${note.id}$`))
+  await expect(
+    page.getByText("You are reading this personal note as an administrator. Access is logged.", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  const body = page.getByRole("textbox", { name: "2026-02-03" })
+  await expect(body).toContainText("Focus")
+  await expect(body).toHaveAttribute("contenteditable", "false")
 })

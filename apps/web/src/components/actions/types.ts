@@ -95,6 +95,7 @@ export type EntityTarget =
       readonly kind: "member"
       readonly member: Member
       readonly onOpenChannel?: (() => void) | undefined
+      readonly onOpenNotes?: (() => void) | undefined
       readonly onResetLink?: ((url: string) => void) | undefined
     }
   | {

@@ -250,6 +250,8 @@ export interface DocsReadsShape {
   readonly findDailyFolder: (scope: DailyScope) => Effect.Effect<DocRow | undefined>
   /** The live daily note of the scope for `date` (`YYYY-MM-DD`). */
   readonly findDailyNote: (scope: DailyScope, date: string) => Effect.Effect<DocRow | undefined>
+  /** The live private docs of a person: their "Daily notes" folder and notes. */
+  readonly listPersonalDocs: (ownerId: UserId) => Effect.Effect<ReadonlyArray<DocRow>>
   /** Whether the project keeps a shared daily note. */
   readonly projectDailyNotes: (projectId: ProjectId) => Effect.Effect<boolean>
   /** The person's time zone (`UTC` when unknown). */

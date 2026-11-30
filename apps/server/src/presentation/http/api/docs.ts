@@ -46,6 +46,7 @@ export const docsHandlers: GroupHandlers<"docs", ServerServices> = {
     docCommands.setDocProperties.execute({ docId: params.docId, ...payload }),
   openDaily: ({ payload }) => docDaily.openDailyNote(payload),
   adminRead: ({ params }) => docQueries.adminReadDoc(params.docId),
+  adminMemberDocs: ({ params }) => docQueries.adminMemberDocs(params.userId),
   dailySetting: ({ params }) => docDaily.projectDailyNoteSetting(params.projectId),
   setDailySetting: ({ params, payload }) =>
     docDaily.setProjectDailyNotes.execute({ projectId: params.projectId, ...payload }),

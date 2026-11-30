@@ -502,6 +502,8 @@ export const DocsReadsLive = Layer.effect(
           Effect.map(([row]) => row),
         ),
 
+      listPersonalDocs: (ownerId) => selectDocs(eq(docs.personalOwnerId, ownerId)),
+
       projectDailyNotes: (projectId) =>
         db
           .select({ enabled: projects.dailyNotes })
