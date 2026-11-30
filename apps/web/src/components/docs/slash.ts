@@ -34,6 +34,12 @@ interface SlashOptions {
   readonly onState: (state: SlashState | null) => void
 }
 
+/**
+ * The menu scrolls, so it lists every matching command; the cap only bounds a pathological list.
+ * (A cap below the editor's own command count hid its last commands until you typed a query.)
+ */
+export const MAX_ITEMS = 50
+
 const matches = (item: SlashItem, query: string) => {
   const needle = query.toLowerCase()
   return (
@@ -64,7 +70,8 @@ export const SlashCommand = Extension.create<SlashOptions, SlashStorage>({
         char: "/",
         allowSpaces: false,
         startOfLine: false,
-        items: ({ query }) => storage.items.filter((item) => matches(item, query)).slice(0, 12),
+        items: ({ query }) =>
+          storage.items.filter((item) => matches(item, query)).slice(0, MAX_ITEMS),
         command: ({ editor, range, props }) => props.run(editor, range),
         render: () => {
           let latest: SuggestionProps<SlashItem, SlashItem> | null = null
