@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import type { DocId } from "@audit/domain/ids"
 import { ErrorMessage, LoadingRows, PageHeader } from "../components/feedback.tsx"
-import { RichEditor } from "../components/task-panel/rich-editor.tsx"
+import { RichText } from "../components/rich-text/rich-text.tsx"
 import { callApi } from "../lib/api.ts"
 
 export const Route = createFileRoute("/_app/admin/docs/$docId")({
@@ -34,14 +34,7 @@ function AdminDocPage() {
       />
       {doc.isPending && <LoadingRows />}
       {doc.isError && <ErrorMessage error={doc.error} />}
-      {doc.data !== undefined && (
-        <RichEditor
-          key={doc.data.id}
-          value={doc.data.content}
-          editable={false}
-          label={doc.data.title}
-        />
-      )}
+      {doc.data !== undefined && <RichText key={doc.data.id} doc={doc.data.content} />}
     </>
   )
 }
