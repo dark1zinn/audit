@@ -165,6 +165,9 @@ test("typing [[ links another doc, and the chip opens it", async ({ page }) => {
     .first()
     .click()
 
+  // Live preview: the line holding the caret shows the link as its source; off it, as a chip.
+  await expect(editor).toContainText(`[[${target.title}]]`, { useInnerText: true })
+  await page.keyboard.press("Enter")
   const chip = editor.locator("a[data-link-chip]", { hasText: target.title }).first()
   await expect(chip).toBeVisible()
   await chip.click()
