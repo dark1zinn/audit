@@ -2237,6 +2237,10 @@ msgid "Embed a task"
 msgstr "Incorporar uma tarefa"
 
 #: ../../apps/web/src/components/docs/collab-editor.tsx
+msgid "Embed doc or section"
+msgstr "Incorporar documento ou seção"
+
+#: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "Embed task"
 msgstr "Incorporar tarefa"
 
@@ -2255,6 +2259,10 @@ msgstr "Modelo de embedding (opcional)"
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Embedding provider"
 msgstr "Provedor de embedding"
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "Embeds stop at three levels."
+msgstr "Incorporações param em três níveis."
 
 #: ../../apps/web/src/routes/_app.admin.email.tsx
 #: ../../apps/web/src/routes/_app.settings.security.tsx
@@ -2451,6 +2459,7 @@ msgid "Feed link turned off"
 msgstr "Link do feed desativado"
 
 #: ../../apps/web/src/components/graph/graph-canvas.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "File"
 msgstr "Arquivo"
@@ -3109,6 +3118,7 @@ msgid "Loading older messages…"
 msgstr "Carregando mensagens antigas…"
 
 #: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/components/docs/embed.tsx
 #: ../../apps/web/src/components/mentions/link-preview.tsx
 #: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
@@ -3912,6 +3922,10 @@ msgstr "Ainda não criado"
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Not enabled"
 msgstr "Não ativada"
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "Not found: {title}"
+msgstr "Não encontrado: {title}"
 
 #: ../../apps/web/src/components/actions/event-actions.ts
 msgid "Not going"
@@ -4841,6 +4855,7 @@ msgstr "Restrito"
 msgid "Restricted boundary"
 msgstr "Limite restrito"
 
+#: ../../apps/web/src/components/docs/embed.tsx
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
 #: ../../apps/web/src/components/mentions/link-preview.tsx
@@ -5691,6 +5706,10 @@ msgstr "O link atual do feed deixa de funcionar."
 msgid "The doc will be removed from the tree."
 msgstr "O documento será removido da árvore."
 
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "The embed could not be loaded."
+msgstr "Não foi possível carregar a incorporação."
+
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
 msgid "The end cannot be before the start."
 msgstr "O fim não pode ser antes do início."
@@ -5845,6 +5864,10 @@ msgstr "Este dispositivo"
 msgid "This diagram could not be drawn: {0}"
 msgstr "Não foi possível desenhar este diagrama: {0}"
 
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "This embed contains itself."
+msgstr "Esta incorporação contém a si mesma."
+
 #: ../../apps/web/src/components/actions/event-actions.ts
 msgid "This event"
 msgstr "Este evento"
@@ -5897,6 +5920,10 @@ msgstr "Este projeto é somente leitura. Desarquive-o para permitir alterações
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 #~ msgid "This removes the member's access to the workspace."
 #~ msgstr "Isso remove o acesso do membro ao espaço de trabalho."
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "This section is no longer in the doc."
+msgstr "Esta seção não está mais no documento."
 
 #: ../../apps/web/src/components/mentions/link-preview.tsx
 msgid "This section no longer exists."

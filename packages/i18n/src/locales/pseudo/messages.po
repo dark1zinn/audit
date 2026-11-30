@@ -2156,6 +2156,10 @@ msgid "Embed a task"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/collab-editor.tsx
+msgid "Embed doc or section"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "Embed task"
 msgstr ""
 
@@ -2173,6 +2177,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Embedding provider"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "Embeds stop at three levels."
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.email.tsx
@@ -2370,6 +2378,7 @@ msgid "Feed link turned off"
 msgstr ""
 
 #: ../../apps/web/src/components/graph/graph-canvas.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "File"
 msgstr ""
@@ -3016,6 +3025,7 @@ msgid "Loading older messages…"
 msgstr ""
 
 #: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/components/docs/embed.tsx
 #: ../../apps/web/src/components/mentions/link-preview.tsx
 #: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
@@ -3794,6 +3804,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Not enabled"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "Not found: {title}"
 msgstr ""
 
 #: ../../apps/web/src/components/actions/event-actions.ts
@@ -4670,6 +4684,7 @@ msgstr ""
 msgid "Restricted boundary"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/embed.tsx
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
 #: ../../apps/web/src/components/mentions/link-preview.tsx
@@ -5516,6 +5531,10 @@ msgstr ""
 msgid "The doc will be removed from the tree."
 msgstr ""
 
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "The embed could not be loaded."
+msgstr ""
+
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
 msgid "The end cannot be before the start."
 msgstr ""
@@ -5658,6 +5677,10 @@ msgstr ""
 msgid "This diagram could not be drawn: {0}"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "This embed contains itself."
+msgstr ""
+
 #: ../../apps/web/src/components/actions/event-actions.ts
 msgid "This event"
 msgstr ""
@@ -5701,6 +5724,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/project-settings/lifecycle-section.tsx
 msgid "This project is read-only. Unarchive it to allow changes again."
+msgstr ""
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "This section is no longer in the doc."
 msgstr ""
 
 #: ../../apps/web/src/components/mentions/link-preview.tsx

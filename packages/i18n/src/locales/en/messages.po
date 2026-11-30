@@ -2237,6 +2237,10 @@ msgid "Embed a task"
 msgstr "Embed a task"
 
 #: ../../apps/web/src/components/docs/collab-editor.tsx
+msgid "Embed doc or section"
+msgstr "Embed doc or section"
+
+#: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "Embed task"
 msgstr "Embed task"
 
@@ -2255,6 +2259,10 @@ msgstr "Embedding model (optional)"
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "Embedding provider"
 msgstr "Embedding provider"
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "Embeds stop at three levels."
+msgstr "Embeds stop at three levels."
 
 #: ../../apps/web/src/routes/_app.admin.email.tsx
 #: ../../apps/web/src/routes/_app.settings.security.tsx
@@ -2451,6 +2459,7 @@ msgid "Feed link turned off"
 msgstr "Feed link turned off"
 
 #: ../../apps/web/src/components/graph/graph-canvas.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "File"
 msgstr "File"
@@ -3109,6 +3118,7 @@ msgid "Loading older messages…"
 msgstr "Loading older messages…"
 
 #: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/components/docs/embed.tsx
 #: ../../apps/web/src/components/mentions/link-preview.tsx
 #: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
@@ -3916,6 +3926,10 @@ msgstr "Not created yet"
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Not enabled"
 msgstr "Not enabled"
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "Not found: {title}"
+msgstr "Not found: {title}"
 
 #: ../../apps/web/src/components/actions/event-actions.ts
 msgid "Not going"
@@ -4845,6 +4859,7 @@ msgstr "Restricted"
 msgid "Restricted boundary"
 msgstr "Restricted boundary"
 
+#: ../../apps/web/src/components/docs/embed.tsx
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
 #: ../../apps/web/src/components/mentions/link-preview.tsx
@@ -5695,6 +5710,10 @@ msgstr "The current feed link stops working."
 msgid "The doc will be removed from the tree."
 msgstr "The doc will be removed from the tree."
 
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "The embed could not be loaded."
+msgstr "The embed could not be loaded."
+
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
 msgid "The end cannot be before the start."
 msgstr "The end cannot be before the start."
@@ -5849,6 +5868,10 @@ msgstr "This device"
 msgid "This diagram could not be drawn: {0}"
 msgstr "This diagram could not be drawn: {0}"
 
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "This embed contains itself."
+msgstr "This embed contains itself."
+
 #: ../../apps/web/src/components/actions/event-actions.ts
 msgid "This event"
 msgstr "This event"
@@ -5901,6 +5924,10 @@ msgstr "This project is read-only. Unarchive it to allow changes again."
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 #~ msgid "This removes the member's access to the workspace."
 #~ msgstr "This removes the member's access to the workspace."
+
+#: ../../apps/web/src/components/docs/embed.tsx
+msgid "This section is no longer in the doc."
+msgstr "This section is no longer in the doc."
 
 #: ../../apps/web/src/components/mentions/link-preview.tsx
 msgid "This section no longer exists."
