@@ -1021,7 +1021,7 @@ msgstr "Acciones masivas"
 msgid "Bullet list"
 msgstr "Lista con viñetas"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Bulleted list"
 msgstr "Lista con viñetas"
 
@@ -1061,7 +1061,7 @@ msgstr "Ajustes del calendario"
 msgid "Calendars"
 msgstr "Calendarios"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Callout"
 msgstr "Destacado"
 
@@ -1208,7 +1208,7 @@ msgstr "Revisa tu correo"
 msgid "Checkbox"
 msgstr "Casilla"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 #: ../../apps/web/src/components/editor/rich-toolbar.tsx
 msgid "Checklist"
 msgstr "Lista de verificación"
@@ -1321,7 +1321,7 @@ msgstr "Cerrado: las personas solo se unen por invitación"
 msgid "Code"
 msgstr "Código"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Code block"
 msgstr "Bloque de código"
 
@@ -2013,7 +2013,7 @@ msgstr "Descartar"
 msgid "Display name"
 msgstr "Nombre para mostrar"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Divider"
 msgstr "Separador"
 
@@ -2301,11 +2301,11 @@ msgstr "Incrustar"
 msgid "Embed a task"
 msgstr "Incrustar una tarea"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Embed doc or section"
 msgstr "Incrustar documento o sección"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Embed task"
 msgstr "Incrustar tarea"
 
@@ -2541,7 +2541,7 @@ msgstr "Enlace del feed desactivado"
 msgid "File"
 msgstr "Archivo"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "File attachment"
 msgstr "Adjunto de archivo"
 
@@ -2740,15 +2740,15 @@ msgstr "Invitado"
 msgid "Heading"
 msgstr "Encabezado"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Heading 1"
 msgstr "Título 1"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Heading 2"
 msgstr "Título 2"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Heading 3"
 msgstr "Título 3"
 
@@ -2819,7 +2819,7 @@ msgstr "Si existe una cuenta con esa dirección, en camino llega un enlace para 
 msgid "If this address can sign up, we sent it an invite link. Open it to choose your password."
 msgstr "Si esta dirección puede registrarse, le enviamos un enlace de invitación. Ábralo para elegir su contraseña."
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Image"
 msgstr "Imagen"
 
@@ -4190,7 +4190,7 @@ msgstr "Número"
 msgid "Number of occurrences"
 msgstr "Número de ocurrencias"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 #: ../../apps/web/src/components/editor/rich-toolbar.tsx
 msgid "Numbered list"
 msgstr "Lista numerada"
@@ -4810,7 +4810,7 @@ msgstr "Añadir rápidamente una tarjeta en la columna del tablero"
 msgid "Quiet hours"
 msgstr "Horas de silencio"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Quote"
 msgstr "Cita"
 
@@ -5730,7 +5730,7 @@ msgstr "Sistema"
 msgid "System theme"
 msgstr "Tema del sistema"
 
-#: ../../apps/web/src/components/docs/collab-editor.tsx
+#: ../../apps/web/src/components/docs/slash-items.ts
 msgid "Table"
 msgstr "Tabla"
 

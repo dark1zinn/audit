@@ -32,7 +32,8 @@ import { uploadFile } from "../../lib/upload.ts"
 import { collabExtensions } from "./editor-extensions.ts"
 import type { TextSurface } from "./text-surface.ts"
 import { UnsavedSourceNotice } from "./unsaved-source.tsx"
-import { SlashCommand, type SlashItem, type SlashState } from "./slash.ts"
+import { SlashCommand, type SlashState } from "./slash.ts"
+import { docSlashItems } from "./slash-items.ts"
 import { SlashMenu } from "./slash-menu.tsx"
 import { anchorFor, CommentHighlight, type AnchorRange } from "./comments-anchor.ts"
 import { findTemplate } from "@audit/editor/templates"
@@ -255,125 +256,6 @@ const LiveEditor = (
     }
   }
 
-  const items: ReadonlyArray<SlashItem> = [
-    {
-      key: "h1",
-      title: t`Heading 1`,
-      keywords: ["h1", "title"],
-      run: (editor, range) =>
-        editor.chain().focus().deleteRange(range).setNode("heading", { level: 1 }).run(),
-    },
-    {
-      key: "h2",
-      title: t`Heading 2`,
-      keywords: ["h2"],
-      run: (editor, range) =>
-        editor.chain().focus().deleteRange(range).setNode("heading", { level: 2 }).run(),
-    },
-    {
-      key: "h3",
-      title: t`Heading 3`,
-      keywords: ["h3"],
-      run: (editor, range) =>
-        editor.chain().focus().deleteRange(range).setNode("heading", { level: 3 }).run(),
-    },
-    {
-      key: "bullets",
-      title: t`Bulleted list`,
-      keywords: ["ul", "list"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleBulletList().run(),
-    },
-    {
-      key: "numbers",
-      title: t`Numbered list`,
-      keywords: ["ol", "ordered"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
-    },
-    {
-      key: "tasks",
-      title: t`Checklist`,
-      keywords: ["todo", "check"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleTaskList().run(),
-    },
-    {
-      key: "quote",
-      title: t`Quote`,
-      keywords: ["blockquote"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleBlockquote().run(),
-    },
-    {
-      key: "code",
-      title: t`Code block`,
-      keywords: ["pre", "snippet"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
-    },
-    {
-      key: "divider",
-      title: t`Divider`,
-      keywords: ["hr", "line"],
-      run: (editor, range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
-    },
-    {
-      key: "table",
-      title: t`Table`,
-      keywords: ["grid"],
-      run: (editor, range) =>
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-          .run(),
-    },
-    {
-      key: "callout",
-      title: t`Callout`,
-      keywords: ["note", "info", "warning"],
-      run: (editor, range) =>
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .insertContent({
-            type: "callout",
-            attrs: { type: "info" },
-            content: [{ type: "paragraph" }],
-          })
-          .run(),
-    },
-    {
-      key: "image",
-      title: t`Image`,
-      keywords: ["picture", "upload"],
-      run: (_editor, range) => {
-        pendingFile.current = { range, accept: "image" }
-        imageInput.current?.click()
-      },
-    },
-    {
-      key: "file",
-      title: t`File attachment`,
-      keywords: ["upload", "attach"],
-      run: (_editor, range) => {
-        pendingFile.current = { range, accept: "file" }
-        fileInput.current?.click()
-      },
-    },
-    {
-      key: "task",
-      title: t`Embed task`,
-      keywords: ["ticket", "issue"],
-      run: (_editor, range) => setTaskDialog({ range }),
-    },
-    {
-      key: "embed",
-      title: t`Embed doc or section`,
-      keywords: ["transclude", "include", "note", "heading"],
-      // Types the trigger, so the ![[ picker opens with its doc, heading and block rows.
-      run: (editor, range) => editor.chain().focus().deleteRange(range).insertContent("![[").run(),
-    },
-  ]
-
   const picker = useMentionPicker()
   const tags = useTagPicker()
   const docTitle = useQuery(docQuery(docId)).data?.title ?? ""
@@ -500,8 +382,22 @@ const LiveEditor = (
       awareness.off("change", publish)
     }
   }, [provider, onPresence])
+  // Rebuilt after each render so titles follow the active language; the actions touch refs, so the
+  // list is built here rather than during render.
   useEffect(() => {
-    if (editor) Object.assign(editor.storage.slashCommand, { items })
+    if (!editor) return
+    const items = docSlashItems({
+      pickImage: (range) => {
+        pendingFile.current = { range, accept: "image" }
+        imageInput.current?.click()
+      },
+      pickFile: (range) => {
+        pendingFile.current = { range, accept: "file" }
+        fileInput.current?.click()
+      },
+      embedTask: (range) => setTaskDialog({ range }),
+    })
+    Object.assign(editor.storage.slashCommand, { items })
   })
 
   // Edits made before the first sync carry only this tab's Yjs id, which the server reads as a
