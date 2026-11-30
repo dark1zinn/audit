@@ -401,7 +401,7 @@
     content: "↳ ";
   }
 
-  /* Wikilinks: a chip with the target's title; dimmed while unresolved (no target id yet). */
+  /* An embed shown as a link (compact text): dimmed while unresolved (no target id yet). */
   .rich-text [data-wikilink] {
     border-radius: 0.3em;
     background: color-mix(in oklch, var(--brand) 10%, transparent);

@@ -9,11 +9,19 @@ import { MarkdownPaste } from "../editor/markdown-clipboard.ts"
 import { MarkdownShortcuts } from "../editor/markdown-shortcuts.ts"
 import { taskEmbedNode, fileAttachmentNode } from "./nodes.tsx"
 import { mentionNode } from "../mentions/mention-node.tsx"
+import { wikilinkNode } from "../mentions/wikilink-node.tsx"
 import { mathBlockNode, mathInlineNode } from "../blocks/math-node.tsx"
 import { MermaidPreview } from "../blocks/mermaid-preview.ts"
 
 /** Shared schema extensions with the web's React node views; Y.UndoManager replaces undo/redo. */
-const OVERRIDDEN = new Set(["mention", "taskEmbed", "fileAttachment", "mathInline", "mathBlock"])
+const OVERRIDDEN = new Set([
+  "mention",
+  "wikilink",
+  "taskEmbed",
+  "fileAttachment",
+  "mathInline",
+  "mathBlock",
+])
 
 /**
  * The `link` mark's web behaviour; the schema is unchanged, so the server reads the same documents.
@@ -44,6 +52,7 @@ export const baseExtensions = [
       return extension
     }),
   mentionNode,
+  wikilinkNode,
   taskEmbedNode,
   fileAttachmentNode,
   mathInlineNode,

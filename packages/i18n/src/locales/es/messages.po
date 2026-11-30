@@ -1500,6 +1500,7 @@ msgstr "No se pudo copiar"
 msgid "Could not copy the link"
 msgstr "No se pudo copiar el enlace"
 
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Could not create the doc"
 msgstr "No se pudo crear el documento"
@@ -1547,6 +1548,11 @@ msgstr "Cubre los elementos secundarios"
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
 msgid "Create"
 msgstr "Crear"
+
+#. placeholder {0}: attrs.title
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
+msgid "Create “{0}”"
+msgstr "Crear «{0}»"
 
 #: ../../apps/web/src/routes/_app._chat.chat.index.tsx
 msgid "Create a channel to start a conversation with your team."
@@ -1867,6 +1873,10 @@ msgstr "Eliminó un comentario"
 #: ../../apps/web/src/routes/_app.admin.retention.tsx
 msgid "Deleted file retention (days)"
 msgstr "Retención de archivos eliminados (días)"
+
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
+msgid "Deleted item"
+msgstr "Elemento eliminado"
 
 #: ../../apps/web/src/components/task-panel/activity.tsx
 msgid "Deleted the task"
@@ -3894,6 +3904,10 @@ msgstr "No configurado"
 msgid "not created yet"
 msgstr "aún no creado"
 
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
+msgid "Not created yet"
+msgstr "Aún no creado"
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Not enabled"
 msgstr "No activada"
@@ -4828,6 +4842,7 @@ msgstr "Límite restringido"
 
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
 msgid "Restricted item"
 msgstr "Elemento restringido"
 

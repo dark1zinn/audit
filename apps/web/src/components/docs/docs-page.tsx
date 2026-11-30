@@ -57,6 +57,7 @@ import { LocalGraphPane } from "../graph/local-graph-pane.tsx"
 import { NewDocDialog } from "./new-doc-dialog.tsx"
 import { commentsQuery, docQuery, docTreeQuery } from "./queries.ts"
 import { headingsFromDoc } from "./outline.ts"
+import { scrollToAnchor } from "./anchor-scroll.ts"
 import { DailyNoteButton, dailySettingQuery, todayIn } from "./daily-note.tsx"
 
 interface DocsWorkspaceProps {
@@ -72,6 +73,9 @@ interface DocsWorkspaceProps {
   /** Heading to scroll the main doc to once it loads (route search `heading`). */
   readonly heading?: string | undefined
   readonly onHeadingDone?: (() => void) | undefined
+  /** Heading or block id to scroll the main doc to once it loads (route search `anchor`). */
+  readonly anchor?: string | undefined
+  readonly onAnchorDone?: (() => void) | undefined
   /** Id of a new-doc request from elsewhere (for example the command palette). */
   readonly newRequest?: string | undefined
 }
@@ -108,6 +112,8 @@ export const DocsWorkspace = ({
   template,
   heading,
   onHeadingDone,
+  anchor,
+  onAnchorDone,
   newRequest,
 }: DocsWorkspaceProps) => {
   const { t } = useLingui()
@@ -216,6 +222,24 @@ export const DocsWorkspace = ({
       editor.off("update", onUpdate)
     }
   }, [editor, heading, onHeadingDone])
+
+  // A wikilink to a heading or block: scroll to it once the doc's content has arrived.
+  useEffect(() => {
+    if (editor === null || anchor === undefined) return
+    const jump = () => {
+      if (!scrollToAnchor(editor.view.dom, anchor)) return false
+      onAnchorDone?.()
+      return true
+    }
+    if (jump()) return
+    const onUpdate = () => {
+      if (jump()) editor.off("update", onUpdate)
+    }
+    editor.on("update", onUpdate)
+    return () => {
+      editor.off("update", onUpdate)
+    }
+  }, [editor, anchor, onAnchorDone])
 
   const openSide = (id: DocId) => {
     if (id === docId) return
@@ -392,8 +416,8 @@ export const DocsWorkspace = ({
         reading={reading}
         onReadingChange={(next) => setTabReading(docId, next)}
         onEditor={setEditor}
-        onSelectionComment={(anchor, quote) => {
-          setPending({ ...anchor, quote })
+        onSelectionComment={(selection, quote) => {
+          setPending({ ...selection, quote })
           setRightTab("comments")
         }}
         onNewSubDoc={() =>

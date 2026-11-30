@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_app/docs/$docId")({
 
 function WorkspaceDocPage() {
   const { docId } = Route.useParams()
-  const { template, split, heading } = Route.useSearch()
+  const { template, split, heading, anchor } = Route.useSearch()
   const navigate = Route.useNavigate()
   return (
     <DocsWorkspace
@@ -21,6 +21,10 @@ function WorkspaceDocPage() {
       heading={heading}
       onHeadingDone={() =>
         void navigate({ search: (prev) => ({ ...prev, heading: undefined }), replace: true })
+      }
+      anchor={anchor}
+      onAnchorDone={() =>
+        void navigate({ search: (prev) => ({ ...prev, anchor: undefined }), replace: true })
       }
       split={split as DocId | undefined}
       onSplitChange={(next) => void navigate({ search: (prev) => ({ ...prev, split: next }) })}

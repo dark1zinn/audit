@@ -42,6 +42,7 @@ import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-
 import { useWikilinkPicker, WikilinkPickerMenu } from "../mentions/wikilink-picker-menu.tsx"
 import { TagInput } from "../tags/tag-input.ts"
 import { TagPickerMenu, useTagPicker } from "../tags/tag-picker.tsx"
+import { WikilinkScopeContext } from "../mentions/wikilink-chip.tsx"
 import { WikilinkInput } from "../mentions/wikilink-query.ts"
 import { anchorsQuery, docQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
@@ -559,7 +560,9 @@ const LiveEditor = (
         aria-hidden="true"
         onChange={pickFile}
       />
-      <EditorContent editor={editor} />
+      <WikilinkScopeContext value={{ docId, canResolve: writable }}>
+        <EditorContent editor={editor} />
+      </WikilinkScopeContext>
       {slash !== null && <SlashMenu state={slash} />}
       <MentionPickerMenu picker={picker} />
       <WikilinkPickerMenu picker={wikilink} />

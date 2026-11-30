@@ -7,6 +7,7 @@ import { attr, childrenOf, isJsonNode, stringAttr, type JsonNode } from "@audit/
 import { markdownToJson } from "@audit/editor/markdown"
 import { followLink, linkTarget } from "../../lib/links.ts"
 import { EntityChip } from "../mentions/entity-chip.tsx"
+import { WikilinkChip } from "../mentions/wikilink-chip.tsx"
 import { FileAttachmentCard, TaskEmbedCard } from "../docs/nodes.tsx"
 import { MathTex } from "../blocks/math.tsx"
 import { MermaidDiagram } from "../blocks/mermaid.tsx"
@@ -311,9 +312,16 @@ function renderNode(node: JsonNode, context: Context, key: string): ReactNode {
       return <MathTex key={key} latex={stringAttr(node, "latex")} display />
     case "wikilink":
       return (
-        <span key={key} data-wikilink="" {...targetAttrs(node)}>
-          {stringAttr(node, "alias") || stringAttr(node, "title")}
-        </span>
+        <WikilinkChip
+          key={key}
+          attrs={{
+            targetType: stringAttr(node, "targetType", "doc"),
+            targetId: stringAttr(node, "targetId") || null,
+            anchor: stringAttr(node, "anchor") || null,
+            alias: stringAttr(node, "alias") || null,
+            title: stringAttr(node, "title"),
+          }}
+        />
       )
     case "embed":
       return context.variant === "compact" ? (

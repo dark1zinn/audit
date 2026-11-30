@@ -1,7 +1,8 @@
 import "../../../test/dom.ts"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Editor, type JSONContent } from "@tiptap/core"
-import { cleanup } from "@testing-library/react"
+import { cleanup, waitFor } from "@testing-library/react"
+import { EditorContent, useEditor } from "@tiptap/react"
 import { markdownToJson } from "@audit/editor/markdown"
 import { sanitizeRichDoc } from "@audit/editor/sanitize"
 import { serveApi } from "../../../test/api.ts"
@@ -47,8 +48,8 @@ const expectDialect = (root: Element) => {
   expect(root.querySelector("section[data-footnotes] [data-footnote]")?.textContent).toBe(
     "The footnote text.",
   )
-  expect(root.querySelector("[data-wikilink]")?.textContent).toBe("the roadmap")
-  expect(root.querySelector("[data-wikilink]")?.hasAttribute("targetid")).toBe(false)
+  // An unresolved wikilink: a dimmed chip with its alias.
+  expect(root.querySelector("[data-link-chip][data-unresolved]")?.textContent).toBe("the roadmap")
   expect(root.querySelector('[data-tag][data-path="area/sub-tag"]')?.textContent).toBe(
     "#area/sub-tag",
   )
@@ -72,12 +73,17 @@ describe("the dialect O1 imports renders on every surface", () => {
     expectDialect(view.container.querySelector(".rich-text") ?? document.body)
   })
 
-  test("in the editor", () => {
-    const element = document.createElement("div")
-    document.body.append(element)
-    const editor = new Editor({ element, extensions: baseExtensions, content: doc as JSONContent })
-    editors.push(editor)
-    expectDialect(editor.view.dom)
+  // Rendered by React like the app's editors, so node views (the wikilink chip) render.
+  function DialectEditor() {
+    const editor = useEditor({ extensions: baseExtensions, content: doc as JSONContent })
+    return <EditorContent editor={editor} />
+  }
+
+  test("in the editor", async () => {
+    const view = await renderWithProviders(<DialectEditor />)
+    const root = () => view.container.querySelector(".ProseMirror")
+    await waitFor(() => expect(root()?.querySelector("[data-link-chip]")).not.toBeNull())
+    expectDialect(root() ?? document.body)
   })
 
   test("typing ==text== highlights it", async () => {

@@ -1440,6 +1440,7 @@ msgstr ""
 msgid "Could not copy the link"
 msgstr ""
 
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Could not create the doc"
 msgstr ""
@@ -1486,6 +1487,11 @@ msgstr ""
 
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
 msgid "Create"
+msgstr ""
+
+#. placeholder {0}: attrs.title
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
+msgid "Create “{0}”"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app._chat.chat.index.tsx
@@ -1797,6 +1803,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.retention.tsx
 msgid "Deleted file retention (days)"
+msgstr ""
+
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
+msgid "Deleted item"
 msgstr ""
 
 #: ../../apps/web/src/components/task-panel/activity.tsx
@@ -3785,6 +3795,10 @@ msgstr ""
 msgid "not created yet"
 msgstr ""
 
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
+msgid "Not created yet"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Not enabled"
 msgstr ""
@@ -4665,6 +4679,7 @@ msgstr ""
 
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
+#: ../../apps/web/src/components/mentions/wikilink-chip.tsx
 msgid "Restricted item"
 msgstr ""
 
