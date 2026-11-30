@@ -2,17 +2,35 @@ import { useLingui } from "@lingui/react/macro"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import { FileText, Lock } from "lucide-react"
-import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react"
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react"
 import { toast } from "sonner"
 import type { EntityRef } from "@audit/domain/docs/schema"
 import type { DocId, EntityId } from "@audit/domain/ids"
 import { Button } from "@audit/ui/components/ui/button.tsx"
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@audit/ui/components/ui/hover-card.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "@audit/ui/components/ui/popover.tsx"
 import { callApi } from "../../lib/api.ts"
-import { entityHref } from "../../lib/entity-links.ts"
+import { docAnchorHref, entityHref } from "../../lib/entity-links.ts"
 import { anchorBlockId, scrollToAnchor } from "../docs/anchor-scroll.ts"
 import { anchorsQuery, entityRefQuery } from "../docs/queries.ts"
 import { ICON_BY_TYPE } from "./entity-chip.tsx"
+
+// Loaded on first hover: the preview renders rich text, whose renderer shows this chip.
+const LinkPreview = lazy(() =>
+  import("./link-preview.tsx").then((module) => ({ default: module.LinkPreview })),
+)
 
 /** The doc a wikilink is shown in, and whether its viewer may resolve links in it. */
 export interface WikilinkScope {
@@ -163,9 +181,9 @@ function ResolvedChip({
   }
   const href =
     isDoc && attrs.anchor !== null
-      ? `${base}?anchor=${encodeURIComponent(anchorBlockId(attrs.anchor))}`
+      ? docAnchorHref(live.id, live.projectKey ?? null, attrs.anchor)
       : base
-  return (
+  const link = (
     <a
       href={href}
       className={LINK}
@@ -182,6 +200,17 @@ function ResolvedChip({
     >
       {content}
     </a>
+  )
+  if (!isDoc) return link
+  return (
+    <HoverCard openDelay={400}>
+      <HoverCardTrigger asChild>{link}</HoverCardTrigger>
+      <HoverCardContent className="w-80 text-sm">
+        <Suspense fallback={null}>
+          <LinkPreview docId={targetId as DocId} anchor={attrs.anchor} />
+        </Suspense>
+      </HoverCardContent>
+    </HoverCard>
   )
 }
 

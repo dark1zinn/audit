@@ -9,6 +9,13 @@ export const taskHref = (projectKey: string, number: number | string) =>
 export const docHref = (id: string, projectKey: string | null) =>
   projectKey === null ? `/docs/${id}` : `/p/${projectKey}/docs/${id}`
 
+/**
+ * Route for a heading or block of a doc (`anchor`: a heading id, or `^` and a block id): the doc
+ * page scrolls to the block once the doc has loaded.
+ */
+export const docAnchorHref = (id: string, projectKey: string | null, anchor: string) =>
+  `${docHref(id, projectKey)}?anchor=${encodeURIComponent(anchor.startsWith("^") ? anchor.slice(1) : anchor)}`
+
 /** Route for a channel. */
 export const channelHref = (channelId: string) => `/c/${channelId}`
 

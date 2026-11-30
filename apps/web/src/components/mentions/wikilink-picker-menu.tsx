@@ -189,8 +189,7 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
             (hit, at, all) =>
               hit.match === "alias" &&
               !hits.some((listed) => listed.entityId === hit.docId) &&
-              all.findIndex((other) => other.match === "alias" && other.docId === hit.docId) ===
-                at,
+              all.findIndex((other) => other.match === "alias" && other.docId === hit.docId) === at,
           )
           .slice(0, ALIAS_ROWS)
           .map((hit) => ({

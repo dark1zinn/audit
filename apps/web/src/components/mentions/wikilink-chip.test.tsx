@@ -5,7 +5,7 @@ import { StarterKit } from "@tiptap/starter-kit"
 import { EditorContent, useEditor } from "@tiptap/react"
 import type { ReactNode } from "react"
 import { Schema } from "effect"
-import { DocAnchor, EntityRef } from "@audit/domain/docs/schema"
+import { DocAnchor, DocPreview, EntityRef } from "@audit/domain/docs/schema"
 import type { DocId } from "@audit/domain/ids"
 import { apiRequests, serveApi } from "../../../test/api.ts"
 import { renderWithProviders } from "../../../test/render.tsx"
@@ -15,6 +15,7 @@ const { wikilinkNode } = await import("./wikilink-node.tsx")
 
 const encodeRefs = Schema.encodeSync(Schema.Record(Schema.String, EntityRef))
 const encodeAnchors = Schema.encodeSync(Schema.Array(DocAnchor))
+const encodePreview = Schema.encodeSync(DocPreview)
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 const roadmap = id(1)
@@ -46,6 +47,26 @@ const serve = () =>
         encodeAnchors([
           { anchorId: "goals1", kind: "heading", text: "Goals, revised", position: 0 },
         ]),
+      )
+    }
+    if (url.pathname === `/api/docs/${roadmap}/preview`) {
+      expect(url.searchParams.get("anchor")).toBe("goals1")
+      return Response.json(
+        encodePreview({
+          docId: roadmap as DocId,
+          title: "Roadmap 2027",
+          content: {
+            type: "doc",
+            content: [
+              {
+                type: "heading",
+                attrs: { level: 2 },
+                content: [{ type: "text", text: "Goals, revised" }],
+              },
+              { type: "paragraph", content: [{ type: "text", text: "Ship the beta in May" }] },
+            ],
+          },
+        }),
       )
     }
     if (url.pathname === `/api/docs/${current}/links/resolve`) {
@@ -90,6 +111,15 @@ describe("WikilinkChip", () => {
     expect(view.router.state.location.search).toEqual({ anchor: "goals1" })
   })
 
+  test("hovering a doc link previews the linked section", async () => {
+    const view = await renderWithProviders(
+      <WikilinkChip attrs={link({ targetId: roadmap, title: "Roadmap", anchor: "goals1" })} />,
+    )
+    const chip = await view.findByRole("link", { name: "Roadmap 2027 › Goals, revised" })
+    fireEvent.focus(chip)
+    expect(await within(document.body).findByText("Ship the beta in May")).toBeTruthy()
+  })
+
   test("an alias replaces the title", async () => {
     const view = await renderWithProviders(
       <WikilinkChip attrs={link({ targetId: roadmap, title: "Roadmap", alias: "the plan" })} />,
@@ -106,7 +136,9 @@ describe("WikilinkChip", () => {
     expect(await view.findByText("Restricted item")).toBeTruthy()
     expect(view.container.textContent).not.toContain("Acquisition")
     expect(view.queryByRole("link")).toBeNull()
-    expect(apiRequests.some((request) => request.url.pathname.endsWith("/anchors"))).toBe(false)
+    expect(apiRequests.some((request) => /\/(anchors|preview)$/.test(request.url.pathname))).toBe(
+      false,
+    )
   })
 
   test("a link to a heading of the same doc scrolls to it in place", async () => {

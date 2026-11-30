@@ -12,6 +12,8 @@ import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound } from "@audit/domain/errors"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { RichDoc } from "@audit/domain/tasks/schema"
+import { sliceSection } from "@audit/editor/section"
+import { EMPTY_DOC } from "@audit/editor/ydoc"
 import { Effect, Schema } from "effect"
 import { Authz } from "../authz.ts"
 import { writeTrail } from "../trail.ts"
@@ -143,6 +145,33 @@ export const adminMemberDocs = (userId: UserId) =>
  * The doc's headings and blocks a link can point at, for anchor autocomplete and live heading
  * titles. A doc the caller may not read answers `NotFound`, like a missing one.
  */
+/** Most top-level blocks a preview shows: the start of a doc, or of a long section. */
+export const PREVIEW_BLOCKS = 8
+
+/**
+ * A link's hover preview: the doc's title and the section `anchor` names (a heading with the
+ * blocks up to the next heading of its level or higher, or one block), or the start of the doc
+ * without an anchor; at most `PREVIEW_BLOCKS` blocks. A doc the caller may not read answers
+ * `NotFound`, like a missing one.
+ */
+export const previewDoc = (docId: DocId, anchor: string | null) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    yield* authz.requireOn("doc.read", docId)
+    const reads = yield* DocsReads
+    const row = yield* reads.findDocContent(docId)
+    if (row === undefined) return yield* new NotFound({ entity: "doc", id: docId })
+    const section = sliceSection(row.content ?? EMPTY_DOC, anchor)
+    return {
+      docId,
+      title: row.title,
+      content:
+        section === null
+          ? null
+          : { type: "doc", content: (section.content ?? []).slice(0, PREVIEW_BLOCKS) },
+    }
+  })
+
 export const listAnchors = (docId: DocId) =>
   Effect.gen(function* () {
     const authz = yield* Authz

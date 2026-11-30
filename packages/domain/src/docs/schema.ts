@@ -319,6 +319,23 @@ export const DocAnchor = Schema.Struct({
 })
 export type DocAnchor = typeof DocAnchor.Type
 
+export const DocPreviewQuery = Schema.Struct({
+  /** A heading id, or `^` and a block id; omitted for the start of the doc. */
+  anchor: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
+})
+export type DocPreviewQuery = typeof DocPreviewQuery.Type
+
+/**
+ * What a link's hover card shows: the doc's live title and the linked section (a heading and its
+ * blocks, one block, or the start of the doc), capped; `null` when the anchor is gone.
+ */
+export const DocPreview = Schema.Struct({
+  docId: DocId,
+  title: Schema.String,
+  content: Schema.NullOr(RichDoc),
+})
+export type DocPreview = typeof DocPreview.Type
+
 /** Links the title an unresolved `[[Title]]` names: an existing doc, or a new one. */
 export const ResolveDocLinkInput = Schema.Struct({ title: DocTitle })
 export type ResolveDocLinkInput = typeof ResolveDocLinkInput.Type

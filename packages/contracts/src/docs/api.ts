@@ -16,6 +16,8 @@ import {
   DocAccessInput,
   DocAnchor,
   DocComment,
+  DocPreview,
+  DocPreviewQuery,
   DocDetail,
   DocNode,
   DocRevokeInput,
@@ -275,6 +277,15 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.get("anchors", "/api/docs/:docId/anchors", {
       ...docParams,
       success: Schema.Array(DocAnchor),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /** A link's hover preview: the doc's title and the linked section, read with the caller's access. */
+    HttpApiEndpoint.get("preview", "/api/docs/:docId/preview", {
+      ...docParams,
+      query: DocPreviewQuery,
+      success: DocPreview,
       error: CommandErrors,
     }),
   )

@@ -3109,6 +3109,7 @@ msgid "Loading older messages…"
 msgstr "Loading older messages…"
 
 #: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/components/mentions/link-preview.tsx
 #: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "Loading…"
@@ -4846,6 +4847,7 @@ msgstr "Restricted boundary"
 
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
+#: ../../apps/web/src/components/mentions/link-preview.tsx
 #: ../../apps/web/src/components/mentions/wikilink-chip.tsx
 msgid "Restricted item"
 msgstr "Restricted item"
@@ -5899,6 +5901,10 @@ msgstr "This project is read-only. Unarchive it to allow changes again."
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 #~ msgid "This removes the member's access to the workspace."
 #~ msgstr "This removes the member's access to the workspace."
+
+#: ../../apps/web/src/components/mentions/link-preview.tsx
+msgid "This section no longer exists."
+msgstr "This section no longer exists."
 
 #: ../../apps/web/src/components/board/board-mutations.ts
 msgid "This task changed elsewhere. Reload and try again."

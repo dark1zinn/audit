@@ -124,14 +124,12 @@ describe("doc compaction", () => {
       database,
       member.actor,
     )(
-      compactDocs
-        .execute({})
-        .pipe(
-          Effect.provideService(LiveDocuments, {
-            isOpen: () => false,
-            updateLinks: () => Effect.void,
-          }),
-        ),
+      compactDocs.execute({}).pipe(
+        Effect.provideService(LiveDocuments, {
+          isOpen: () => false,
+          updateLinks: () => Effect.void,
+        }),
+      ),
     )
     expect(Exit.isFailure(exit)).toBe(true)
   })

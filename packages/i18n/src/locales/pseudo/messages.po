@@ -310,10 +310,6 @@ msgid "A tamper-evident record of changes in this workspace."
 msgstr ""
 
 #: ../../apps/web/src/components/docs/source/source-editor.tsx
-#~ msgid "A version could not be saved first, so your changes are not saved yet. Retrying…"
-#~ msgstr ""
-
-#: ../../apps/web/src/components/docs/source/source-editor.tsx
 msgid "A version could not be saved first, so your changes are not saved yet. They are kept; retrying…"
 msgstr ""
 
@@ -2421,10 +2417,6 @@ msgid "Find a document by title, alias or heading; tag:area/sub keeps tagged doc
 msgstr ""
 
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
-#~ msgid "Find a document by title, alias or heading."
-#~ msgstr ""
-
-#: ../../apps/web/src/components/docs/quick-switcher.tsx
 msgid "Find a document…"
 msgstr ""
 
@@ -3024,6 +3016,7 @@ msgid "Loading older messages…"
 msgstr ""
 
 #: ../../apps/web/src/components/board/board-column.tsx
+#: ../../apps/web/src/components/mentions/link-preview.tsx
 #: ../../apps/web/src/routes/_app.p.$key.list.tsx
 #: ../../apps/web/src/routes/_app.projects.index.tsx
 msgid "Loading…"
@@ -4679,6 +4672,7 @@ msgstr ""
 
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 #: ../../apps/web/src/components/mentions/entity-chip.tsx
+#: ../../apps/web/src/components/mentions/link-preview.tsx
 #: ../../apps/web/src/components/mentions/wikilink-chip.tsx
 msgid "Restricted item"
 msgstr ""
@@ -5707,6 +5701,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/project-settings/lifecycle-section.tsx
 msgid "This project is read-only. Unarchive it to allow changes again."
+msgstr ""
+
+#: ../../apps/web/src/components/mentions/link-preview.tsx
+msgid "This section no longer exists."
 msgstr ""
 
 #: ../../apps/web/src/components/board/board-mutations.ts
