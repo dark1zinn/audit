@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@audit/ui/components/ui/dialog.tsx"
 import { Kbd, KbdGroup } from "@audit/ui/components/ui/kbd.tsx"
-import { modKey } from "../lib/platform.ts"
+import { isMacPlatform, modKey } from "../lib/platform.ts"
 import {
   setShortcutsHelpOpen,
   toggleShortcutsHelp,
@@ -84,6 +84,10 @@ export function ShortcutsHelp() {
             />
             <ShortcutRow keys={[`${modKey()}+E`]} label={t`Switch between reading and editing`} />
             <ShortcutRow keys={[`${modKey()}+.`]} label={t`Focus mode`} />
+            <ShortcutRow
+              keys={isMacPlatform() ? ["⌘+Alt+[", "⌘+Alt+]"] : ["Ctrl+Shift+[", "Ctrl+Shift+]"]}
+              label={t`Fold or unfold the section at the cursor`}
+            />
             <ShortcutRow keys={["[["]} label={t`Link to another doc or task`} />
             <ShortcutRow keys={["@"]} label={t`Mention a person`} />
             <ShortcutRow keys={["/"]} label={t`Open editor commands`} />

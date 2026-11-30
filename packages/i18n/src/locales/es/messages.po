@@ -2608,6 +2608,10 @@ msgstr "Modo enfoque"
 msgid "Fold {label}"
 msgstr "Plegar {label}"
 
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Fold or unfold the section at the cursor"
+msgstr "Plegar o desplegar la sección donde está el cursor"
+
 #: ../../apps/web/src/components/graph/global-graph.tsx
 msgid "Folder"
 msgstr "Carpeta"

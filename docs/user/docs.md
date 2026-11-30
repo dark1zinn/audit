@@ -54,10 +54,11 @@ Escape cancels, and saving an empty source removes the formula. A formula with a
 source in red with the error, and the rest of the document still renders.
 
 Headings and foldable callouts (`> [!note]+`, or `-` to start folded) fold: use the arrow next to
-a heading or at the top right of a callout, or press Ctrl/⌘+. to fold or unfold the section the
-cursor is in. A folded heading hides everything up to the next heading of the same or a higher
-level. Folds are yours alone: they are remembered on this device for each document, reading mode
-keeps them, and nobody else's view changes.
+a heading or at the top right of a callout, or press Ctrl+Shift+[ to fold and Ctrl+Shift+] to
+unfold the section the cursor is in (⌘+Alt+[ and ⌘+Alt+] on a Mac). A folded heading hides
+everything up to the next heading of the same or a higher level. Folds are yours alone: they are
+remembered on this device for each document, reading mode keeps them, and nobody else's view
+changes.
 
 ### Live preview
 

@@ -114,6 +114,13 @@ test("a heading's fold toggle sits in the gutter, outside the heading's name, an
   const heading = editor.getByRole("heading", { name: "Risks", exact: true })
   await expect(heading).toBeVisible()
   const body = editor.getByText("risk one", { exact: true })
+  // Editing: Ctrl+Shift+[ folds the section around the caret, Ctrl+Shift+] unfolds it.
+  await page.keyboard.press("Control+Shift+BracketLeft")
+  await expect(body).toBeHidden()
+  await page.keyboard.press("Control+Shift+BracketRight")
+  await expect(body).toBeVisible()
+  // Folding left the caret on the heading; off its line, live preview draws it without `##`.
+  await page.keyboard.press("ArrowDown")
   // The toggle is drawn beside the heading, in the gutter.
   const toggle = editor.getByRole("button", { name: "Fold Risks", exact: true })
   const [toggleBox, headingBox] = await Promise.all([toggle.boundingBox(), heading.boundingBox()])

@@ -1,8 +1,9 @@
-import { Extension } from "@tiptap/core"
+import { Extension, type Editor } from "@tiptap/core"
 import { t } from "@lingui/core/macro"
 import type { Node as PmNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from "@tiptap/pm/state"
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view"
+import { isMacPlatform } from "../../lib/platform.ts"
 
 /**
  * Fold state of one document for one person: block key → folded. Kept in this browser's
@@ -216,11 +217,22 @@ export interface FoldingOptions {
   readonly storageKey: string | null
 }
 
+/** Folds (`true`) or unfolds the block around the caret: the fold shortcuts. */
+const setCurrent =
+  (folded: boolean) =>
+  ({ editor }: { editor: Editor }) => {
+    const block = currentFoldable(editor.state)
+    if (block === undefined) return false
+    return editor.commands.command(({ tr }) => foldInto(tr, block.key, folded))
+  }
+
 /**
- * Folding for headings and foldable callouts. Each has a toggle; Mod-. folds or unfolds the
- * section around the caret (its callout, else its heading). Fold state belongs to the reader: it
- * lives in plugin state and localStorage, never in the document, so it works the same in reading
- * mode and is never shared with co-editors. A callout's stored `folded` is only its default.
+ * Folding for headings and foldable callouts. Each has a toggle; Ctrl+Shift+[ folds and
+ * Ctrl+Shift+] unfolds the section around the caret (its callout, else its heading), or ⌘+Alt+[
+ * and ⌘+Alt+] on Apple platforms, where ⌘+Shift+[ and ] switch browser tabs (the keys VS Code
+ * uses). Fold state belongs to the reader: it lives in plugin state and localStorage, never in the
+ * document, so it works the same in reading mode and is never shared with co-editors. A callout's
+ * stored `folded` is only its default.
  */
 export const Folding = Extension.create<FoldingOptions>({
   name: "folding",
@@ -249,13 +261,7 @@ export const Folding = Extension.create<FoldingOptions>({
     ]
   },
   addKeyboardShortcuts() {
-    return {
-      "Mod-.": ({ editor }) => {
-        const block = currentFoldable(editor.state)
-        if (block === undefined) return false
-        const folded = !isFolded(key.getState(editor.state) ?? {}, block)
-        return editor.commands.command(({ tr }) => foldInto(tr, block.key, folded))
-      },
-    }
+    const prefix = isMacPlatform() ? "Mod-Alt" : "Ctrl-Shift"
+    return { [`${prefix}-[`]: setCurrent(true), [`${prefix}-]`]: setCurrent(false) }
   },
 })

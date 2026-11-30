@@ -2523,6 +2523,10 @@ msgstr ""
 msgid "Fold {label}"
 msgstr ""
 
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Fold or unfold the section at the cursor"
+msgstr ""
+
 #: ../../apps/web/src/components/graph/global-graph.tsx
 msgid "Folder"
 msgstr ""

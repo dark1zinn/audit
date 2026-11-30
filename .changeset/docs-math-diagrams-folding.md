@@ -6,4 +6,4 @@ Docs, descriptions, comments and chat render TeX formulas with KaTeX: type `$x^2
 
 Fenced `mermaid` code blocks in docs and descriptions show their diagram (Mermaid in strict mode, labels as plain SVG text, output sanitised); move the caret into the block or press **Edit diagram source** to edit it. Chat keeps them as code. Mermaid loads only when a diagram is shown.
 
-Headings and foldable callouts in docs fold and unfold (arrow toggle, or Ctrl/⌘+. for the section around the cursor). Fold state is per person and per document, kept on the device rather than in the shared document, and reading mode respects it.
+Headings and foldable callouts in docs fold and unfold (arrow toggle, or Ctrl+Shift+[ to fold and Ctrl+Shift+] to unfold the section around the cursor; ⌘+Alt+[ and ⌘+Alt+] on a Mac). Fold state is per person and per document, kept on the device rather than in the shared document, and reading mode respects it.

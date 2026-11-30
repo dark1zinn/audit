@@ -84,10 +84,16 @@ const positionIn = (editor: Editor, value: string) => {
   return found
 }
 
-/** Presses Ctrl+. on the editor, as the keyboard does (Mod is Ctrl off macOS). */
-const pressFold = (editor: Editor) =>
+/** Presses Ctrl+Shift+[ (fold) or Ctrl+Shift+] (unfold) on the editor, as off macOS. */
+const pressFold = (editor: Editor, key: "[" | "]") =>
   editor.view.dom.dispatchEvent(
-    new KeyboardEvent("keydown", { key: ".", ctrlKey: true, bubbles: true, cancelable: true }),
+    new KeyboardEvent("keydown", {
+      key,
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
   )
 
 describe("folding", () => {
@@ -150,7 +156,7 @@ describe("folding", () => {
     expect(calloutFold(other)).toBe("closed")
   })
 
-  test("Mod-. folds the section around the caret and keeps the caret visible", () => {
+  test("Ctrl+Shift+[ folds the section around the caret, keeping the caret visible; ] unfolds", () => {
     const editor = open()
     act(() => {
       // Inside "risk one".
@@ -158,22 +164,27 @@ describe("folding", () => {
     })
     expect(editor.state.selection.$from.parent.textContent).toBe("risk one")
     act(() => {
-      pressFold(editor)
+      pressFold(editor, "[")
     })
     expect(visible(editor)).toEqual(["Plan", "intro", "Risks", "Budget", "money"])
     expect(editor.state.selection.$from.parent.textContent).toBe("Risks")
+    // Folding again leaves it folded; only ] unfolds.
     act(() => {
-      pressFold(editor)
+      pressFold(editor, "[")
+    })
+    expect(visible(editor)).toEqual(["Plan", "intro", "Risks", "Budget", "money"])
+    act(() => {
+      pressFold(editor, "]")
     })
     expect(visible(editor)).toHaveLength(7)
   })
 
-  test("Mod-. inside a foldable callout folds the callout, not the section", () => {
+  test("Ctrl+Shift+[ inside a foldable callout folds the callout, not the section", () => {
     const editor = open(KEY)
     toggle(editor, "Details")
     act(() => {
       editor.commands.setTextSelection(positionIn(editor, "hidden by default"))
-      pressFold(editor)
+      pressFold(editor, "[")
     })
     expect(calloutFold(editor)).toBe("closed")
     expect(visible(editor)).toHaveLength(7)

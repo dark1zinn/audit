@@ -2608,6 +2608,10 @@ msgstr "Focus mode"
 msgid "Fold {label}"
 msgstr "Fold {label}"
 
+#: ../../apps/web/src/components/shortcuts-help.tsx
+msgid "Fold or unfold the section at the cursor"
+msgstr "Fold or unfold the section at the cursor"
+
 #: ../../apps/web/src/components/graph/global-graph.tsx
 msgid "Folder"
 msgstr "Folder"
