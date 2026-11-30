@@ -61,6 +61,14 @@ export default defineConfig({
         text: "Decisions",
         items: [
           { text: "0001 Bun dependency check", link: "/decisions/0001-bun-dependency-check" },
+          {
+            text: "0002 Hono and a layered architecture",
+            link: "/decisions/0002-hono-layered-architecture",
+          },
+          {
+            text: "0003 Admins read private channels, never DMs",
+            link: "/decisions/0003-admin-access-to-dms",
+          },
         ],
       },
     ],

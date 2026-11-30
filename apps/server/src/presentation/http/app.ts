@@ -31,6 +31,7 @@ export interface HttpAppDeps {
   readonly runtime: ManagedRuntime.ManagedRuntime<ServerServices | RpcUpgrade, unknown>
   readonly config: {
     readonly url: URL
+    readonly hsts: boolean
     readonly trustProxy: boolean
     readonly trustProxyHops: number
     readonly webDist: string
@@ -47,7 +48,7 @@ export const createHttpApp = (deps: HttpAppDeps): Hono<AppEnv> => {
   const app = new Hono<AppEnv>()
   app.use(
     requestId,
-    securityHeaders,
+    securityHeaders({ url: deps.config.url, hsts: deps.config.hsts }),
     originGuard(deps.config.url.origin),
     clientIp({ trustProxy: deps.config.trustProxy, trustProxyHops: deps.config.trustProxyHops }),
     accessLog(deps.runtime),

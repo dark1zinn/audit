@@ -94,7 +94,7 @@ export const useMemberActions = (target: MemberTarget | null): ReadonlyArray<Act
               else toast.success(t`Password reset link emailed to ${member.displayName}`)
             }),
         },
-        { id: "open-channel", label: t`Open private channel or DM`, run: target.onOpenChannel },
+        { id: "open-channel", label: t`Open private channel`, run: target.onOpenChannel },
       ]
     : []
 

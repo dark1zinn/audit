@@ -59,6 +59,7 @@ export const testConfig = (databaseUrl: string, dataDir: string): AppConfigShape
   vapidSubject: Option.none(),
   storage: { driver: "local", root: join(dataDir, "files") },
   dataDir,
+  hsts: true,
   trustProxy: false,
   trustProxyHops: 1,
   signInPerIpPerMinute: 30,

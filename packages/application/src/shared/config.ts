@@ -31,6 +31,8 @@ export interface AppConfigShape {
   readonly vapidSubject: Option.Option<string>
   readonly storage: StorageConfig
   readonly dataDir: string
+  /** Sends Strict-Transport-Security when `url` is HTTPS; off when the proxy sets it or HTTP must keep working. */
+  readonly hsts: boolean
   readonly trustProxy: boolean
   /** Proxy hops appended after the client when `trustProxy` is set; the client IP is the hop this many from the right. */
   readonly trustProxyHops: number

@@ -13,8 +13,8 @@ export const Route = createFileRoute("/_app/admin/channels/$channelId")({
 })
 
 /**
- * Read-only view of a channel the administrator is not a member of (private channels and DMs),
- * reached from a member's row on the members page.
+ * Read-only view of a member's private channel through the admin read path, reached from a
+ * member's row on the members page. Every open is recorded as `admin.read_private`.
  */
 function AdminChannelPage() {
   const { t, i18n } = useLingui()
@@ -23,18 +23,15 @@ function AdminChannelPage() {
   const timeline = useInfiniteQuery(adminMessagesQuery(channelId))
   const stamp = new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" })
 
-  const summary = header.data?.channel
-  const title =
-    summary === undefined
-      ? t`Channel`
-      : summary.name !== ""
-        ? summary.name
-        : summary.people.map((person) => person.name).join(", ")
+  const title = header.data?.channel.name ?? t`Channel`
   const messages = timeline.data?.pages.flatMap((page) => page.messages) ?? []
 
   return (
     <>
-      <PageHeader title={title} description={t`Viewing as an administrator. Read-only.`} />
+      <PageHeader
+        title={title}
+        description={t`You are reading this private channel as an administrator. Access is logged.`}
+      />
       {header.isPending && <LoadingRows rows={1} />}
       {header.isError && <ErrorMessage error={header.error} />}
       {timeline.isPending && <LoadingRows />}

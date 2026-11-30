@@ -23,27 +23,25 @@ export const useEventMutations = () => {
   return {
     pending: run.isPending,
     error: run.error,
-    /** Deletes the occurrences `scope` names; `onDeleted` runs once the request succeeds. */
+    /**
+     * Deletes the occurrences `scope` names; `onDeleted` runs once the request succeeds. It runs
+     * in the request, not `mutate`'s onSuccess, which React Query drops once the caller unmounts.
+     */
     remove: (event: EventOccurrence, scope: EventScope, onDeleted?: () => void) =>
-      run.mutate(
-        () =>
-          callApi((api) =>
-            api.calendar.deleteEvent({
-              params: { eventId: event.eventId },
-              payload: {
-                scope,
-                occurrenceStart: event.occurrenceStart,
-                version: event.version,
-              },
-            }),
-          ),
-        {
-          onSuccess: () => {
-            toast.success(t`Event deleted`)
-            onDeleted?.()
-          },
-        },
-      ),
+      run.mutate(async () => {
+        await callApi((api) =>
+          api.calendar.deleteEvent({
+            params: { eventId: event.eventId },
+            payload: {
+              scope,
+              occurrenceStart: event.occurrenceStart,
+              version: event.version,
+            },
+          }),
+        )
+        toast.success(t`Event deleted`)
+        onDeleted?.()
+      }),
     rsvp: (event: EventOccurrence, response: ResponseStatus) =>
       run.mutate(
         () =>

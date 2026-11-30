@@ -29,8 +29,11 @@ Workspace capabilities:
 | Create projects, create public channels                                                                                                | yes   | yes   | yes                              | no    |
 | Transfer workspace, delete workspace, delete members                                                                                   | yes   | no    | no                               | no    |
 
-Private channels are visible to their members. Administrators can open a private channel read-only;
-every such view is recorded in the audit trail (`admin.read_private`) and the page says so.
+Private channels are visible to their members. Owners and admins can open a private channel
+read-only; every such view is recorded in the audit trail (`admin.read_private`) and the page says
+so. Direct messages and group direct messages are readable only by their participants: owners and
+admins cannot open them, and the admin path answers them like a missing channel. See
+[ADR 0003](./decisions/0003-admin-access-to-dms.md).
 
 Search results and AI tool results are filtered by the same visibility rules, in the database query
 itself.
@@ -106,13 +109,18 @@ Responses from the web app carry:
 - `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: strict-origin-when-cross-origin`
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains`, only when `AUDIT_URL` starts
+  with `https://`
 
 Downloaded files are served with `Content-Security-Policy: sandbox; default-src 'none'`.
 
 Client IP handling: the server sets `x-audit-client-ip` itself. A value sent by the client is
 removed. The forwarded header is trusted only when `TRUST_PROXY=true`.
 
-HSTS is **not** set by the application; configure it at your reverse proxy.
+HSTS is never sent when `AUDIT_URL` is plain `http://`. Set `HSTS=false` to turn it off when your
+reverse proxy already sets the header, or when another host under the same domain must stay
+reachable over plain HTTP (`includeSubDomains` makes browsers refuse HTTP on every subdomain for a
+year after a visit).
 
 ## Rich text and exports
 

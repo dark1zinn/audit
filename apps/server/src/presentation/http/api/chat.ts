@@ -97,4 +97,8 @@ export const chatHandlers: GroupHandlers<"chat", ServerServices> = {
     currentUser("chat.read").pipe(
       Effect.flatMap((me) => chatQueries.adminMessages(params.channelId, query, me)),
     ),
+  adminMemberChannels: ({ params }) =>
+    currentUser("chat.read").pipe(
+      Effect.flatMap(() => chatQueries.adminMemberChannels(params.userId)),
+    ),
 }

@@ -64,6 +64,14 @@ export const ChannelHeader = Schema.Struct({
 })
 export type ChannelHeader = typeof ChannelHeader.Type
 
+/** A private channel a member belongs to, as the admin read path lists it. */
+export const AdminChannelListing = Schema.Struct({
+  id: ChannelId,
+  name: Schema.String,
+  archivedAt: Schema.NullOr(Schema.Date),
+})
+export type AdminChannelListing = typeof AdminChannelListing.Type
+
 export const Reaction = Schema.Struct({
   emoji: Schema.String,
   count: Schema.Int,

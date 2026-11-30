@@ -5,6 +5,7 @@
  */
 import { CurrentActor } from "@audit/domain/actor"
 import type {
+  AdminChannelListing,
   ChannelSummary,
   ChannelHeader,
   Message,
@@ -393,4 +394,26 @@ export const adminMessages = (channelId: ChannelId, query: MessagePageQuery, vie
   Effect.gen(function* () {
     const adminRead = yield* adminAccess(channelId, viewerId)
     return yield* channelPage(channelId, query, viewerId, adminRead)
+  })
+
+/**
+ * The private channels a member belongs to, which is exactly what the admin path can open. DMs and
+ * group DMs are never listed. The listing is recorded, as it shows private channel names.
+ */
+export const adminMemberChannels = (userId: UserId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    yield* authz.requireCapability("private.read")
+    const reads = yield* ChatReads
+    yield* writeTrail({
+      action: "admin.private_channels_listed",
+      entityId: entityOf(userId),
+      entityType: "user",
+    })
+    const channelIds = yield* reads.listChannelIdsOfKind(userId, "private")
+    const rows = channelIds.length === 0 ? [] : yield* reads.listChannels(channelIds)
+    const listing: ReadonlyArray<AdminChannelListing> = rows
+      .map((row) => ({ id: row.id, name: row.name, archivedAt: row.archivedAt }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return listing
   })

@@ -1,9 +1,11 @@
 import "../../../test/dom.ts"
-import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { useQuery } from "@tanstack/react-query"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import type { DocId, EntityId, UserId } from "@audit/domain/ids"
 import type { DocDetail, DocNode } from "@audit/domain/docs/schema"
 import type { Me } from "@audit/domain/identity/schema"
+import { apiRequests, serveApi } from "../../../test/api.ts"
 import { renderWithProviders } from "../../../test/render.tsx"
 import type { EntityTarget } from "./types.ts"
 // Loaded after dom.ts registers the Lingui macro mock; static imports evaluate too early.
@@ -82,7 +84,11 @@ const renderFor = async (
 
 const text = (testId: string) => within(document.body).getByTestId(testId).textContent ?? ""
 
-afterEach(cleanup)
+beforeEach(() => serveApi(() => undefined))
+afterEach(() => {
+  cleanup()
+  window.history.replaceState(null, "", "/")
+})
 
 describe("doc delete rules", () => {
   test("creator editor can delete", async () => {
@@ -120,5 +126,58 @@ describe("doc delete rules", () => {
     )
     await renderFor(doc, "manager", children)
     expect(text("confirm")).toBe("Delete “Spec” and its 3 sub-docs?")
+  })
+})
+
+describe("deleting the open doc", () => {
+  /** The doc's delete action as a button. */
+  const Pane = ({ target }: { readonly target: DocTarget }) => {
+    const del = useDocActions(target, true)
+      .flat()
+      .find((action) => action.id === "delete")
+    return (
+      <button type="button" onClick={() => del?.run?.()}>
+        Delete
+      </button>
+    )
+  }
+  /** Like the doc page: the doc's error (its 404 once deleted) replaces the pane holding the menu. */
+  const DocPage = ({ target }: { readonly target: DocTarget }) => {
+    const detail = useQuery(docQuery(target.doc.id))
+    return detail.isError ? <p>Gone</p> : <Pane target={target} />
+  }
+
+  test("leaves the doc even when its pane unmounts before the delete answers", async () => {
+    // A well-formed id: the client encodes the delete request's path params.
+    const doc = makeDoc({ id: "01a227e4-937b-75e0-9654-679cafea78d5" as DocId, createdBy: ME })
+    window.history.replaceState(null, "", `/docs/${doc.id}`)
+    const reply = Promise.withResolvers<Response>()
+    const deletePath = `/api/docs/${doc.id}/delete`
+    serveApi(({ url }) => (url.pathname === deletePath ? reply.promise : undefined))
+    const { router, queryClient } = await renderWithProviders(
+      <DocPage target={{ kind: "doc", doc }} />,
+      {
+        route: `/docs/${doc.id}`,
+        seed: (client) => {
+          client.setQueryData(sessionQuery.queryKey, makeMe())
+          // Fresh until invalidated, so mounting does not refetch it.
+          client.setQueryDefaults(docQuery(doc.id).queryKey, { staleTime: Infinity })
+          client.setQueryData(docQuery(doc.id).queryKey, { ...doc, myRole: "editor" })
+          client.setQueryData(docTreeQuery(null).queryKey, [doc])
+        },
+      },
+    )
+
+    fireEvent.click(within(document.body).getByRole("button", { name: "Delete" }))
+    await waitFor(() =>
+      expect(apiRequests.some((request) => request.url.pathname === deletePath)).toBe(true),
+    )
+    // The realtime event lands while the delete is in flight: the doc refetches, 404s, and its
+    // error replaces the pane, unmounting the menu that started the delete.
+    await act(() => queryClient.invalidateQueries({ queryKey: docQuery(doc.id).queryKey }))
+    await within(document.body).findByText("Gone")
+    reply.resolve(new Response(null, { status: 200 }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/docs"))
   })
 })

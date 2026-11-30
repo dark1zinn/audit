@@ -49,6 +49,7 @@ export const readAppConfig = Effect.gen(function* () {
     vapidSubject: yield* Config.String("VAPID_SUBJECT").pipe(Config.option),
     storage: yield* readStorage(dataDir),
     dataDir,
+    hsts: yield* Config.Boolean("HSTS").pipe(Config.withDefault(true)),
     trustProxy: yield* Config.Boolean("TRUST_PROXY").pipe(Config.withDefault(false)),
     trustProxyHops: yield* Config.Int("TRUST_PROXY_HOPS").pipe(Config.withDefault(1)),
     signInPerIpPerMinute: yield* Config.Int("AUTH_SIGNIN_PER_IP_PER_MINUTE").pipe(

@@ -320,29 +320,33 @@ export function CalendarWorkspace({
             description={t`Create one to start adding events.`}
           />
         )}
-        <CalendarBoard
-          timezone={timezone}
-          calendars={boardCalendars}
-          events={displayEvents}
-          initialDate={dateParam}
-          onRangeChange={(next) =>
-            setRange((prev) => {
-              const from = next.from.toISOString()
-              const to = next.to.toISOString()
-              return prev?.from === from && prev.to === to ? prev : { from, to }
-            })
-          }
-          onEventClick={openEvent}
-          onSlotClick={(slot) => {
-            if ("epochMilliseconds" in slot) {
-              createAt(new Date(slot.epochMilliseconds), false)
-              return
+        {/* The board is keyed by its calendars' colours: mounting it before they load would build
+            Schedule-X twice, tearing the first board down under the user as the list arrives. */}
+        {!calendarsResult.isPending && (
+          <CalendarBoard
+            timezone={timezone}
+            calendars={boardCalendars}
+            events={displayEvents}
+            initialDate={dateParam}
+            onRangeChange={(next) =>
+              setRange((prev) => {
+                const from = next.from.toISOString()
+                const to = next.to.toISOString()
+                return prev?.from === from && prev.to === to ? prev : { from, to }
+              })
             }
-            const start = fromWall(slot.toString(), "09:00", timezone)
-            if (start !== undefined) createAt(start, true)
-          }}
-          eventTargetFor={eventTargetFor}
-        />
+            onEventClick={openEvent}
+            onSlotClick={(slot) => {
+              if ("epochMilliseconds" in slot) {
+                createAt(new Date(slot.epochMilliseconds), false)
+                return
+              }
+              const start = fromWall(slot.toString(), "09:00", timezone)
+              if (start !== undefined) createAt(start, true)
+            }}
+            eventTargetFor={eventTargetFor}
+          />
+        )}
       </div>
 
       <EventDialog

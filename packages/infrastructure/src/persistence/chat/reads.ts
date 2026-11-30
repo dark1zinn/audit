@@ -154,6 +154,24 @@ export const ChatReadsLive = Layer.effect(
             Effect.orDie,
           ),
 
+      listChannelIdsOfKind: (userId, kind) =>
+        db
+          .select({ channelId: channelMembers.channelId })
+          .from(channelMembers)
+          .innerJoin(channels, eq(channels.id, channelMembers.channelId))
+          .innerJoin(entities, eq(entities.id, channelMembers.channelId))
+          .where(
+            and(
+              eq(channelMembers.userId, userId),
+              eq(channels.kind, kind),
+              isNull(entities.deletedAt),
+            ),
+          )
+          .pipe(
+            Effect.map((rows) => rows.map((row) => row.channelId as ChannelId)),
+            Effect.orDie,
+          ),
+
       listPublicChannelIds: (viewer) =>
         db
           .select({ id: channels.id })

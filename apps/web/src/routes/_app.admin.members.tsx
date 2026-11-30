@@ -308,7 +308,10 @@ function PendingSignups() {
   )
 }
 
-/** Lists the member's own channel and DM grants; opening one shows it in admin read-only mode. */
+/**
+ * Lists the member's private channels, exactly what the admin read path opens; DMs and group DMs
+ * are never listed. Opening one shows it in admin read-only mode.
+ */
 function ChannelPicker({
   member,
   onClose,
@@ -317,49 +320,38 @@ function ChannelPicker({
   readonly onClose: () => void
 }) {
   const { t } = useLingui()
-  const access = useQuery({
-    queryKey: ["admin", "access", "person", member.userId],
-    queryFn: () => callApi((api) => api.admin.accessPerson({ params: { userId: member.userId } })),
+  const channels = useQuery({
+    queryKey: ["admin", "member-channels", member.userId],
+    queryFn: () =>
+      callApi((api) => api.chat.adminMemberChannels({ params: { userId: member.userId } })),
   })
-  const channels = [
-    ...new Map(
-      (access.data?.grants ?? [])
-        .filter(
-          (grant) =>
-            grant.entityType === "channel" &&
-            grant.principalType === "user" &&
-            grant.principalId === member.userId,
-        )
-        .map((grant) => [grant.entityId, grant] as const),
-    ).values(),
-  ]
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            <Trans>Private channels and DMs</Trans>
+            <Trans>Private channels</Trans>
           </DialogTitle>
           <DialogDescription>
-            {t`Channels that ${member.displayName} belongs to. Opening one is read-only.`}
+            {t`Private channels that ${member.displayName} belongs to. Opening one is read-only and recorded in the audit log. Direct messages stay private.`}
           </DialogDescription>
         </DialogHeader>
-        {access.isPending && <LoadingRows rows={2} />}
-        {access.isError && <ErrorMessage error={access.error} />}
-        {access.data !== undefined && channels.length === 0 && (
-          <EmptyState icon={Hash} title={t`No private channels or direct messages.`} />
+        {channels.isPending && <LoadingRows rows={2} />}
+        {channels.isError && <ErrorMessage error={channels.error} />}
+        {channels.data !== undefined && channels.data.length === 0 && (
+          <EmptyState icon={Hash} title={t`No private channels.`} />
         )}
-        {channels.length > 0 && (
+        {channels.data !== undefined && channels.data.length > 0 && (
           <ul className="grid gap-1">
-            {channels.map((grant) => (
-              <li key={grant.entityId}>
+            {channels.data.map((channel) => (
+              <li key={channel.id}>
                 <Link
                   to="/admin/channels/$channelId"
-                  params={{ channelId: grant.entityId }}
+                  params={{ channelId: channel.id }}
                   onClick={onClose}
                   className="block rounded-md px-3 py-2 text-sm hover:bg-accent"
                 >
-                  {grant.entityTitle}
+                  {channel.name}
                 </Link>
               </li>
             ))}

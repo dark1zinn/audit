@@ -300,6 +300,11 @@ export interface ChatReadsShape {
     viewer: Actor,
     userId: UserId,
   ) => Effect.Effect<ReadonlyArray<ChannelId>>
+  /** Live channels of `kind` that `userId` belongs to, whoever can see them. */
+  readonly listChannelIdsOfKind: (
+    userId: UserId,
+    kind: ChannelKind,
+  ) => Effect.Effect<ReadonlyArray<ChannelId>>
   /** Unarchived, live public channels `viewer` can see, by name. */
   readonly listPublicChannelIds: (viewer: Actor) => Effect.Effect<ReadonlyArray<ChannelId>>
   /**

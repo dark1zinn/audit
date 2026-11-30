@@ -130,15 +130,14 @@ export const useDocActions = (
         : projectKey === null
           ? "/docs"
           : `/p/${projectKey}/docs`
-    run.mutate(
-      () => callApi((api) => api.docs.delete({ params: { docId: selfId }, payload: {} })),
-      {
-        onSuccess: () => {
-          toast.success(t`Doc deleted`)
-          if (openIsDeleted) go(parentHref)
-        },
-      },
-    )
+    // Leave the deleted doc and confirm inside the request itself, not in `mutate`'s onSuccess:
+    // the cache refresh (and the realtime event) refetch the deleted doc, its 404 unmounts the
+    // pane holding this menu, and React Query drops `mutate` callbacks of unmounted observers.
+    run.mutate(async () => {
+      await callApi((api) => api.docs.delete({ params: { docId: selfId }, payload: {} }))
+      toast.success(t`Doc deleted`)
+      if (openIsDeleted) go(parentHref)
+    })
   }
 
   const title = doc.title || t`Untitled`

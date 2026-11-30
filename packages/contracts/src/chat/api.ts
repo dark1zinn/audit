@@ -2,9 +2,10 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { CommandErrors } from "../errors.ts"
 import { Authentication } from "../http.ts"
-import { ChannelId, MessageId } from "@audit/domain/ids"
+import { ChannelId, MessageId, UserId } from "@audit/domain/ids"
 import { CreatedFromMessage } from "@audit/domain/chat/schema"
 import {
+  AdminChannelListing,
   ChannelHeader,
   ChannelSummary,
   CreateChannelInput,
@@ -282,6 +283,13 @@ export const ChatApi = HttpApiGroup.make("chat")
       ...channelParams,
       query: MessagePageQuery,
       success: MessagePage,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("adminMemberChannels", "/api/chat/admin/members/:userId/channels", {
+      params: { userId: UserId },
+      success: Schema.Array(AdminChannelListing),
       error: CommandErrors,
     }),
   )

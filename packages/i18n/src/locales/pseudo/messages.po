@@ -1026,8 +1026,8 @@ msgstr ""
 
 #. placeholder {0}: member.displayName
 #: ../../apps/web/src/routes/_app.admin.members.tsx
-msgid "Channels that {0} belongs to. Opening one is read-only."
-msgstr ""
+#~ msgid "Channels that {0} belongs to. Opening one is read-only."
+#~ msgstr ""
 
 #: ../../apps/web/src/components/chat/chat-nav.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
@@ -3439,7 +3439,11 @@ msgid "No priority"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.members.tsx
-msgid "No private channels or direct messages."
+#~ msgid "No private channels or direct messages."
+#~ msgstr ""
+
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+msgid "No private channels."
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.projects.index.tsx
@@ -3672,8 +3676,12 @@ msgstr ""
 #~ msgstr ""
 
 #: ../../apps/web/src/components/actions/member-actions.ts
-msgid "Open private channel or DM"
+msgid "Open private channel"
 msgstr ""
+
+#: ../../apps/web/src/components/actions/member-actions.ts
+#~ msgid "Open private channel or DM"
+#~ msgstr ""
 
 #: ../../apps/web/src/routes/_app.index.tsx
 #~ msgid "Open profile"
@@ -3783,7 +3791,11 @@ msgid "Owner"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
-msgid "Owners and admins can read private channels and direct messages for moderation. Other members see only what they are part of."
+#~ msgid "Owners and admins can read private channels and direct messages for moderation. Other members see only what they are part of."
+#~ msgstr ""
+
+#: ../../apps/web/src/routes/_app.settings.notifications.tsx
+msgid "Owners and admins can read private channels for moderation, and every read is recorded in the audit log. They cannot read direct messages or group direct messages. Other members see only what they are part of."
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.members.tsx
@@ -3946,7 +3958,16 @@ msgid "Private"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.members.tsx
-msgid "Private channels and DMs"
+msgid "Private channels"
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+#~ msgid "Private channels and DMs"
+#~ msgstr ""
+
+#. placeholder {0}: member.displayName
+#: ../../apps/web/src/routes/_app.admin.members.tsx
+msgid "Private channels that {0} belongs to. Opening one is read-only and recorded in the audit log. Direct messages stay private."
 msgstr ""
 
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
@@ -5693,8 +5714,8 @@ msgid "Viewer"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
-msgid "Viewing as an administrator. Read-only."
-msgstr ""
+#~ msgid "Viewing as an administrator. Read-only."
+#~ msgstr ""
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
 #: ../../apps/web/src/components/project-create-dialog.tsx
@@ -5819,7 +5840,7 @@ msgstr ""
 msgid "You are not following any threads yet."
 msgstr ""
 
-#: ../../apps/web/src/components/chat/channel-view.tsx
+#: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 msgid "You are reading this private channel as an administrator. Access is logged."
 msgstr ""
 

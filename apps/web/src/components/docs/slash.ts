@@ -14,6 +14,8 @@ export interface SlashItem {
 export interface SlashState {
   readonly items: ReadonlyArray<SlashItem>
   readonly index: number
+  /** The list is being recomputed for a new query; `items` still holds the previous list. */
+  readonly loading: boolean
   readonly rect: DOMRect | null
   readonly select: (item: SlashItem) => void
 }
@@ -66,40 +68,47 @@ export const SlashCommand = Extension.create<SlashOptions, SlashStorage>({
         command: ({ editor, range, props }) => props.run(editor, range),
         render: () => {
           let latest: SuggestionProps<SlashItem, SlashItem> | null = null
-          let index = 0
+          // The suggestion reports every query change twice: first loading with no items, then
+          // with the new list. The menu keeps the last list meanwhile, and keeps the highlighted
+          // command (by key) while it is still listed.
+          let items: ReadonlyArray<SlashItem> = []
+          let selected: string | null = null
+          const indexOfSelected = () =>
+            Math.max(
+              items.findIndex((item) => item.key === selected),
+              0,
+            )
           const publish = (props: SuggestionProps<SlashItem, SlashItem>) => {
             latest = props
+            if (!props.loading) items = props.items
+            const index = indexOfSelected()
+            selected = items[index]?.key ?? null
             onState({
-              items: props.items,
+              items,
               index,
+              loading: props.loading,
               rect: props.clientRect?.() ?? null,
               select: (item) => props.command(item),
             })
           }
+          const step = (delta: number) => {
+            if (latest === null || items.length === 0) return false
+            selected = items[(indexOfSelected() + delta + items.length) % items.length]?.key ?? null
+            publish(latest)
+            return true
+          }
           return {
             onStart: (props) => {
-              index = 0
+              items = []
+              selected = null
               publish(props)
             },
-            onUpdate: (props) => {
-              index = Math.min(index, Math.max(props.items.length - 1, 0))
-              publish(props)
-            },
+            onUpdate: publish,
             onKeyDown: ({ event }) => {
-              if (latest === null) return false
-              const count = latest.items.length
-              if (event.key === "ArrowDown" && count > 0) {
-                index = (index + 1) % count
-                publish(latest)
-                return true
-              }
-              if (event.key === "ArrowUp" && count > 0) {
-                index = (index - 1 + count) % count
-                publish(latest)
-                return true
-              }
-              if (event.key === "Enter" && count > 0) {
-                const item = latest.items[index]
+              if (event.key === "ArrowDown") return step(1)
+              if (event.key === "ArrowUp") return step(-1)
+              if (event.key === "Enter" && latest !== null && items.length > 0) {
+                const item = items[indexOfSelected()]
                 if (item !== undefined) latest.command(item)
                 return true
               }
@@ -107,7 +116,8 @@ export const SlashCommand = Extension.create<SlashOptions, SlashStorage>({
             },
             onExit: () => {
               latest = null
-              index = 0
+              items = []
+              selected = null
               onState(null)
             },
           }

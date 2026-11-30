@@ -26,7 +26,7 @@ manage the channel.
 ## Threads
 
 Reply in a thread. Follow or unfollow a thread to control thread notifications. **Create doc** turns
-a thread into a document.
+a thread into a document; threads in direct messages and group direct messages cannot become docs.
 
 ## Notifications
 
@@ -46,5 +46,7 @@ purged once a day. Pinned messages are kept. The default is to keep messages for
 
 ## Admin access
 
-Admins can open a private channel read-only from the admin console. The page says access is logged,
-and the access is recorded in the audit trail.
+Owners and admins can open a private channel read-only from the admin console. The page says
+access is logged, and the access is recorded in the audit trail.
+
+Owners and admins cannot read direct messages or group direct messages they are not part of.
