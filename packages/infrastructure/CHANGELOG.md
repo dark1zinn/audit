@@ -1,5 +1,13 @@
 # @audit/infrastructure
 
+## 2.0.1
+
+### Patch Changes
+
+- @audit/application@2.0.1
+  - @audit/db@2.0.1
+  - @audit/domain@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes
