@@ -12,6 +12,11 @@ export interface LayoutRequest {
   readonly iterations: number
 }
 
+/** Ends the run (`stop`), or holds and continues it between batches (`pause`, `resume`). */
+export interface LayoutControl {
+  readonly type: "stop" | "pause" | "resume"
+}
+
 export interface LayoutTick {
   readonly run: number
   readonly positions: Float32Array

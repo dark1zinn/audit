@@ -13,7 +13,13 @@ import { Sigma } from "sigma"
 import type { Graph as GraphData, GraphNode, GraphNodeType } from "@audit/domain/graph/schema"
 import { useTheme } from "@audit/ui/theme.tsx"
 import { directionOf, nextInDirection } from "./graph-nav.ts"
-import { layoutIterations, type LayoutTick, seedPositions } from "./layout-protocol.ts"
+import { LayoutGate, STILL_AFTER_MS } from "./layout-gate.ts"
+import {
+  type LayoutControl,
+  layoutIterations,
+  type LayoutTick,
+  seedPositions,
+} from "./layout-protocol.ts"
 import { NODE_COLORS } from "./node-colors.ts"
 
 export interface GraphCanvasProps {
@@ -105,7 +111,10 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     const large = data.nodes.length > 2000
     const renderer = new Sigma<NodeAttributes>(graph, element, {
       settings: {
+        // While the camera moves only nodes are drawn on large graphs; edges and labels return
+        // when it stops.
         hideEdgesOnMove: large,
+        hideLabelsOnMove: large,
         labelRenderedSizeThreshold: large ? 9 : 6,
         labelDensity: large ? 0.5 : 1,
         allowInvalidContainer: true,
@@ -135,13 +144,21 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     })
     sigma.current = renderer
 
+    const gate = new LayoutGate()
     const hover = (node: string | null) => {
+      if (view.current.hovered === node) return
       view.current.hovered = node
       view.current.near = node === null ? new Set() : new Set(graph.neighbors(node))
       renderer.refresh({ skipIndexation: true })
     }
-    renderer.on("enterNode", ({ node }) => hover(node))
-    renderer.on("leaveNode", () => hover(null))
+    // Nodes sliding under a still cursor during a pan or zoom are not hovers: each one would
+    // re-run the reducers over the whole graph mid-gesture.
+    renderer.on("enterNode", ({ node }) => {
+      if (!gate.moving) hover(node)
+    })
+    renderer.on("leaveNode", () => {
+      if (!gate.moving) hover(null)
+    })
     renderer.on("clickNode", ({ node }) => {
       const target = byId.get(node)
       if (target !== undefined) callbacks.current.onOpen(target)
@@ -149,9 +166,12 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
 
     const worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" })
     const run = Date.now()
-    worker.onmessage = (event: MessageEvent<LayoutTick>) => {
-      const tick = event.data
-      if (tick.run !== run) return
+    const control = (type: LayoutControl["type"]) => worker.postMessage({ type })
+    let frame = 0
+    const applyLayout = () => {
+      frame = 0
+      const tick = gate.take()
+      if (tick === null) return
       graph.updateEachNodeAttributes(
         (_node, attributes) => ({
           ...attributes,
@@ -162,6 +182,28 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
       )
       if (tick.done) setSettledFor(data)
     }
+    const scheduleLayout = () => {
+      if (frame === 0) frame = requestAnimationFrame(applyLayout)
+    }
+    worker.onmessage = (event: MessageEvent<LayoutTick>) => {
+      if (event.data.run !== run) return
+      gate.push(event.data)
+      scheduleLayout()
+    }
+    let stillTimer: ReturnType<typeof setTimeout> | undefined
+    const onCamera = () => {
+      if (gate.setMoving(true) === "pause") {
+        control("pause")
+        hover(null)
+      }
+      clearTimeout(stillTimer)
+      stillTimer = setTimeout(() => {
+        if (gate.setMoving(false) === "resume") control("resume")
+        scheduleLayout()
+      }, STILL_AFTER_MS)
+    }
+    const camera = renderer.getCamera()
+    camera.on("updated", onCamera)
     worker.postMessage({
       type: "start",
       run,
@@ -172,19 +214,28 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     })
 
     return () => {
-      worker.postMessage({ type: "stop" })
+      control("stop")
       worker.terminate()
+      camera.off("updated", onCamera)
+      clearTimeout(stillTimer)
+      cancelAnimationFrame(frame)
       renderer.kill()
       sigma.current = null
     }
   }, [data, rootId, dark, byId, degree, unsupported])
 
   const focus = (id: string | null) => {
+    const previous = view.current.focused
     view.current.focused = id
     setFocused(id)
     const renderer = sigma.current
     if (renderer === null) return
-    renderer.refresh({ skipIndexation: true })
+    // Only the old and new focused nodes look different, unless a hover fades the rest.
+    const changed = [previous, id].filter((node): node is string => node !== null)
+    renderer.refresh({
+      skipIndexation: true,
+      ...(view.current.hovered === null ? { partialGraph: { nodes: changed } } : {}),
+    })
     if (id === null) return
     const display = renderer.getNodeDisplayData(id)
     const point = renderer.graphToViewport(

@@ -2,11 +2,12 @@
 /**
  * Force layout off the main thread: ForceAtlas2 over the graph's nodes (by index) and edges, in
  * short batches, posting positions after each so the graph settles on screen while it stays
- * interactive. A `stop` message (or a new `start`) ends the run between batches.
+ * interactive. A `stop` message (or a new `start`) ends the run between batches; `pause` holds it
+ * between batches (the view pauses it while the camera moves) until `resume`.
  */
 import Graph from "graphology"
 import forceAtlas2 from "graphology-layout-forceatlas2"
-import type { LayoutRequest, LayoutTick } from "./layout-protocol.ts"
+import type { LayoutControl, LayoutRequest, LayoutTick } from "./layout-protocol.ts"
 
 declare const self: DedicatedWorkerGlobalScope
 
@@ -14,6 +15,9 @@ declare const self: DedicatedWorkerGlobalScope
 const BATCH_MS = 40
 
 let run = 0
+let paused = false
+/** The next batch of the current run, held while paused. */
+let resumeStep: (() => void) | null = null
 
 const start = (request: LayoutRequest) => {
   const current = ++run
@@ -35,6 +39,10 @@ const start = (request: LayoutRequest) => {
 
   const step = () => {
     if (current !== run) return
+    if (paused) {
+      resumeStep = step
+      return
+    }
     const began = performance.now()
     const iterations = Math.min(perBatch, remaining)
     forceAtlas2.assign(graph, { iterations, settings })
@@ -55,7 +63,25 @@ const start = (request: LayoutRequest) => {
   setTimeout(step, 0)
 }
 
-self.onmessage = (event: MessageEvent<LayoutRequest | { readonly type: "stop" }>) => {
-  if (event.data.type === "stop") run++
-  else start(event.data)
+self.onmessage = (event: MessageEvent<LayoutRequest | LayoutControl>) => {
+  switch (event.data.type) {
+    case "start":
+      resumeStep = null
+      start(event.data)
+      return
+    case "stop":
+      run++
+      resumeStep = null
+      return
+    case "pause":
+      paused = true
+      return
+    case "resume": {
+      paused = false
+      const next = resumeStep
+      resumeStep = null
+      if (next !== null) setTimeout(next, 0)
+      return
+    }
+  }
 }
