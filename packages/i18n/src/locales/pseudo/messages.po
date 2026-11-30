@@ -823,6 +823,10 @@ msgstr ""
 msgid "Blank"
 msgstr ""
 
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
+msgid "Block"
+msgstr ""
+
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Blocks"
 msgstr ""
@@ -1019,6 +1023,7 @@ msgid "Changing these affects new sessions and the look of the app for everyone.
 msgstr ""
 
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
@@ -1419,7 +1424,7 @@ msgstr ""
 msgid "Could not copy the link"
 msgstr ""
 
-#: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Could not create the doc"
 msgstr ""
 
@@ -1501,7 +1506,7 @@ msgid "Create doc"
 msgstr ""
 
 #. placeholder {0}: row.title
-#: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Create doc “{0}”"
 msgstr ""
 
@@ -1855,6 +1860,7 @@ msgstr ""
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Doc"
 msgstr ""
@@ -2185,6 +2191,7 @@ msgid "Estimate"
 msgstr ""
 
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Event"
@@ -2442,6 +2449,10 @@ msgstr ""
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 msgid "Guest"
+msgstr ""
+
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
+msgid "Heading"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/collab-editor.tsx
@@ -2792,6 +2803,7 @@ msgstr ""
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/docs/typed-properties.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Link"
 msgstr ""
 
@@ -3510,6 +3522,7 @@ msgstr ""
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
 #: ../../apps/web/src/components/docs/slash-menu.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "No matches"
 msgstr ""
 
@@ -4037,6 +4050,7 @@ msgid "People in this workspace and their access."
 msgstr ""
 
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 #: ../../apps/web/src/components/project-settings/options.ts
 #: ../../apps/web/src/routes/_app.admin.access.tsx
@@ -4768,6 +4782,7 @@ msgid "Search to link…"
 msgstr ""
 
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Searching…"
 msgstr ""
 
@@ -5162,6 +5177,7 @@ msgstr ""
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
+#: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 #: ../../apps/web/src/components/palette/command-palette.tsx
 msgid "Task"
 msgstr ""

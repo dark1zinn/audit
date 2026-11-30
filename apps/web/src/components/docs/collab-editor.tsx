@@ -29,7 +29,9 @@ import { findTemplate } from "@audit/editor/templates"
 import { applyTemplateVars, type TemplateVars } from "@audit/editor/template-vars"
 import { MentionShortcuts } from "../mentions/mention-shortcuts.ts"
 import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-menu.tsx"
-import { MentionPicker, WikilinkPicker } from "../mentions/mention-picker.ts"
+import { useWikilinkPicker, WikilinkPickerMenu } from "../mentions/wikilink-picker-menu.tsx"
+import { WikilinkInput } from "../mentions/wikilink-query.ts"
+import { docQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
 import { selectionDoc, toMarkdown } from "../editor/markdown-clipboard.ts"
 import { useCopyText } from "../actions/shared.ts"
@@ -318,15 +320,17 @@ const LiveEditor = (
     },
   ]
 
-  const picker = useMentionPicker({ picker: MentionPicker })
-  const wikilink = useMentionPicker({
-    picker: WikilinkPicker,
-    types: ["doc", "task"],
+  const picker = useMentionPicker()
+  const docTitle = useQuery(docQuery(docId)).data?.title ?? ""
+  const wikilink = useWikilinkPicker({
+    docId,
+    docTitle,
+    editor: () => editorRef.current,
     onCreateDoc: async (title) => {
       const doc = await callApi((api) =>
         api.docs.create({ payload: { parentId: props.parentId, title } }),
       )
-      return { id: doc.id as EntityId, type: "doc", label: title }
+      return { id: doc.id, title: doc.title }
     },
   })
   const links = useLinkNavigation()
@@ -337,6 +341,7 @@ const LiveEditor = (
         ...collabExtensions(ydoc, provider, user),
         picker.extension,
         wikilink.extension,
+        WikilinkInput,
         MentionShortcuts,
         links,
         SlashCommand.configure({
@@ -504,7 +509,7 @@ const LiveEditor = (
       <EditorContent editor={editor} />
       {slash !== null && <SlashMenu state={slash} />}
       <MentionPickerMenu picker={picker} />
-      <MentionPickerMenu picker={wikilink} />
+      <WikilinkPickerMenu picker={wikilink} />
       {selectionState !== null && !selectionState.empty && (
         <div className="mt-2 flex flex-wrap gap-2">
           {props.onSelectionComment && (

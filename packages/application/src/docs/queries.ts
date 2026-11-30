@@ -138,3 +138,15 @@ export const adminMemberDocs = (userId: UserId) =>
       )
     return listing
   })
+
+/**
+ * The doc's headings and blocks a link can point at, for anchor autocomplete and live heading
+ * titles. A doc the caller may not read answers `NotFound`, like a missing one.
+ */
+export const listAnchors = (docId: DocId) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    yield* authz.requireOn("doc.read", docId)
+    const reads = yield* DocsReads
+    return yield* reads.listAnchors(docId)
+  })

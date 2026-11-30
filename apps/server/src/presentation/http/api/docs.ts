@@ -56,4 +56,5 @@ export const docsHandlers: GroupHandlers<"docs", ServerServices> = {
       .pipe(Effect.map((exported) => exported.body)),
   exportHtml: ({ params }) =>
     docQueries.exportDoc(params.docId, "html").pipe(Effect.map((exported) => exported.body)),
+  anchors: ({ params }) => docQueries.listAnchors(params.docId),
 }

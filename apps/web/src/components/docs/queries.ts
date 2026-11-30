@@ -9,6 +9,8 @@ export const docKeys = {
   space: ["docs", "space"] as const,
   project: (projectId: ProjectId) => ["docs", "project", projectId] as const,
   doc: (docId: DocId) => ["doc", docId] as const,
+  /** Under `doc`, so the doc's change events refresh it too. */
+  anchors: (docId: DocId) => ["doc", docId, "anchors"] as const,
   versions: (docId: DocId) => ["doc-versions", docId] as const,
   version: (docId: DocId, versionId: DocVersionId) =>
     ["doc-versions", docId, "content", versionId] as const,
@@ -62,6 +64,14 @@ export const commentsQuery = (docId: DocId) =>
   queryOptions({
     queryKey: docKeys.comments(docId),
     queryFn: () => callApi((api) => api.docs.comments({ params: { docId } })),
+  })
+
+/** The doc's headings and blocks with ids, for anchor autocomplete and live heading titles. */
+export const anchorsQuery = (docId: DocId) =>
+  queryOptions({
+    queryKey: docKeys.anchors(docId),
+    queryFn: () => callApi((api) => api.docs.anchors({ params: { docId } })),
+    staleTime: 30_000,
   })
 
 export const backlinksQuery = (entityId: EntityId) =>

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createDoc, importDoc, setDocRestricted } from "@audit/application/docs/commands"
 import { loadDocState, saveDocContent } from "@audit/application/docs/content"
+import { listAnchors } from "@audit/application/docs/queries"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { backlinks } from "@audit/application/references"
@@ -10,7 +11,8 @@ import type { BoardId, DocId, EntityId, ProjectId } from "@audit/domain/ids"
 import type { JsonNode } from "@audit/editor/json"
 import { jsonToState } from "@audit/editor/ydoc"
 import { makeTestDatabase, type TestDatabase } from "@audit/testkit/database"
-import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
+import { addPerson, exitAs, type Person, runAs, setupWorkspace } from "@audit/testkit/fixtures"
+import { Cause, Exit } from "effect"
 
 let database: TestDatabase
 let owner: Person
@@ -292,5 +294,36 @@ describe("doc links and anchors", () => {
       [null, "Twice", null],
       [null, "Nowhere", null],
     ])
+  })
+
+  test("anchor autocomplete answers a doc the caller cannot read exactly like a missing doc", async () => {
+    const secretDoc = await newDoc(owner, "Reorg")
+    await save(owner, secretDoc, [heading("who1", "Who leaves")])
+    await runAs(
+      database,
+      owner.actor,
+    )(setDocRestricted.execute({ docId: secretDoc, restricted: true }))
+    const shared = await newDoc(owner, "Open plan")
+    await save(owner, shared, [heading("open1", "Open heading")])
+
+    expect(await runAs(database, owner.actor)(listAnchors(secretDoc))).toEqual([
+      { anchorId: "who1", kind: "heading", text: "Who leaves", position: 0 },
+    ])
+    expect(await runAs(database, member.actor)(listAnchors(shared))).toEqual([
+      { anchorId: "open1", kind: "heading", text: "Open heading", position: 0 },
+    ])
+    const hidden = await exitAs(database, member.actor)(listAnchors(secretDoc))
+    const missing = await exitAs(
+      database,
+      member.actor,
+    )(listAnchors("6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b" as DocId))
+    const failure = (exit: typeof hidden) =>
+      JSON.stringify(Exit.isFailure(exit) ? Cause.squash(exit.cause) : null)
+        .replaceAll(secretDoc, "<id>")
+        .replaceAll("6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b", "<id>")
+    expect(Exit.isFailure(hidden)).toBe(true)
+    expect(failure(hidden)).toContain("NotFound")
+    expect(failure(hidden)).toBe(failure(missing))
+    expect(failure(hidden)).not.toContain("Who leaves")
   })
 })

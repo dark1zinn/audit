@@ -14,6 +14,7 @@ import {
   CreateVersionInput,
   DeleteDocInput,
   DocAccessInput,
+  DocAnchor,
   DocComment,
   DocDetail,
   DocNode,
@@ -263,6 +264,14 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.get("exportHtml", "/api/docs/:docId/export/html", {
       ...docParams,
       success: Schema.String.pipe(html),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /** The doc's headings and blocks a `[[Doc#Heading]]` or `[[Doc#^id]]` link can point at. */
+    HttpApiEndpoint.get("anchors", "/api/docs/:docId/anchors", {
+      ...docParams,
+      success: Schema.Array(DocAnchor),
       error: CommandErrors,
     }),
   )
