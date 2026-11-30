@@ -79,6 +79,31 @@ describe("#tag in task descriptions", () => {
       { type: "text", text: " " },
     ])
   })
+
+  test("Enter inserts the highlighted tag, not the typed text", async () => {
+    serveApi(({ url }) =>
+      url.pathname === "/api/tags/suggest"
+        ? Response.json(encodePaths(["release/q3", "release/q4"]))
+        : undefined,
+    )
+    const { view, editor } = await renderEditor(true)
+    await typeInto(editor, "#rel")
+    const menu = await view.findByRole("list", { name: "Tags" })
+    await waitFor(() => expect(within(menu).getAllByRole("button")).toHaveLength(3))
+    // Through the editor's DOM, so every plugin's key handling runs in its real order.
+    fireEvent.keyDown(editor.view.dom, { key: "ArrowDown" })
+    await waitFor(() =>
+      expect(
+        within(menu).getByRole("button", { name: "#release/q4" }).getAttribute("aria-current"),
+      ).toBe("true"),
+    )
+    fireEvent.keyDown(editor.view.dom, { key: "Enter" })
+    expect(inline(editor)).toEqual([
+      { type: "tag", attrs: { path: "release/q4" } },
+      { type: "text", text: " " },
+    ])
+    expect(editor.getJSON().content).toHaveLength(1)
+  })
 })
 
 describe("tag chips", () => {
