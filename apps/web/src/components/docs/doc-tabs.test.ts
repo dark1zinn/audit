@@ -13,6 +13,8 @@ import {
   requestReplaceIn,
   setSplitIn,
   setReadingIn,
+  setSourceIn,
+  clearSourceIn,
 } from "./doc-tabs.ts"
 
 const id = (n: number) => `doc-${n}` as DocId
@@ -81,6 +83,24 @@ describe("doc tab reducers", () => {
       true,
     )
     expect(state.tabs[0]?.reading).toBe(true)
+  })
+
+  test("source mode is per tab, leaves reading mode, and turning the workspace switch off clears it", () => {
+    const opened = openTabIn(
+      openTabIn(EMPTY_TABS, { id: id(1), projectKey: null }, 1),
+      { id: id(2), projectKey: null },
+      2,
+    )
+    const state = setSourceIn(setReadingIn(opened, id(1), true), id(1), true)
+    expect(state.tabs.map((tab) => [tab.source === true, tab.reading])).toEqual([
+      [true, false],
+      [false, false],
+    ])
+    const cleared = clearSourceIn(state)
+    expect(cleared.tabs.some((tab) => tab.source === true)).toBe(false)
+    // Nothing to clear: the same state, so no write and no re-render.
+    expect(clearSourceIn(cleared)).toBe(cleared)
+    expect(parseTabs(JSON.stringify(state)).tabs[0]?.source).toBe(true)
   })
 
   test("parseTabs drops malformed entries and tolerates bad JSON", () => {

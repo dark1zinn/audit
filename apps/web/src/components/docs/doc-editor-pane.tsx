@@ -1,7 +1,7 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftRight, BookOpen, Maximize2, Minimize2, Pencil, X } from "lucide-react"
+import { ArrowLeftRight, BookOpen, FileCode, Maximize2, Minimize2, Pencil, X } from "lucide-react"
 import type { Editor } from "@tiptap/core"
 import type { DocDetail } from "@audit/domain/docs/schema"
 import type { DocId, ProjectId } from "@audit/domain/ids"
@@ -22,7 +22,8 @@ import { DocAiMenu } from "./doc-ai-menu.tsx"
 import { useCopyText } from "../actions/shared.ts"
 import { toMarkdown } from "../editor/markdown-clipboard.ts"
 import type { JsonNode } from "@audit/editor/json"
-import { openTab } from "./doc-tabs.ts"
+import { clearTabSources, openTab, setTabSource, useDocTabs } from "./doc-tabs.ts"
+import { sourceModeAvailable, vimKeysEnabled } from "../../lib/source-mode.ts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@audit/ui/components/ui/tooltip.tsx"
 import { PropertiesPanel } from "./properties-panel.tsx"
 import { DailyNotePanel } from "./daily-note.tsx"
@@ -94,6 +95,8 @@ export const DocEditorPane = (props: DocEditorPaneProps) => {
         name: session.data.displayName,
         timezone: session.data.timezone,
         workspaceName: session.data.workspace.name,
+        sourceMode: sourceModeAvailable(session.data),
+        vimKeys: vimKeysEnabled(session.data),
       }}
     />
   )
@@ -123,6 +126,9 @@ const DocPaneBody = ({
     readonly name: string
     readonly timezone: string
     readonly workspaceName: string
+    /** The workspace and this person both allow source mode. */
+    readonly sourceMode: boolean
+    readonly vimKeys: boolean
   }
 }) => {
   const { t } = useLingui()
@@ -144,6 +150,14 @@ const DocPaneBody = ({
   useAiPageContext(docId)
   const anchors = anchorsOf(comments.data ?? [])
   const editing = canWrite && !reading
+  const tabs = useDocTabs()
+  const source =
+    editing && me.sourceMode && tabs.tabs.some((tab) => tab.id === docId && tab.source === true)
+
+  // The workspace switch (or the person's opt-in) went off: every source tab returns to live preview.
+  useEffect(() => {
+    if (!me.sourceMode) clearTabSources()
+  }, [me.sourceMode])
 
   const run = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
@@ -155,6 +169,15 @@ const DocPaneBody = ({
   })
 
   const readingMode = !editing
+
+  /** Entering source mode keeps a version of the doc first, so a bad round trip can be undone. */
+  const enterSource = () =>
+    run.mutate(async () => {
+      await callApi((api) =>
+        api.docs.createVersion({ params: { docId }, payload: { label: t`Before source mode` } }),
+      )
+      setTabSource(docId, true)
+    })
 
   return (
     <div className="space-y-4">
@@ -214,10 +237,16 @@ const DocPaneBody = ({
             <ToggleGroup
               type="single"
               variant="outline"
-              value={editing ? "edit" : "read"}
+              value={source ? "source" : editing ? "edit" : "read"}
               aria-label={t`Editing mode`}
               onValueChange={(value) => {
-                if (value !== "") onReadingChange(value === "read")
+                if (value === "") return
+                if (value === "source") {
+                  if (!source) enterSource()
+                  return
+                }
+                setTabSource(docId, false)
+                onReadingChange(value === "read")
               }}
             >
               <ToggleGroupItem value="edit" aria-label={t`Edit`}>
@@ -232,6 +261,14 @@ const DocPaneBody = ({
                   <Trans>Read</Trans>
                 </span>
               </ToggleGroupItem>
+              {me.sourceMode && (
+                <ToggleGroupItem value="source" aria-label={t`Source`} disabled={run.isPending}>
+                  <FileCode aria-hidden="true" />
+                  <span>
+                    <Trans>Source</Trans>
+                  </span>
+                </ToggleGroupItem>
+              )}
             </ToggleGroup>
           )}
           {primary && onToggleFocus !== undefined && (
@@ -364,6 +401,7 @@ const DocPaneBody = ({
           })}
           editorRef={editorRef}
           reading={readingMode}
+          source={source ? { docTitle: doc.title, vimKeys: me.vimKeys } : undefined}
           onPresence={setPresence}
           onEditor={onEditor}
           onSelectionComment={(anchor, quote) => {

@@ -9,6 +9,11 @@ export interface DocTab {
   readonly projectKey: string | null
   /** Reading mode is per tab; writers start in editing, read-only users are always in reading. */
   readonly reading: boolean
+  /**
+   * Source mode (the doc's Markdown in CodeMirror) instead of live preview. Shown only while the
+   * workspace and the person both allow it; reading mode wins over it.
+   */
+  readonly source?: boolean
   /** Monotonic activation stamp; the smallest value is evicted when the cap is reached. */
   readonly lastActive: number
 }
@@ -144,6 +149,24 @@ export const setReadingIn = (state: DocTabsState, id: DocId, reading: boolean): 
     state.tabs.map((tab) => (tab.id === id ? { ...tab, reading } : tab)),
   )
 
+/** Turns source mode on or off for one tab; turning it on leaves reading mode. */
+export const setSourceIn = (state: DocTabsState, id: DocId, source: boolean): DocTabsState =>
+  replace(
+    state,
+    state.tabs.map((tab) =>
+      tab.id === id ? { ...tab, source, reading: source ? false : tab.reading } : tab,
+    ),
+  )
+
+/** Returns every source-mode tab to live preview (the workspace switch was turned off). */
+export const clearSourceIn = (state: DocTabsState): DocTabsState =>
+  state.tabs.some((tab) => tab.source === true)
+    ? replace(
+        state,
+        state.tabs.map((tab) => ({ ...tab, source: false })),
+      )
+    : state
+
 /** Where focus goes after closing `id`: the right neighbour, else the left, else `null` (the index). */
 export const neighbourAfterClose = (tabs: ReadonlyArray<DocTab>, id: DocId): DocId | null => {
   const index = tabs.findIndex((tab) => tab.id === id)
@@ -158,6 +181,7 @@ const isTab = (value: unknown): value is DocTab => {
     typeof tab.id === "string" &&
     (typeof tab.projectKey === "string" || tab.projectKey === null) &&
     typeof tab.reading === "boolean" &&
+    (tab.source === undefined || typeof tab.source === "boolean") &&
     typeof tab.lastActive === "number"
   )
 }
@@ -233,6 +257,15 @@ export const activateTab = (id: DocId) => commit(activateIn(current(), id, stamp
 
 export const setTabReading = (id: DocId, reading: boolean) =>
   commit(setReadingIn(current(), id, reading))
+
+export const setTabSource = (id: DocId, source: boolean) =>
+  commit(setSourceIn(current(), id, source))
+
+export const clearTabSources = () => {
+  const state = current()
+  const next = clearSourceIn(state)
+  if (next !== state) commit(next)
+}
 
 /** Remembers `id` as the split's right pane, or forgets the split with `null`. */
 export const setSplitTab = (id: DocId | null) => {

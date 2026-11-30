@@ -1,4 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent } from "react"
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react"
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
 import { Trans, useLingui } from "@lingui/react/macro"
@@ -115,7 +123,12 @@ interface DocEditorProps {
   readonly reading?: boolean | undefined
   /** Where this reader's fold state for this doc is kept (localStorage); never in the doc. */
   readonly foldKey?: string | undefined
+  /** Source mode: the doc's Markdown in CodeMirror instead of live preview. */
+  readonly source?: { readonly docTitle: string; readonly vimKeys: boolean } | undefined
 }
+
+/** CodeMirror loads only when someone opens source mode. */
+const SourceEditor = lazy(() => import("./source/source-editor.tsx"))
 
 /** The live editor. Mounted only after its provider exists so the editor never starts empty. */
 export const DocEditor = (props: DocEditorProps) => {
@@ -141,7 +154,21 @@ export const DocEditor = (props: DocEditorProps) => {
           <Trans>Your latest changes were not saved.</Trans>
         </p>
       )}
-      <LiveEditor {...props} ydoc={live.ydoc} provider={live.provider} />
+      {props.source !== undefined ? (
+        <Suspense fallback={<div className="text-muted-foreground p-4 text-sm">…</div>}>
+          <SourceEditor
+            docId={props.docId}
+            docTitle={props.source.docTitle}
+            ydoc={live.ydoc}
+            provider={live.provider}
+            writable={canWrite(props.role)}
+            vimKeys={props.source.vimKeys}
+            user={props.user}
+          />
+        </Suspense>
+      ) : (
+        <LiveEditor {...props} ydoc={live.ydoc} provider={live.provider} />
+      )}
     </>
   )
 }

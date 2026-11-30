@@ -59,6 +59,27 @@ cursor is in. A folded heading hides everything up to the next heading of the sa
 level. Folds are yours alone: they are remembered on this device for each document, reading mode
 keeps them, and nobody else's view changes.
 
+### Source mode
+
+Source mode edits a document as plain Markdown in a code editor, with syntax highlighting, `[[`
+completion for links and, if you turn them on, Vim keys. It is off until an admin turns it on for
+the workspace (**Admin → Workspace → Editor**) and you opt in (**Settings → Editor**); then the
+document header shows **Source** next to **Edit** and **Read**, per tab.
+
+- The text is the lossless form of the [Markdown dialect](./markdown.md), so the document comes
+  back exactly as it was. The `<!--audit:…-->` comments that carry link ids are hidden, and the
+  cursor steps over them; block ids (`^a1b2c3`) are shown dimmed at the end of their line.
+- Entering source mode saves a named version, **Before source mode**, so you can restore the
+  document if something goes wrong.
+- Your edits are saved after a short pause, block by block: blocks you did not change are left
+  alone, so people editing in live preview keep typing undisturbed and see your changes as they
+  land. If someone else changed the block you edited in the last 2 seconds, saving waits until
+  they pause (at most 10 seconds), then compares again. Their edits appear in your text as they
+  arrive, without moving your cursor.
+- Text that cannot be saved (for example, too deeply nested) is kept in the editor with a notice
+  until you fix it.
+- When the workspace switch is turned off, every open source-mode tab returns to live preview.
+
 ## Tags
 
 Docs and tasks share one tag space. Type `#` and a name (`#release`, nested as `#area/sub-tag`)

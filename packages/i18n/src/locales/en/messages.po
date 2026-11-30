@@ -871,6 +871,10 @@ msgstr "Base URL (optional)"
 msgid "Before"
 msgstr "Before"
 
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+msgid "Before source mode"
+msgstr "Before source mode"
+
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
 msgid "Blank"
 msgstr "Blank"
@@ -1964,6 +1968,10 @@ msgstr "Docs, tasks and events across the workspace, and what they link to."
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "Document content"
 msgstr "Document content"
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Document Markdown"
+msgstr "Document Markdown"
 
 #: ../../apps/web/src/components/docs/docs-page.tsx
 msgid "Document panel"
@@ -3143,6 +3151,10 @@ msgstr "Mark verified"
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "Markdown"
 msgstr "Markdown"
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Markdown saved"
+msgstr "Markdown saved"
 
 #: ../../apps/web/src/components/actions/notification-actions.ts
 msgid "Marked as read"
@@ -4938,6 +4950,10 @@ msgstr "Saved messages"
 msgid "Saved views"
 msgstr "Saved views"
 
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Saving…"
+msgstr "Saving…"
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Scan the code with your authenticator app, or enter this key:"
 msgstr "Scan the code with your authenticator app, or enter this key:"
@@ -5269,6 +5285,10 @@ msgstr "Sort by"
 #: ../../apps/web/src/components/list/task-filter-bar.tsx
 msgid "Sort descending"
 msgstr "Sort descending"
+
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+msgid "Source"
+msgstr "Source"
 
 #: ../../apps/web/src/routes/_app.admin.workspace.tsx
 #: ../../apps/web/src/routes/_app.settings.editor.tsx
@@ -5776,6 +5796,10 @@ msgstr "This item only"
 msgid "This link is incomplete. Ask an admin for a new password‑reset link."
 msgstr "This link is incomplete. Ask an admin for a new password‑reset link."
 
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "This Markdown cannot be saved yet. Fix it to save your changes."
+msgstr "This Markdown cannot be saved yet. Fix it to save your changes."
+
 #: ../../apps/web/src/components/chat/message-item.tsx
 msgid "This message was deleted."
 msgstr "This message was deleted."
@@ -6258,6 +6282,10 @@ msgstr "Vim keys in source mode"
 #: ../../apps/web/src/routes/_app.admin.projects.tsx
 msgid "Visibility"
 msgstr "Visibility"
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Waiting for a co-editor to pause in this block…"
+msgstr "Waiting for a co-editor to pause in this block…"
 
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Waiting for approval"

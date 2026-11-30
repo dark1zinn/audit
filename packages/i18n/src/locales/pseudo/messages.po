@@ -820,6 +820,10 @@ msgstr ""
 msgid "Before"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+msgid "Before source mode"
+msgstr ""
+
 #: ../../apps/web/src/components/docs/new-doc-dialog.tsx
 msgid "Blank"
 msgstr ""
@@ -1894,6 +1898,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "Document content"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Document Markdown"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/docs-page.tsx
@@ -3057,6 +3065,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "Markdown"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Markdown saved"
 msgstr ""
 
 #: ../../apps/web/src/components/actions/notification-actions.ts
@@ -4771,6 +4783,10 @@ msgstr ""
 msgid "Saved views"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Saving…"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Scan the code with your authenticator app, or enter this key:"
 msgstr ""
@@ -5097,6 +5113,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/list/task-filter-bar.tsx
 msgid "Sort descending"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+msgid "Source"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.workspace.tsx
@@ -5589,6 +5609,10 @@ msgstr ""
 msgid "This link is incomplete. Ask an admin for a new password‑reset link."
 msgstr ""
 
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "This Markdown cannot be saved yet. Fix it to save your changes."
+msgstr ""
+
 #: ../../apps/web/src/components/chat/message-item.tsx
 msgid "This message was deleted."
 msgstr ""
@@ -6044,6 +6068,10 @@ msgstr ""
 #: ../../apps/web/src/components/project-settings/general-section.tsx
 #: ../../apps/web/src/routes/_app.admin.projects.tsx
 msgid "Visibility"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Waiting for a co-editor to pause in this block…"
 msgstr ""
 
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
