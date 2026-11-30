@@ -10,6 +10,7 @@ import { EntityChip } from "../mentions/entity-chip.tsx"
 import { FileAttachmentCard, TaskEmbedCard } from "../docs/nodes.tsx"
 import { MathTex } from "../blocks/math.tsx"
 import { MermaidDiagram } from "../blocks/mermaid.tsx"
+import { TagChip } from "../tags/tag-chip.tsx"
 
 /**
  * `doc`: everything the dialect has (docs reading mode, task and event descriptions, previews).
@@ -327,11 +328,7 @@ function renderNode(node: JsonNode, context: Context, key: string): ReactNode {
         </div>
       )
     case "tag":
-      return (
-        <span key={key} data-tag="" {...dataAttrs(node, ["path"])}>
-          #{stringAttr(node, "path")}
-        </span>
-      )
+      return <TagChip key={key} path={stringAttr(node, "path")} />
     default:
       // A node this renderer does not know yet keeps its content rather than vanishing.
       return childrenOf(node).length === 0 ? null : <div key={key}>{children()}</div>

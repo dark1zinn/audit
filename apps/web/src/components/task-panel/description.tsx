@@ -18,7 +18,9 @@ interface DescriptionProps {
 const isBlank = (node: unknown): boolean => {
   if (typeof node !== "object" || node === null) return true
   const record = node as { type?: unknown; text?: unknown; content?: unknown }
-  if (record.type === "image" || record.type === "fileAttachment") return false
+  if (record.type === "image" || record.type === "fileAttachment" || record.type === "tag") {
+    return false
+  }
   if (typeof record.text === "string" && record.text.trim() !== "") return false
   return !Array.isArray(record.content) || record.content.every(isBlank)
 }
@@ -76,6 +78,7 @@ export function Description({ task, canEdit, disabled, onSave }: DescriptionProp
           value={task.description}
           label={t`Description`}
           onChange={setDraft}
+          tags
         />
       ) : blank ? (
         <div className="flex flex-wrap items-center gap-3">

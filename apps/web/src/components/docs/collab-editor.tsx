@@ -30,6 +30,8 @@ import { applyTemplateVars, type TemplateVars } from "@audit/editor/template-var
 import { MentionShortcuts } from "../mentions/mention-shortcuts.ts"
 import { MentionPickerMenu, useMentionPicker } from "../mentions/mention-picker-menu.tsx"
 import { useWikilinkPicker, WikilinkPickerMenu } from "../mentions/wikilink-picker-menu.tsx"
+import { TagInput } from "../tags/tag-input.ts"
+import { TagPickerMenu, useTagPicker } from "../tags/tag-picker.tsx"
 import { WikilinkInput } from "../mentions/wikilink-query.ts"
 import { docQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
@@ -324,6 +326,7 @@ const LiveEditor = (
   ]
 
   const picker = useMentionPicker()
+  const tags = useTagPicker()
   const docTitle = useQuery(docQuery(docId)).data?.title ?? ""
   const wikilink = useWikilinkPicker({
     docId,
@@ -344,6 +347,8 @@ const LiveEditor = (
         ...collabExtensions(ydoc, provider, user),
         picker.extension,
         wikilink.extension,
+        tags.extension,
+        TagInput,
         WikilinkInput,
         MentionShortcuts,
         links,
@@ -514,6 +519,7 @@ const LiveEditor = (
       {slash !== null && <SlashMenu state={slash} />}
       <MentionPickerMenu picker={picker} />
       <WikilinkPickerMenu picker={wikilink} />
+      <TagPickerMenu picker={tags} />
       {selectionState !== null && !selectionState.empty && (
         <div className="mt-2 flex flex-wrap gap-2">
           {props.onSelectionComment && (
