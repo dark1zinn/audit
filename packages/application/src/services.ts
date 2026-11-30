@@ -35,6 +35,7 @@ import type { IdGenerator } from "./shared/ids.ts"
 import type { Jobs } from "./shared/jobs.ts"
 import type { Secrets } from "./shared/secrets.ts"
 import type { Transactions } from "./shared/transactions.ts"
+import type { TagStore } from "./tags/ports.ts"
 import type { TaskReads, TaskStore } from "./tasks/ports.ts"
 import type { TrailStore } from "./trail.ts"
 
@@ -67,6 +68,7 @@ export type PersistencePorts =
   | TaskReads
   | SearchStore
   | SearchReads
+  | TagStore
   | AdminStore
   | AdminReads
   | DevReads

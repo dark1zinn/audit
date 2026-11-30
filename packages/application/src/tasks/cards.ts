@@ -7,6 +7,7 @@ import { ValidationError } from "@audit/domain/errors"
 import type { TaskCard, TaskFilter } from "@audit/domain/tasks/schema"
 import { Effect } from "effect"
 import { type TaskRow, type TaskRowFilter, TaskReads } from "./ports.ts"
+import { TagStore } from "../tags/ports.ts"
 
 /** Visible, live tasks matching `filter`, in no particular order. */
 export const taskRows = (filter: TaskRowFilter) =>
@@ -57,11 +58,13 @@ export const toCards = (rows: ReadonlyArray<TaskRow>) =>
     if (ids.length === 0) return [] as TaskCard[]
     const assigneeRows = yield* reads.listAssigneesOf(ids)
     const labelRows = yield* reads.listLabelsOf(ids)
+    const tagRows = yield* (yield* TagStore).listTagsOf(ids)
     const subtaskRows = yield* reads.countSubtasks(yield* CurrentActor, ids)
     const commentRows = yield* reads.countComments(ids)
 
     const assignees = groupBy(assigneeRows, (row) => row.taskId)
     const labelIds = groupBy(labelRows, (row) => row.taskId)
+    const tagPaths = groupBy(tagRows, (row) => row.entityId)
     const subtasks = new Map(subtaskRows.map((row) => [row.parentId, row]))
     const commentCounts = new Map(commentRows.map((row) => [row.taskId, row.count]))
 
@@ -78,6 +81,7 @@ export const toCards = (rows: ReadonlyArray<TaskRow>) =>
       position: row.position,
       assignees: (assignees.get(row.id) ?? []).map((item) => item.userId),
       labels: (labelIds.get(row.id) ?? []).map((item) => item.labelId),
+      tags: (tagPaths.get(row.id) ?? []).map((item) => item.path),
       parentId: row.parentId,
       startAt: row.startAt,
       dueAt: row.dueAt,

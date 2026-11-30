@@ -21,6 +21,7 @@ const task: TaskCard = {
   position: "a",
   assignees: [],
   labels: [],
+  tags: [],
   parentId: null,
   startAt: null,
   dueAt: null,

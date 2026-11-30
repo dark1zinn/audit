@@ -11,6 +11,7 @@ import {
 } from "../ids.ts"
 import { ResourceRole } from "../roles.ts"
 import { ColumnCategory, ProjectKey } from "../projects/schema.ts"
+import { MAX_ENTITY_TAGS, TagPath } from "../tags/schema.ts"
 
 export const Priority = Schema.Literals(["none", "low", "medium", "high", "urgent"])
 export type Priority = typeof Priority.Type
@@ -26,6 +27,9 @@ export const TaskTitle = Schema.String.check(
 )
 
 export const Estimate = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
+
+/** The tags a task's tag field sets; its description's `#tags` stay among them (`taskTagsAfter`). */
+export const TaskTags = Schema.Array(TagPath).check(Schema.isMaxLength(MAX_ENTITY_TAGS))
 
 export const RelationKind = Schema.Literals(["blocks", "relates", "duplicates"])
 export type RelationKind = typeof RelationKind.Type
@@ -45,6 +49,8 @@ export const TaskCard = Schema.Struct({
   position: Schema.String,
   assignees: Schema.Array(UserId),
   labels: Schema.Array(LabelId),
+  /** Tags: the description's `#tags` and the tag field, one set. */
+  tags: Schema.Array(TagPath),
   parentId: Schema.NullOr(TaskId),
   startAt: Schema.NullOr(Schema.Date),
   dueAt: Schema.NullOr(Schema.Date),
@@ -89,6 +95,8 @@ export type BoardView = typeof BoardView.Type
 export const TaskFilter = Schema.Struct({
   assigneeId: Schema.optionalKey(UserId),
   labelId: Schema.optionalKey(LabelId),
+  /** Tasks carrying this tag or a tag nested under it. `text` may also hold `tag:area/sub`. */
+  tag: Schema.optionalKey(TagPath),
   priority: Schema.optionalKey(Priority),
   category: Schema.optionalKey(ColumnCategory),
   /** ISO date strings; `dueBefore` is exclusive and `dueAfter` inclusive. */
@@ -248,6 +256,7 @@ export const CreateTaskInput = Schema.Struct({
   estimate: Schema.optionalKey(Schema.NullOr(Estimate)),
   assignees: Schema.optionalKey(Schema.Array(UserId)),
   labels: Schema.optionalKey(Schema.Array(LabelId)),
+  tags: Schema.optionalKey(TaskTags),
   parentId: Schema.optionalKey(Schema.NullOr(TaskId)),
 })
 export type CreateTaskInput = typeof CreateTaskInput.Type
@@ -261,6 +270,7 @@ export const UpdateTaskInput = Schema.Struct({
   estimate: Schema.optionalKey(Schema.NullOr(Estimate)),
   assignees: Schema.optionalKey(Schema.Array(UserId)),
   labels: Schema.optionalKey(Schema.Array(LabelId)),
+  tags: Schema.optionalKey(TaskTags),
   parentId: Schema.optionalKey(Schema.NullOr(TaskId)),
   /** Optimistic concurrency: rejected with Conflict when the task changed since this version. */
   version: Schema.optionalKey(Schema.Int),

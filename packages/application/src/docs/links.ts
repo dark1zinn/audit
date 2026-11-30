@@ -10,6 +10,7 @@ import { extractAnchors, extractLinks, mapLinks } from "@audit/editor/links"
 import { extractMentions, unlinkMentions } from "@audit/editor/mentions"
 import { Effect } from "effect"
 import { ReferenceStore, syncReferences } from "../references.ts"
+import { syncDocTags } from "../tags/tags.ts"
 import { DocsReads, DocsStore, type DocRow } from "./ports.ts"
 
 /** Makes the doc's `doc_anchors` exactly the anchors in its content. */
@@ -38,8 +39,8 @@ const syncAnchors = (docId: DocId, anchors: ReadonlyArray<DocAnchor>) =>
   })
 
 /**
- * Makes the doc's mention, wikilink and embed references and its anchors exactly what `json`
- * holds. Runs in the transaction that stores the content.
+ * Makes the doc's mention, wikilink and embed references, its anchors and its tags exactly what
+ * `json` holds. Runs in the transaction that stores the content.
  */
 export const syncDocLinks = (docId: DocId, json: JsonNode) =>
   Effect.gen(function* () {
@@ -68,6 +69,7 @@ export const syncDocLinks = (docId: DocId, json: JsonNode) =>
       )
     }
     yield* syncAnchors(docId, extractAnchors(json))
+    yield* syncDocTags(docId, json)
   })
 
 /**

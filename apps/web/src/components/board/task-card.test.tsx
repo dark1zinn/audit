@@ -20,6 +20,7 @@ const card: TaskCardModel = {
   position: "a",
   assignees: [],
   labels: [],
+  tags: [],
   parentId: null,
   startAt: null,
   dueAt: null,

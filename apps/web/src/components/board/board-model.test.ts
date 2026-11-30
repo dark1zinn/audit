@@ -23,6 +23,7 @@ const card = (id: string, columnId: ColumnId, position: string): TaskCard => ({
   position,
   assignees: [],
   labels: [],
+  tags: [],
   parentId: null,
   startAt: null,
   dueAt: null,
