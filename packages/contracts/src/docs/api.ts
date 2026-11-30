@@ -23,11 +23,13 @@ import {
   DocRevokeInput,
   DocVersion,
   DocVersionContent,
+  EmbedContent,
   EntityRef,
   ImportMarkdownInput,
   MarkdownMode,
   MoveDocInput,
   RenameDocInput,
+  ReadEmbedsInput,
   ResolveDocLinkInput,
   ResolvedDocLink,
   ResolveEntitiesInput,
@@ -318,6 +320,17 @@ export const EntitiesApi = HttpApiGroup.make("entities")
     HttpApiEndpoint.post("resolve", "/api/entities/resolve", {
       payload: ResolveEntitiesInput,
       success: Schema.Record(Schema.String, EntityRef),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /**
+     * What each `![[…]]` embed shows the caller, in order: a doc's section or block, or a card.
+     * Hidden, missing and deleted targets all answer `EmbedUnavailable`.
+     */
+    HttpApiEndpoint.post("embeds", "/api/entities/embeds", {
+      payload: ReadEmbedsInput,
+      success: Schema.Array(EmbedContent),
       error: CommandErrors,
     }),
   )

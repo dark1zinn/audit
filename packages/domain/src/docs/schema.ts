@@ -387,3 +387,61 @@ export const BacklinkGroup = Schema.Struct({
   items: Schema.Array(Backlink),
 })
 export type BacklinkGroup = typeof BacklinkGroup.Type
+
+/** Most targets one embeds read takes: a doc's embeds are fetched in batches of this size. */
+export const EMBEDS_MAX = 50
+
+/** What a `![[…]]` embed shows: an entity, and for a doc, a heading id or `^` and a block id. */
+export const EmbedTarget = Schema.Struct({
+  targetId: EntityId,
+  anchor: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
+})
+export type EmbedTarget = typeof EmbedTarget.Type
+
+export const ReadEmbedsInput = Schema.Struct({
+  targets: Schema.Array(EmbedTarget).check(Schema.isMaxLength(EMBEDS_MAX)),
+})
+export type ReadEmbedsInput = typeof ReadEmbedsInput.Type
+
+/**
+ * A target the caller cannot see, or one that does not exist or was deleted: the same answer for
+ * all of them, so an embed never tells whether a hidden id exists.
+ */
+export const EmbedUnavailable = Schema.TaggedStruct("EmbedUnavailable", {
+  targetId: EntityId,
+  anchor: Schema.NullOr(Schema.String),
+})
+
+/**
+ * A doc, a heading's section of it or one of its blocks, as ProseMirror JSON. `content` is null when
+ * the doc has no heading or block with the anchor any more.
+ */
+export const DocEmbed = Schema.TaggedStruct("DocEmbed", {
+  targetId: EntityId,
+  anchor: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  /** The doc's project key, for its route; null for a workspace-space doc. */
+  projectKey: Schema.NullOr(Schema.String),
+  /** The anchored heading's text, when the anchor names a heading. */
+  heading: Schema.NullOr(Schema.String),
+  content: Schema.NullOr(RichDoc),
+})
+
+/** A task, event, file, person or channel, shown as a card. */
+export const EntityEmbed = Schema.TaggedStruct("EntityEmbed", {
+  targetId: EntityId,
+  anchor: Schema.NullOr(Schema.String),
+  type: Schema.String,
+  title: Schema.String,
+  key: Schema.optionalKey(Schema.String),
+  projectKey: Schema.optionalKey(Schema.String),
+  number: Schema.optionalKey(Schema.Int),
+  channelId: Schema.optionalKey(EntityId),
+  /** ISO date-time of an event's start. */
+  startsAt: Schema.optionalKey(Schema.String),
+  /** A file's media type, so images render inline. */
+  mime: Schema.optionalKey(Schema.String),
+})
+
+export const EmbedContent = Schema.Union([EmbedUnavailable, DocEmbed, EntityEmbed])
+export type EmbedContent = typeof EmbedContent.Type
