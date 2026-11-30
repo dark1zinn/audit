@@ -45,6 +45,7 @@ import { TagPickerMenu, useTagPicker } from "../tags/tag-picker.tsx"
 import { WikilinkInput } from "../mentions/wikilink-query.ts"
 import { docQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
+import { LivePreview } from "../editor/live-preview.ts"
 import { selectionDoc, toMarkdown } from "../editor/markdown-clipboard.ts"
 import { useCopyText } from "../actions/shared.ts"
 import { Folding } from "../blocks/folding.ts"
@@ -390,6 +391,7 @@ const LiveEditor = (
         WikilinkInput,
         MentionShortcuts,
         links,
+        LivePreview,
         SlashCommand.configure({
           onState: setSlash,
         }),

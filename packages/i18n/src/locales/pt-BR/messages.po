@@ -2151,6 +2151,14 @@ msgstr "Editar provedor"
 msgid "Edit recurring event"
 msgstr "Editar evento recorrente"
 
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Edit the link address"
+msgstr "Editar o endereço do link"
+
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Edit the link source"
+msgstr "Editar a origem do link"
+
 #: ../../apps/web/src/components/task-panel/activity.tsx
 msgid "Edited a comment"
 msgstr "Editou um comentário"
@@ -2990,6 +2998,10 @@ msgstr "Vincular"
 msgid "Link {0}"
 msgstr "Vincular {0}"
 
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Link address"
+msgstr "Endereço do link"
+
 #: ../../apps/web/src/components/actions/channel-actions.ts
 #: ../../apps/web/src/components/actions/doc-actions.ts
 #: ../../apps/web/src/components/actions/entity-ref-actions.ts
@@ -3007,6 +3019,10 @@ msgstr "Vincular itens"
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Link items without review"
 msgstr "Vincular itens sem revisão"
+
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Link source"
+msgstr "Origem do link"
 
 #: ../../apps/web/src/components/task-panel/relations.tsx
 msgid "Link task"

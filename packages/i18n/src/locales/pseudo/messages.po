@@ -2078,6 +2078,14 @@ msgstr ""
 msgid "Edit recurring event"
 msgstr ""
 
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Edit the link address"
+msgstr ""
+
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Edit the link source"
+msgstr ""
+
 #: ../../apps/web/src/components/task-panel/activity.tsx
 msgid "Edited a comment"
 msgstr ""
@@ -2905,6 +2913,10 @@ msgstr ""
 msgid "Link {0}"
 msgstr ""
 
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Link address"
+msgstr ""
+
 #: ../../apps/web/src/components/actions/channel-actions.ts
 #: ../../apps/web/src/components/actions/doc-actions.ts
 #: ../../apps/web/src/components/actions/entity-ref-actions.ts
@@ -2921,6 +2933,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Link items without review"
+msgstr ""
+
+#: ../../apps/web/src/components/editor/live-preview.ts
+msgid "Link source"
 msgstr ""
 
 #: ../../apps/web/src/components/task-panel/relations.tsx

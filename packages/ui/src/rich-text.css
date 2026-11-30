@@ -415,6 +415,37 @@
     font-weight: 400;
   }
 
+  /*
+   * Live preview (docs editor): the Markdown of the caret's line, drawn around its formatting in a
+   * quiet monospace so it reads as syntax, not content. A link's destination and a wikilink's
+   * brackets open a source field on click.
+   */
+  .rich-text .live-syntax {
+    color: var(--muted-foreground);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85em;
+    font-weight: 400;
+    font-style: normal;
+    white-space: pre-wrap;
+  }
+  .rich-text .live-syntax-action {
+    cursor: pointer;
+  }
+  .rich-text .live-source-hidden {
+    display: none;
+  }
+  .rich-text .live-source-input {
+    border: 1px solid var(--input);
+    border-radius: 0.25em;
+    background: var(--background);
+    color: var(--foreground);
+    padding: 0 0.25em;
+    font: inherit;
+  }
+  .rich-text .live-source-input[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+
   /* Compact: chat messages and comments keep a tight rhythm and a smaller heading scale. */
   .rich-text-compact {
     --rt-space: 0.375em;
