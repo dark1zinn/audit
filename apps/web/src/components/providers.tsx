@@ -4,7 +4,7 @@ import { detectLocale } from "@audit/i18n"
 import { Toaster } from "@audit/ui/components/ui/sonner.tsx"
 import { ThemeProvider } from "@audit/ui/theme.tsx"
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
-import { hasCatalog, i18n, loadCatalog } from "../i18n.ts"
+import { hasCatalog, i18n, loadCatalog, rememberedLocale, rememberLocale } from "../i18n.ts"
 import { sessionQuery } from "../lib/queries.ts"
 
 const PSEUDO_LOCALE = "pseudo"
@@ -39,7 +39,8 @@ export function AppProviders({ children }: { readonly children: ReactNode }) {
   const pseudo = usePseudoLocale()
 
   const locale = detectLocale({
-    profile: me?.locale ?? null,
+    // Until the session answers, keep the locale the first paint used (see `activateInitialLocale`).
+    profile: me?.locale ?? (session.isPending ? rememberedLocale() : null),
     navigatorLanguages: navigator.languages,
     workspaceDefault: me?.workspace.defaultLocale ?? null,
   })
@@ -51,6 +52,7 @@ export function AppProviders({ children }: { readonly children: ReactNode }) {
       if (!current) return
       i18n.activate(pseudo ? PSEUDO_LOCALE : locale)
       document.documentElement.lang = locale
+      rememberLocale(locale)
     }
     if (hasCatalog(locale)) apply()
     else void loadCatalog(locale).then(apply)

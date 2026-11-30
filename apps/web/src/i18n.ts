@@ -1,5 +1,5 @@
 import { i18n, type Messages } from "@lingui/core"
-import { DEFAULT_LOCALE, type Locale } from "@audit/i18n"
+import { DEFAULT_LOCALE, detectLocale, isLocale, type Locale } from "@audit/i18n"
 import { messages as defaultMessages } from "@audit/i18n/locales/en"
 
 /**
@@ -31,4 +31,46 @@ export const loadCatalog = async (locale: Locale): Promise<void> => {
   const { messages } = await load()
   i18n.load(locale, messages)
   loaded.add(locale)
+}
+
+/** Where the last applied locale is remembered, so the next visit starts in it. */
+export const LOCALE_STORAGE_KEY = "audit.locale"
+
+/** Remembers the locale the app applied, for the next first paint. */
+export const rememberLocale = (locale: Locale): void => {
+  try {
+    localStorage.setItem(LOCALE_STORAGE_KEY, locale)
+  } catch {
+    // Storage can be unavailable (private mode, quota); the next visit then detects again.
+  }
+}
+
+/** The locale remembered from the last visit, if any. */
+export const rememberedLocale = (): Locale | null => {
+  try {
+    const stored = localStorage.getItem(LOCALE_STORAGE_KEY)
+    return isLocale(stored) ? stored : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Activates the locale the first paint should use before the app mounts: the one applied last
+ * time (it follows the person's profile), else the browser's. Without it, a Spanish or Portuguese
+ * reader would see English until their catalog loaded, then the page would switch language.
+ */
+export const activateInitialLocale = async (): Promise<Locale> => {
+  const locale = detectLocale({
+    profile: rememberedLocale(),
+    navigatorLanguages: navigator.languages,
+    workspaceDefault: null,
+  })
+  try {
+    await loadCatalog(locale)
+  } catch {
+    return DEFAULT_LOCALE
+  }
+  if (hasCatalog(locale)) i18n.activate(locale)
+  return locale
 }
