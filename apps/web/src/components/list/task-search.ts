@@ -2,7 +2,7 @@ import { Result, Schema } from "effect"
 import { ListTasksQuery, TaskFilter } from "@audit/domain/tasks/schema"
 
 /** Keys that hold plain strings; TanStack's default search parser turns "123" into a number. */
-const STRING_KEYS = ["assigneeId", "labelId", "dueAfter", "dueBefore", "text"] as const
+const STRING_KEYS = ["assigneeId", "labelId", "tag", "dueAfter", "dueBefore", "text"] as const
 
 /**
  * Normalizes raw URL search params into a `ListTasksQuery`. Empty values are dropped and any
@@ -40,6 +40,7 @@ export function countActiveFilters(query: ListTasksQuery): number {
   return [
     query.assigneeId,
     query.labelId,
+    query.tag,
     query.priority,
     query.category,
     query.dueAfter,

@@ -49,6 +49,11 @@ msgstr "{0, plural, one {Isto exclui # tarefa. Não é possível desfazer.} othe
 msgid "{0} comments"
 msgstr "{0} comentários"
 
+#. placeholder {0}: node.docs
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "{0} docs"
+msgstr "{0} documentos"
+
 #. placeholder {0}: data.trailEvents
 #: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "{0} events recorded."
@@ -121,7 +126,9 @@ msgid "{0} restricted children need their own grant"
 msgstr "{0} filhos restritos precisam de concessão própria"
 
 #. placeholder {0}: column.taskCount
+#. placeholder {0}: node.tasks
 #: ../../apps/web/src/components/project-settings/board-columns.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
 msgid "{0} tasks"
 msgstr "{0} tarefas"
 
@@ -221,6 +228,10 @@ msgstr "{title} foi atualizada"
 #: ../../apps/web/src/components/docs/nodes.tsx
 #~ msgid "@unavailable"
 #~ msgstr "@indisponível"
+
+#: ../../apps/web/src/components/tags/tag-filter.tsx
+msgid "#tag"
+msgstr "#etiqueta"
 
 #. placeholder {0}: modKey()
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
@@ -449,6 +460,14 @@ msgstr "Adicionar provedor"
 #: ../../apps/web/src/components/task-panel/subtasks.tsx
 msgid "Add subtask"
 msgstr "Adicionar subtarefa"
+
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Add tag"
+msgstr "Adicionar etiqueta"
+
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Add tag, e.g. area/sub"
+msgstr "Adicionar etiqueta, ex.: area/sub"
 
 #. placeholder {0}: calendar.name
 #: ../../apps/web/src/components/calendar/calendar-dialogs.tsx
@@ -1885,6 +1904,7 @@ msgstr "Revisão de documento vencida"
 #: ../../apps/web/src/components/shell/breadcrumbs.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/components/shortcuts-help.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
 #: ../../apps/web/src/routes/_app.p.$key.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Docs"
@@ -2335,6 +2355,10 @@ msgstr "Filtrar"
 msgid "Filter conversations"
 msgstr "Filtrar conversas"
 
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "Filter tags"
+msgstr "Filtrar etiquetas"
+
 #: ../../apps/web/src/components/list/task-filter-bar.tsx
 msgid "Filter tasks"
 msgstr "Filtrar tarefas"
@@ -2348,8 +2372,12 @@ msgid "Find a document"
 msgstr "Encontrar um documento"
 
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
-msgid "Find a document by title, alias or heading."
-msgstr "Encontre um documento por título, alias ou título de seção."
+msgid "Find a document by title, alias or heading; tag:area/sub keeps tagged docs."
+msgstr "Encontre um documento pelo título, apelido ou cabeçalho; tag:area/sub mantém os documentos etiquetados."
+
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+#~ msgid "Find a document by title, alias or heading."
+#~ msgstr "Encontre um documento por título, alias ou título de seção."
 
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
 msgid "Find a document…"
@@ -3400,6 +3428,10 @@ msgstr "Novo subdocumento"
 msgid "New subtask title"
 msgstr "Título da nova subtarefa"
 
+#: ../../apps/web/src/components/tags/tag-picker.tsx
+msgid "New tag"
+msgstr "Nova etiqueta"
+
 #: ../../apps/web/src/components/board/new-task-dialog.tsx
 msgid "New task"
 msgstr "Nova tarefa"
@@ -3625,6 +3657,14 @@ msgstr "Nenhuma subtarefa sugerida."
 msgid "No subtasks yet."
 msgstr "Sem subtarefas ainda."
 
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "No tags yet."
+msgstr "Nenhuma etiqueta ainda."
+
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "No tags yet. Type #tag in a doc or task."
+msgstr "Nenhuma etiqueta ainda. Digite #etiqueta em um documento ou tarefa."
+
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "No task matches that key."
 msgstr "Nenhuma tarefa corresponde a essa chave."
@@ -3711,6 +3751,10 @@ msgstr "Nada nos próximos 7 dias"
 #: ../../apps/web/src/routes/_app.admin.storage.tsx
 msgid "Nothing to clean up"
 msgstr "Nada para limpar"
+
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "Nothing you can see carries #{path}."
+msgstr "Nada que você pode ver tem #{path}."
 
 #: ../../apps/web/src/components/inbox/kind.tsx
 #: ../../apps/web/src/routes/_app.settings.notifications.tsx
@@ -4074,6 +4118,10 @@ msgstr "Nota pessoal"
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 msgid "Personal notes"
 msgstr "Notas pessoais"
+
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Pick a tag to list its docs and tasks."
+msgstr "Escolha uma etiqueta para listar seus documentos e tarefas."
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
 msgid "Pick one person for a direct message, or up to seven for a group (eight with you)."
@@ -4458,6 +4506,10 @@ msgstr "Remover arquivos órfãos"
 msgid "Remove relation"
 msgstr "Remover relação"
 
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Remove tag {tag}"
+msgstr "Remover a etiqueta {tag}"
+
 #: ../../apps/web/src/components/actions/message-actions.ts
 msgid "Removed from saved"
 msgstr "Removido dos salvos"
@@ -4753,6 +4805,10 @@ msgstr "Filtros de busca"
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Search further"
 msgstr "Buscar mais"
+
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Search in #{tag}"
+msgstr "Buscar em #{tag}"
 
 #: ../../apps/web/src/routes/_app.admin.maintenance.tsx
 msgid "Search index"
@@ -5175,6 +5231,27 @@ msgstr "Tema do sistema"
 msgid "Table"
 msgstr "Tabela"
 
+#: ../../apps/web/src/components/tags/tag-filter.tsx
+msgid "Tag"
+msgstr "Etiqueta"
+
+#: ../../apps/web/src/components/tags/tag-chip.tsx
+msgid "Tag {path}"
+msgstr "Etiqueta {path}"
+
+#: ../../apps/web/src/components/shell/app-sidebar.tsx
+#: ../../apps/web/src/components/tags/tag-field.tsx
+#: ../../apps/web/src/components/tags/tag-picker.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+#: ../../apps/web/src/components/task-panel/conflict-dialog.tsx
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Tags"
+msgstr "Etiquetas"
+
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Tags shared by docs and tasks, with how many of each carry them."
+msgstr "Etiquetas compartilhadas por documentos e tarefas, com quantos de cada as têm."
+
 #: ../../apps/web/src/components/board/task-quick-edit.tsx
 msgid "Target column"
 msgstr "Coluna de destino"
@@ -5214,6 +5291,10 @@ msgstr "Número da tarefa"
 msgid "Task overdue"
 msgstr "Tarefa atrasada"
 
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Task tags"
+msgstr "Etiquetas da tarefa"
+
 #: ../../apps/web/src/components/board/new-task-dialog.tsx
 msgid "Task title"
 msgstr "Título da tarefa"
@@ -5229,6 +5310,7 @@ msgstr "Tarefa indisponível"
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/project-settings/board-columns.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Tasks"
 msgstr "Tarefas"
@@ -5891,6 +5973,10 @@ msgstr "Urgente"
 #: ../../apps/web/src/routes/_app.admin.storage.tsx
 msgid "Usage"
 msgstr "Uso"
+
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Use letters, digits, _ and -, with / between levels."
+msgstr "Use letras, dígitos, _ e -, com / entre níveis."
 
 #: ../../apps/web/src/routes/setup.tsx
 msgid "Use the setup token printed by the server when it first started."

@@ -5,6 +5,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router"
 import { FileText, Hash, Plus } from "lucide-react"
 import { WORKSPACE_SPACE_ID, type DocSwitchHit } from "@audit/domain/docs/schema"
 import type { DocId, EntityId } from "@audit/domain/ids"
+import { parseTagQuery } from "@audit/domain/tags/schema"
 import {
   Command,
   CommandDialog,
@@ -162,8 +163,14 @@ export const QuickSwitcher = () => {
     return [{ tab, title: ref.title ?? "" }]
   })
   const title = query.trim()
+  // A `tag:` query filters by tag; it names no doc to create.
   const offerCreate =
-    q !== "" && q === title && hits.isSuccess && results.length === 0 && !create.isPending
+    q !== "" &&
+    q === title &&
+    parseTagQuery(q).tags.length === 0 &&
+    hits.isSuccess &&
+    results.length === 0 &&
+    !create.isPending
   const canCreate = here.projectKey === null || projectId !== null
   // The options on screen, in order. The highlighted one is the last one picked while it is still
   // shown, else the first: results arriving or the list switching from open tabs to matches never
@@ -188,7 +195,7 @@ export const QuickSwitcher = () => {
       open={isOpen}
       onOpenChange={onOpenChange}
       title={t`Quick switcher`}
-      description={t`Find a document by title, alias or heading.`}
+      description={t`Find a document by title, alias or heading; tag:area/sub keeps tagged docs.`}
     >
       <Command
         label={t`Find a document`}

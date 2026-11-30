@@ -49,6 +49,11 @@ msgstr ""
 msgid "{0} comments"
 msgstr ""
 
+#. placeholder {0}: node.docs
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "{0} docs"
+msgstr ""
+
 #. placeholder {0}: data.trailEvents
 #: ../../apps/web/src/routes/_app.admin.index.tsx
 msgid "{0} events recorded."
@@ -121,7 +126,9 @@ msgid "{0} restricted children need their own grant"
 msgstr ""
 
 #. placeholder {0}: column.taskCount
+#. placeholder {0}: node.tasks
 #: ../../apps/web/src/components/project-settings/board-columns.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
 msgid "{0} tasks"
 msgstr ""
 
@@ -221,6 +228,10 @@ msgstr ""
 #: ../../apps/web/src/components/docs/nodes.tsx
 #~ msgid "@unavailable"
 #~ msgstr ""
+
+#: ../../apps/web/src/components/tags/tag-filter.tsx
+msgid "#tag"
+msgstr ""
 
 #. placeholder {0}: modKey()
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
@@ -448,6 +459,14 @@ msgstr ""
 
 #: ../../apps/web/src/components/task-panel/subtasks.tsx
 msgid "Add subtask"
+msgstr ""
+
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Add tag"
+msgstr ""
+
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Add tag, e.g. area/sub"
 msgstr ""
 
 #. placeholder {0}: calendar.name
@@ -1885,6 +1904,7 @@ msgstr ""
 #: ../../apps/web/src/components/shell/breadcrumbs.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/components/shortcuts-help.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
 #: ../../apps/web/src/routes/_app.p.$key.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Docs"
@@ -2335,6 +2355,10 @@ msgstr ""
 msgid "Filter conversations"
 msgstr ""
 
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "Filter tags"
+msgstr ""
+
 #: ../../apps/web/src/components/list/task-filter-bar.tsx
 msgid "Filter tasks"
 msgstr ""
@@ -2348,8 +2372,12 @@ msgid "Find a document"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
-msgid "Find a document by title, alias or heading."
+msgid "Find a document by title, alias or heading; tag:area/sub keeps tagged docs."
 msgstr ""
+
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
+#~ msgid "Find a document by title, alias or heading."
+#~ msgstr ""
 
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
 msgid "Find a document…"
@@ -3400,6 +3428,10 @@ msgstr ""
 msgid "New subtask title"
 msgstr ""
 
+#: ../../apps/web/src/components/tags/tag-picker.tsx
+msgid "New tag"
+msgstr ""
+
 #: ../../apps/web/src/components/board/new-task-dialog.tsx
 msgid "New task"
 msgstr ""
@@ -3625,6 +3657,14 @@ msgstr ""
 msgid "No subtasks yet."
 msgstr ""
 
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "No tags yet."
+msgstr ""
+
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "No tags yet. Type #tag in a doc or task."
+msgstr ""
+
 #: ../../apps/web/src/components/docs/collab-editor.tsx
 msgid "No task matches that key."
 msgstr ""
@@ -3710,6 +3750,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.storage.tsx
 msgid "Nothing to clean up"
+msgstr ""
+
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+msgid "Nothing you can see carries #{path}."
 msgstr ""
 
 #: ../../apps/web/src/components/inbox/kind.tsx
@@ -4073,6 +4117,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.members.tsx
 msgid "Personal notes"
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Pick a tag to list its docs and tasks."
 msgstr ""
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
@@ -4458,6 +4506,10 @@ msgstr ""
 msgid "Remove relation"
 msgstr ""
 
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Remove tag {tag}"
+msgstr ""
+
 #: ../../apps/web/src/components/actions/message-actions.ts
 msgid "Removed from saved"
 msgstr ""
@@ -4752,6 +4804,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Search further"
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Search in #{tag}"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.maintenance.tsx
@@ -5175,6 +5231,27 @@ msgstr ""
 msgid "Table"
 msgstr ""
 
+#: ../../apps/web/src/components/tags/tag-filter.tsx
+msgid "Tag"
+msgstr ""
+
+#: ../../apps/web/src/components/tags/tag-chip.tsx
+msgid "Tag {path}"
+msgstr ""
+
+#: ../../apps/web/src/components/shell/app-sidebar.tsx
+#: ../../apps/web/src/components/tags/tag-field.tsx
+#: ../../apps/web/src/components/tags/tag-picker.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
+#: ../../apps/web/src/components/task-panel/conflict-dialog.tsx
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Tags"
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.tags.tsx
+msgid "Tags shared by docs and tasks, with how many of each carry them."
+msgstr ""
+
 #: ../../apps/web/src/components/board/task-quick-edit.tsx
 msgid "Target column"
 msgstr ""
@@ -5214,6 +5291,10 @@ msgstr ""
 msgid "Task overdue"
 msgstr ""
 
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Task tags"
+msgstr ""
+
 #: ../../apps/web/src/components/board/new-task-dialog.tsx
 msgid "Task title"
 msgstr ""
@@ -5229,6 +5310,7 @@ msgstr ""
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/components/project-settings/board-columns.tsx
+#: ../../apps/web/src/components/tags/tags-pane.tsx
 #: ../../apps/web/src/routes/_app.search.tsx
 msgid "Tasks"
 msgstr ""
@@ -5890,6 +5972,10 @@ msgstr ""
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 #: ../../apps/web/src/routes/_app.admin.storage.tsx
 msgid "Usage"
+msgstr ""
+
+#: ../../apps/web/src/components/tags/tag-field.tsx
+msgid "Use letters, digits, _ and -, with / between levels."
 msgstr ""
 
 #: ../../apps/web/src/routes/setup.tsx
