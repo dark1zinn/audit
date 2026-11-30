@@ -140,7 +140,7 @@ read and write the flat subset Obsidian uses:
 | Key           | Value                                                                                |
 | ------------- | ------------------------------------------------------------------------------------ |
 | `aliases`     | list of other names for the doc                                                      |
-| `tags`        | list of tag paths, without `#`                                                       |
+| `tags`        | list of tag paths, without `#`: the doc's `tags` property, which tags the doc        |
 | any other key | text, number, `true`/`false`, a date as `YYYY-MM-DD` text, a list, or empty (`null`) |
 
 Lists can be written as block lists (`- item` lines) or flow lists (`[a, b]`). Nested maps and

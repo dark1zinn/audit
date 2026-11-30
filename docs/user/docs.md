@@ -59,6 +59,26 @@ cursor is in. A folded heading hides everything up to the next heading of the sa
 level. Folds are yours alone: they are remembered on this device for each document, reading mode
 keeps them, and nobody else's view changes.
 
+## Tags
+
+Docs and tasks share one tag space. Type `#` and a name (`#release`, nested as `#area/sub-tag`)
+in a doc or a task description: it becomes a tag once you type a space or punctuation, and while
+you type, tags already in use are offered (Enter or a click picks one). Tags are lowercase letters,
+digits, `_` and `-`, with `/` between levels; a tag cannot be only digits. Click a tag to open it.
+
+- **A doc** carries the `#tags` in its text and the tags of its `tags` property (a list in the
+  properties panel; Markdown import reads front matter `tags` into it and export writes it back).
+- **A task** carries its description's `#tags` and the tags in its **Tags** field, as one set:
+  writing `#x` in the description adds `x`; deleting the description's last `#x` removes it;
+  adding a tag in the field leaves the description alone; removing a tag in the field also turns
+  its `#x` in the description into plain text. Comments, events and chat do not tag.
+- **Tags** in the sidebar lists every tag with how many docs and tasks carry it (a parent counts
+  its nested tags). Opening a tag lists every doc and task carrying it or a tag nested under it.
+  Counts and lists include only what you can see: a tag used only on items hidden from you does
+  not appear at all.
+- `tag:area/sub` filters search, the quick switcher (`Ctrl/⌘ O`) and the task list and board
+  search boxes; the list and board also have a tag filter, kept in saved filters.
+
 ## Organizing
 
 The document tree shows nested documents. Reorder with move up and move down, nest or un-nest, or
