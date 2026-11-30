@@ -19,6 +19,8 @@ import { callApi } from "../../../lib/api.ts"
 import type { TextSurface } from "../text-surface.ts"
 import { sourceExtensions } from "./source-extensions.ts"
 import { sourceSurface } from "./source-surface.ts"
+import { setUnsavedSource, unsavedSourceOf } from "../doc-tabs.ts"
+import { UnsavedSourceActions } from "../unsaved-source.tsx"
 
 /** Marks the view changes that came from the document rather than from the person. */
 const fromDoc = Annotation.define<true>()
@@ -41,6 +43,7 @@ export default function SourceEditor(props: SourceEditorProps) {
   const queryClient = useQueryClient()
   const host = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<SourceSyncState>("saved")
+  const syncRef = useRef<SourceSync | null>(null)
   const [synced, setSynced] = useState(provider.isSynced)
   // Read by the completion when it runs; a rename does not rebuild the editor.
   const title = useRef(props.docTitle)
@@ -78,7 +81,17 @@ export default function SourceEditor(props: SourceEditorProps) {
               annotations: [fromDoc.of(true), Transaction.addToHistory.of(false)],
             }),
         },
-        onState: setState,
+        // Edits kept from an earlier session (a failed version, a reload) come back.
+        restore: writable ? (unsavedSourceOf(docId) ?? undefined) : undefined,
+        onUnsaved: (draft) => setUnsavedSource(docId, draft),
+        onState: (next) => {
+          setState(next)
+          // Kept outside the editor while they cannot be saved; cleared once written or discarded.
+          if (next === "saved") setUnsavedSource(docId, null)
+          else if ((next === "snapshot-failed" || next === "invalid") && syncRef.current !== null) {
+            setUnsavedSource(docId, syncRef.current.draft())
+          }
+        },
         // Risk 1 of the spec: a version of the doc is kept before this session's first source
         // edit lands, whichever way source mode was entered (the toggle, a restored tab).
         beforeFirstWrite: async () => {
@@ -91,6 +104,10 @@ export default function SourceEditor(props: SourceEditorProps) {
         },
       })
       const live = sync
+      syncRef.current = live
+      if (live.dirty) setState("pending")
+      // Kept edits the doc already holds (written by an earlier session's background save).
+      else if (writable) setUnsavedSource(docId, null)
       view = new EditorView({
         parent,
         state: EditorState.create({
@@ -130,8 +147,9 @@ export default function SourceEditor(props: SourceEditorProps) {
     }
     return () => {
       cancelled = true
+      syncRef.current = null
       if (surfaceRef !== undefined) surfaceRef.current = null
-      // Writes what is left before the view goes away.
+      // Writes what is left before the view goes away; what cannot be written is kept.
       sync?.destroy()
       view?.destroy()
     }
@@ -149,9 +167,19 @@ export default function SourceEditor(props: SourceEditorProps) {
               : state === "snapshot"
                 ? t`Saving a version before the first change…`
                 : state === "snapshot-failed"
-                  ? t`A version could not be saved first, so your changes are not saved yet. Retrying…`
+                  ? t`A version could not be saved first, so your changes are not saved yet. They are kept; retrying…`
                   : t`This Markdown cannot be saved yet. Fix it to save your changes.`}
       </p>
+      {state === "snapshot-failed" && (
+        <UnsavedSourceActions
+          text={() => syncRef.current?.draft().text ?? ""}
+          onRetry={() => syncRef.current?.retry()}
+          onDiscard={() => {
+            syncRef.current?.discard()
+            setUnsavedSource(docId, null)
+          }}
+        />
+      )}
       <div
         ref={host}
         data-testid="source-editor"

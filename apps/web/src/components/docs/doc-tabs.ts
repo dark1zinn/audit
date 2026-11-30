@@ -262,9 +262,9 @@ export const setTabSource = (id: DocId, source: boolean) =>
   commit(setSourceIn(current(), id, source))
 
 export const clearTabSources = () => {
-  const state = current()
-  const next = clearSourceIn(state)
-  if (next !== state) commit(next)
+  const before = current()
+  const next = clearSourceIn(before)
+  if (next !== before) commit(next)
 }
 
 /** Remembers `id` as the split's right pane, or forgets the split with `null`. */
@@ -276,3 +276,75 @@ export const setSplitTab = (id: DocId | null) => {
 /** The open tabs, in tab order. Re-renders on every change. */
 export const useDocTabs = (): DocTabsState =>
   useSyncExternalStore(subscribe, current, () => EMPTY_TABS)
+
+/**
+ * Source-mode edits not yet written to the doc: the text, and the doc's Markdown it was written
+ * against (so others' later edits can be merged into it). Kept per doc, beside the tabs and in
+ * local storage, so leaving source mode, closing the tab or reloading never loses them; only a
+ * save or the person's explicit Discard clears them.
+ */
+export interface UnsavedSource {
+  readonly base: string
+  readonly text: string
+}
+
+const UNSAVED_KEY = "audit.unsavedSource"
+
+/** Parses the stored value; malformed entries are dropped. */
+export const parseUnsaved = (raw: string | null): Readonly<Record<string, UnsavedSource>> => {
+  if (raw === null) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== "object" || parsed === null) return {}
+    const kept: Record<string, UnsavedSource> = {}
+    for (const [id, value] of Object.entries(parsed)) {
+      if (
+        typeof value === "object" &&
+        value !== null &&
+        "base" in value &&
+        "text" in value &&
+        typeof value.base === "string" &&
+        typeof value.text === "string"
+      ) {
+        kept[id] = { base: value.base, text: value.text }
+      }
+    }
+    return kept
+  } catch {
+    return {}
+  }
+}
+
+let unsaved: Readonly<Record<string, UnsavedSource>> | null = null
+const unsavedListeners = new Set<() => void>()
+
+const currentUnsaved = () => {
+  unsaved ??=
+    typeof localStorage === "undefined" ? {} : parseUnsaved(localStorage.getItem(UNSAVED_KEY))
+  return unsaved
+}
+
+/** Keeps (or with `null`, clears) a doc's unsaved source-mode edits. */
+export const setUnsavedSource = (id: DocId, value: UnsavedSource | null) => {
+  const { [id]: previous, ...rest } = currentUnsaved()
+  if (value === null && previous === undefined) return
+  unsaved = value === null ? rest : { ...rest, [id]: value }
+  if (typeof localStorage !== "undefined")
+    localStorage.setItem(UNSAVED_KEY, JSON.stringify(unsaved))
+  for (const listener of unsavedListeners) listener()
+}
+
+export const unsavedSourceOf = (id: DocId): UnsavedSource | null => currentUnsaved()[id] ?? null
+
+/** A doc's unsaved source-mode edits, re-rendering when they change. */
+export const useUnsavedSource = (id: DocId): UnsavedSource | null =>
+  useSyncExternalStore(
+    (listener) => {
+      unsavedListeners.add(listener)
+      return () => {
+        unsavedListeners.delete(listener)
+      }
+    },
+    () => unsavedSourceOf(id),
+    () => null,
+  )

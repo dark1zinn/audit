@@ -328,8 +328,12 @@ msgid "A tamper-evident record of changes in this workspace."
 msgstr "Registro a prueba de manipulaciones de los cambios en este espacio de trabajo."
 
 #: ../../apps/web/src/components/docs/source/source-editor.tsx
-msgid "A version could not be saved first, so your changes are not saved yet. Retrying…"
-msgstr "No se pudo guardar antes una versión, así que tus cambios aún no se han guardado. Reintentando…"
+#~ msgid "A version could not be saved first, so your changes are not saved yet. Retrying…"
+#~ msgstr "No se pudo guardar antes una versión, así que tus cambios aún no se han guardado. Reintentando…"
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "A version could not be saved first, so your changes are not saved yet. They are kept; retrying…"
+msgstr "No se pudo guardar antes una versión, así que tus cambios aún no se han guardado. Se conservan; reintentando…"
 
 #: ../../apps/web/src/routes/_app.admin.workspace.tsx
 msgid "Accent color"
@@ -876,6 +880,7 @@ msgid "Before"
 msgstr "Antes"
 
 #: ../../apps/web/src/components/docs/source/source-editor.tsx
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
 msgid "Before source mode"
 msgstr "Antes del modo fuente"
 
@@ -1471,6 +1476,10 @@ msgstr "Copiar enlace"
 msgid "Copy text"
 msgstr "Copiar texto"
 
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
+msgid "Copy the text"
+msgstr "Copiar el texto"
+
 #: ../../apps/web/src/components/docs/doc-ai-menu.tsx
 msgid "Corrected text"
 msgstr "Texto corregido"
@@ -1907,9 +1916,17 @@ msgstr "Mensajes directos"
 msgid "Direct messages cannot be renamed."
 msgstr "Los mensajes directos no se pueden renombrar."
 
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
+msgid "Discard"
+msgstr "Descartar"
+
 #: ../../apps/web/src/components/task-panel/conflict-dialog.tsx
 msgid "Discard my changes"
 msgstr "Descartar mis cambios"
+
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
+msgid "Discard my changes for good"
+msgstr "Descartar mis cambios definitivamente"
 
 #: ../../apps/web/src/components/board/board-ai-menu.tsx
 #: ../../apps/web/src/components/task-panel/break-down.tsx
@@ -4815,6 +4832,10 @@ msgstr "Períodos de retención"
 msgid "Retention saved"
 msgstr "Retención guardada"
 
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
+msgid "Retry"
+msgstr "Reintentar"
+
 #: ../../apps/web/src/components/docs/properties-panel.tsx
 msgid "Review every (days)"
 msgstr "Revisar cada (días)"
@@ -5567,6 +5588,7 @@ msgid "Text"
 msgstr "Texto"
 
 #: ../../apps/web/src/components/actions/message-actions.ts
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
 msgid "Text copied"
 msgstr "Texto copiado"
 
@@ -6515,6 +6537,14 @@ msgstr "Tu rol no puede usar la IA en este espacio de trabajo."
 #: ../../apps/web/src/components/feedback.tsx
 msgid "Your session has ended. Sign in again."
 msgstr "Tu sesión ha terminado. Inicia sesión de nuevo."
+
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
+msgid "Your source-mode changes are not saved yet. They are kept here until you retry or discard them."
+msgstr "Tus cambios del modo fuente aún no se han guardado. Se conservan aquí hasta que los reintentes o los descartes."
+
+#: ../../apps/web/src/components/docs/unsaved-source.tsx
+msgid "Your source-mode changes are still not saved: a version of the document could not be saved first, or the Markdown cannot be saved. They are kept here."
+msgstr "Tus cambios del modo fuente siguen sin guardarse: no se pudo guardar antes una versión del documento, o el Markdown no se puede guardar. Se conservan aquí."
 
 #: ../../apps/web/src/components/docs/daily-note.tsx
 msgid "Your tasks due this day"

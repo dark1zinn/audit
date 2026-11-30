@@ -31,6 +31,7 @@ import { projectsQuery } from "../../lib/queries.ts"
 import { uploadFile } from "../../lib/upload.ts"
 import { collabExtensions } from "./editor-extensions.ts"
 import type { TextSurface } from "./text-surface.ts"
+import { UnsavedSourceNotice } from "./unsaved-source.tsx"
 import { SlashCommand, type SlashItem, type SlashState } from "./slash.ts"
 import { SlashMenu } from "./slash-menu.tsx"
 import { anchorFor, CommentHighlight, type AnchorRange } from "./comments-anchor.ts"
@@ -162,6 +163,7 @@ export const DocEditor = (props: DocEditorProps) => {
           <Trans>Your latest changes were not saved.</Trans>
         </p>
       )}
+      {props.source === undefined && <UnsavedSourceNotice docId={props.docId} ydoc={live.ydoc} />}
       {props.source !== undefined ? (
         <Suspense fallback={<div className="text-muted-foreground p-4 text-sm">…</div>}>
           <SourceEditor

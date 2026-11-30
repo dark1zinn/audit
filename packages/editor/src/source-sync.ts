@@ -149,6 +149,23 @@ export interface SourceSyncOptions {
    */
   readonly beforeFirstWrite?: () => Promise<void>
   readonly retryMs?: number
+  /**
+   * Edits kept from an earlier session that could not be written: the session starts with them
+   * (others' edits since `base` merged in) and writes them like new edits.
+   */
+  readonly restore?: SourceDraft | undefined
+  /**
+   * Called when the session ends with edits it could not write yet (the version before the first
+   * write is still pending or failed, or the text cannot be saved). The caller keeps them; a later
+   * successful write in the background reports `saved`.
+   */
+  readonly onUnsaved?: (draft: SourceDraft) => void
+}
+
+/** Unsaved source-mode text and the doc's Markdown it was written against. */
+export interface SourceDraft {
+  readonly base: string
+  readonly text: string
 }
 
 export type FlushResult = "unchanged" | "applied" | "waiting" | "invalid"
@@ -175,6 +192,9 @@ export class SourceSync {
   readonly #retryMs: number
   #guard: "idle" | "running" | "done"
   #closing = false
+  /** The last attempt at the version failed: the state stays `snapshot-failed` until one works. */
+  #guardFailed = false
+  readonly #onUnsaved: (draft: SourceDraft) => void
 
   constructor(options: SourceSyncOptions) {
     this.#ydoc = options.ydoc
@@ -192,11 +212,48 @@ export class SourceSync {
     this.#beforeFirstWrite = options.beforeFirstWrite
     this.#retryMs = options.retryMs ?? 5000
     this.#guard = options.beforeFirstWrite === undefined ? "done" : "idle"
+    this.#onUnsaved = options.onUnsaved ?? (() => {})
+    const restore = options.restore
+    if (restore !== undefined) {
+      // The kept edits, from their own base, moved onto the doc as it is now.
+      const mine = changeSet(restore.base, restore.text)
+      const theirs = changeSet(restore.base, this.#base)
+      const text = theirs.map(mine).apply(mine.apply(Text.of(restore.base.split("\n"))))
+      this.#pending = changeSet(this.#base, text.toString())
+      if (!this.#pending.empty) {
+        this.#dirty = true
+        this.#startGuard()
+        this.#schedule(this.#debounceMs)
+      }
+    }
   }
 
-  /** The text to start the view with: the doc's Markdown. */
+  /** The text to start the view with: the doc's Markdown, with restored edits applied. */
   get text(): string {
-    return this.#base
+    return this.#pending.apply(Text.of(this.#base.split("\n"))).toString()
+  }
+
+  /** The unsaved edits as they stand, for keeping them outside the session. */
+  draft(): SourceDraft {
+    return { base: this.#base, text: this.#view.text() }
+  }
+
+  /** Tries again now: the version before the first write, then the write. */
+  retry(): FlushResult {
+    this.#startGuard()
+    return this.flush()
+  }
+
+  /** Drops the unsaved edits (the person chose to): the view goes back to the doc's text. */
+  discard(): void {
+    clearTimeout(this.#timer)
+    this.#timer = undefined
+    const text = this.#view.text()
+    if (text !== this.#base) this.#view.applyRemote(changeSet(text, this.#base))
+    this.#pending = ChangeSet.empty(this.#base.length)
+    this.#dirty = false
+    this.#waitingSince = null
+    this.#onState("saved")
   }
 
   /** Whether the person has edits not yet written to the document. */
@@ -209,7 +266,7 @@ export class SourceSync {
     if (changes.empty || this.#closing) return
     this.#pending = this.#pending.compose(changes)
     this.#dirty = true
-    this.#onState("pending")
+    this.#onState(this.#guardFailed ? "snapshot-failed" : "pending")
     // Started with the first edit, so it is usually done by the time the pause ends.
     this.#startGuard()
     this.#schedule(this.#debounceMs)
@@ -249,7 +306,7 @@ export class SourceSync {
       }
     }
     if (ops.some((op) => op.kind !== "keep") && this.#guard !== "done") {
-      this.#onState("snapshot")
+      this.#onState(this.#guardFailed ? "snapshot-failed" : "snapshot")
       this.#startGuard()
       return "waiting"
     }
@@ -267,24 +324,31 @@ export class SourceSync {
   }
 
   /**
-   * Stops listening; unsaved edits are written first. When the first-write guard is still running,
-   * the text is kept (and others' edits mapped onto it) until it resolves, then written.
+   * Stops listening; unsaved edits are written first. Edits that cannot be written now are handed
+   * to `onUnsaved` and never dropped. When only the version before the first write is still being
+   * taken, the text is kept (others' edits mapped onto it) and written once it is; that write
+   * reports `saved`.
    */
   destroy(): void {
     if (this.#closing) return
     this.#closing = true
     this.flush(true)
-    if (this.#dirty && this.#guard !== "done") {
-      let kept = Text.of(this.#view.text().split("\n"))
-      this.#view = {
-        text: () => kept.toString(),
-        applyRemote: (changes) => {
-          kept = changes.apply(kept)
-        },
-      }
+    if (!this.#dirty) {
+      this.#detach()
       return
     }
-    this.#detach()
+    this.#onUnsaved(this.draft())
+    if (this.#guard !== "running") {
+      this.#detach()
+      return
+    }
+    let kept = Text.of(this.#view.text().split("\n"))
+    this.#view = {
+      text: () => kept.toString(),
+      applyRemote: (changes) => {
+        kept = changes.apply(kept)
+      },
+    }
   }
 
   #detach() {
@@ -300,15 +364,16 @@ export class SourceSync {
     guard().then(
       () => {
         this.#guard = "done"
+        this.#guardFailed = false
         // A doc closed meanwhile (the tab went away) takes nothing more.
         if (!this.#ydoc.isDestroyed) this.flush(this.#closing)
         if (this.#closing) this.#detach()
       },
       () => {
         this.#guard = "idle"
+        this.#guardFailed = true
         this.#onState("snapshot-failed")
-        // The view is gone and the document may be closed with it: the unprotected edits are
-        // dropped rather than written without a version.
+        // Closed: the edits were handed to `onUnsaved`; the person retries or discards them.
         if (this.#closing) this.#detach()
         else this.#schedule(this.#retryMs)
       },

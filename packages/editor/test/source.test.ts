@@ -12,7 +12,7 @@ import {
   toSource,
   ydocNode,
 } from "../src/source.ts"
-import { SourceSync, textChanges } from "../src/source-sync.ts"
+import { type SourceDraft, SourceSync, textChanges } from "../src/source-sync.ts"
 import { FIELD, jsonToYdoc, ydocToJson } from "../src/ydoc.ts"
 
 const blocksOf = (doc: ProseMirrorNode) => {
@@ -423,5 +423,119 @@ describe("SourceSync: the version before the first write", () => {
     // Detached once written: later changes no longer reach it.
     view.type(0, "late ")
     expect(toSource(ydocToJson(theirs))).not.toContain("late")
+  })
+})
+
+describe("SourceSync: unsaved edits are never dropped", () => {
+  test("a failing version keeps the edits on leaving; a later session writes them, merged with others' edits", async () => {
+    const { ours, theirs } = connected()
+    const failing = manualGuard()
+    const kept: SourceDraft[] = []
+    let sync: SourceSync | null = null
+    const view = fakeView(() => sync as SourceSync)
+    sync = new SourceSync({
+      ydoc: ours,
+      view: view.view,
+      debounceMs: 1e9,
+      retryMs: 1e9,
+      beforeFirstWrite: failing.guard,
+      onUnsaved: (draft) => kept.push(draft),
+    })
+    view.start(sync.text)
+    view.type(view.text().indexOf(" ^p3"), " mine")
+    failing.runs[0]?.reject(new Error("offline"))
+    await failing.runs[0]?.promise.catch(() => {})
+    sync.destroy()
+    expect(kept).toHaveLength(1)
+    expect(kept[0]?.text).toBe("Alpha ^p1\n\nBeta ^p2\n\nGamma mine ^p3\n")
+    expect(toSource(ydocToJson(ours))).toBe("Alpha ^p1\n\nBeta ^p2\n\nGamma ^p3\n")
+
+    // Someone edits meanwhile; the kept edits come back on top of it.
+    const first = theirs.getXmlFragment(FIELD).get(0) as Y.XmlElement
+    ;(first.get(0) as Y.XmlText).insert(0, "Hey ")
+    const working = manualGuard()
+    const states: string[] = []
+    const restored = new SourceSync({
+      ydoc: ours,
+      view: { text: () => restored.text, applyRemote: () => {} },
+      debounceMs: 1e9,
+      beforeFirstWrite: working.guard,
+      restore: kept[0],
+      onState: (state) => states.push(state),
+    })
+    expect(restored.dirty).toBe(true)
+    expect(restored.text).toBe("Hey Alpha ^p1\n\nBeta ^p2\n\nGamma mine ^p3\n")
+    expect(restored.retry()).toBe("waiting")
+    working.runs[0]?.resolve()
+    await working.runs[0]?.promise
+    expect(states.at(-1)).toBe("saved")
+    expect(toSource(ydocToJson(theirs))).toBe("Hey Alpha ^p1\n\nBeta ^p2\n\nGamma mine ^p3\n")
+    restored.destroy()
+  })
+
+  test("leaving while the version is being taken hands the edits over, and keeps them when it fails", async () => {
+    const ydoc = ydocOf("Alpha ^p1\n")
+    const { runs, guard } = manualGuard()
+    const kept: SourceDraft[] = []
+    let sync: SourceSync | null = null
+    const view = fakeView(() => sync as SourceSync)
+    sync = new SourceSync({
+      ydoc,
+      view: view.view,
+      debounceMs: 1e9,
+      beforeFirstWrite: guard,
+      onUnsaved: (draft) => kept.push(draft),
+    })
+    view.start(sync.text)
+    view.type(0, "X")
+    sync.destroy()
+    expect(kept.map((draft) => draft.text)).toEqual(["XAlpha ^p1\n"])
+    runs[0]?.reject(new Error("offline"))
+    await runs[0]?.promise.catch(() => {})
+    expect(toSource(ydocToJson(ydoc))).toBe("Alpha ^p1\n")
+    // Only the person's Discard clears them; the sync never retracts the hand-over.
+    expect(kept).toHaveLength(1)
+  })
+
+  test("text that cannot be saved is handed over on leaving", () => {
+    const ydoc = ydocOf("Alpha ^p1\n")
+    const kept: SourceDraft[] = []
+    let sync: SourceSync | null = null
+    const view = fakeView(() => sync as SourceSync)
+    sync = new SourceSync({
+      ydoc,
+      view: view.view,
+      debounceMs: 1e9,
+      onUnsaved: (draft) => kept.push(draft),
+    })
+    view.start(sync.text)
+    const huge = "word ".repeat(250_000)
+    view.type(0, huge)
+    sync.destroy()
+    expect(kept[0]?.text.startsWith(huge)).toBe(true)
+    expect(toSource(ydocToJson(ydoc))).toBe("Alpha ^p1\n")
+  })
+
+  test("Discard returns the text to the doc and writes nothing", () => {
+    const ydoc = ydocOf("Alpha ^p1\n")
+    const { guard } = manualGuard()
+    const kept: SourceDraft[] = []
+    let sync: SourceSync | null = null
+    const view = fakeView(() => sync as SourceSync)
+    sync = new SourceSync({
+      ydoc,
+      view: view.view,
+      debounceMs: 1e9,
+      beforeFirstWrite: guard,
+      onUnsaved: (draft) => kept.push(draft),
+    })
+    view.start(sync.text)
+    view.type(0, "X")
+    sync.discard()
+    expect(view.text()).toBe("Alpha ^p1\n")
+    expect(sync.dirty).toBe(false)
+    sync.destroy()
+    expect(kept).toEqual([])
+    expect(toSource(ydocToJson(ydoc))).toBe("Alpha ^p1\n")
   })
 })

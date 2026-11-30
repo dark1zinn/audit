@@ -75,3 +75,49 @@ test("source mode edits the doc's Markdown and returns to live preview when the 
     await setWorkspaceSourceMode(page.request, false)
   }
 })
+
+test("edits that cannot be saved yet are kept across leaving source mode and saved on Retry", async ({
+  page,
+}) => {
+  await setWorkspaceSourceMode(page.request, true)
+  try {
+    await api(page.request, "PATCH", "/api/me/editor", { sourceMode: true, vimKeys: false })
+    const doc = await api<CreatedDoc>(page.request, "POST", "/api/docs/import", {
+      parentId: SPACE_ID,
+      title: unique("Kept edits"),
+      markdown: "Kept line.",
+    })
+    // The version taken before the first source-mode write fails.
+    const versions = `**/api/docs/${doc.id}/versions`
+    await page.route(versions, (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    )
+
+    await page.goto(`/docs/${doc.id}`)
+    await expect(page.locator(".ProseMirror").first()).toContainText("Kept line.")
+    await page.getByRole("radio", { name: "Source" }).click()
+    const source = page.getByTestId("source-editor").locator(".cm-content")
+    await expect(source).toContainText("Kept line.")
+    await source.click()
+    await page.keyboard.press("ControlOrMeta+End")
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("Enter")
+    await page.keyboard.type("Not lost")
+    await expect(page.getByRole("button", { name: "Copy the text" })).toBeVisible()
+
+    // Leaving source mode keeps them, and says so.
+    await page.getByRole("radio", { name: "Edit" }).click()
+    await expect(page.getByText(/source-mode changes are (not|still not) saved/)).toBeVisible()
+    await expect(page.locator(".ProseMirror").first()).not.toContainText("Not lost")
+    // Kept across a reload too.
+    await page.reload()
+    await expect(page.getByText(/source-mode changes are (not|still not) saved/)).toBeVisible()
+
+    await page.unroute(versions)
+    await page.getByRole("button", { name: "Retry" }).click()
+    await expect(page.locator(".ProseMirror").first()).toContainText("Not lost")
+    await expect(page.getByText(/source-mode changes are (not|still not) saved/)).toHaveCount(0)
+  } finally {
+    await setWorkspaceSourceMode(page.request, false)
+  }
+})

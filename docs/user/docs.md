@@ -71,8 +71,12 @@ document header shows **Source** next to **Edit** and **Read**, per tab.
   cursor steps over them; block ids (`^a1b2c3`) are shown dimmed at the end of their line.
 - Before the first change you make in source mode is saved, a named version, **Before source
   mode**, is saved, so you can restore the document if something goes wrong. Until that version
-  is saved, your changes wait in the editor (and are retried if it fails); opening source mode
-  just to read creates no version.
+  is saved, your changes wait (and it is retried); opening source mode just to read creates no
+  version.
+- Changes that cannot be saved yet are never dropped. If the version keeps failing, or the
+  Markdown cannot be saved, they are kept in this browser, also when you leave source mode, close
+  the tab or reload, and the document says so with **Retry**, **Copy the text** and **Discard**
+  (which asks twice). Retry saves them on top of whatever changed since.
 - **Copy as Markdown** and the **AI** menu work in source mode too: they copy the document as it
   reads in the editor, and rewrite or insert at the selected Markdown.
 - Your edits are saved after a short pause, block by block: blocks you did not change are left
