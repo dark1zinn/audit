@@ -20,13 +20,10 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "retain-on-failure",
-    // Headless Chromium has no GPU; SwiftShader gives the graph view (Sigma) its WebGL 2.
-    launchOptions: {
-      args: ["--enable-unsafe-swiftshader"],
-      ...(process.env.PW_CHROMIUM === undefined || process.env.PW_CHROMIUM === ""
+    launchOptions:
+      process.env.PW_CHROMIUM === undefined || process.env.PW_CHROMIUM === ""
         ? {}
-        : { executablePath: process.env.PW_CHROMIUM }),
-    },
+        : { executablePath: process.env.PW_CHROMIUM },
   },
   projects: [
     {
