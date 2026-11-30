@@ -361,6 +361,37 @@ export const references = pgTable(
   ],
 )
 
+/**
+ * One tag space shared by docs and tasks. `path` is `area/sub-tag`: lowercase segments of
+ * letters, digits, `_` and `-`, joined by `/`. A tag row exists once something carries it.
+ */
+export const tags = pgTable(
+  "tags",
+  {
+    id: id(),
+    path: text("path").notNull(),
+  },
+  (t) => [
+    uniqueIndex("tags_path_uq").on(t.path),
+    check("tags_path_check", sql`${t.path} = lower(${t.path}) and length(${t.path}) <= 200`),
+    index("tags_path_trgm").using("gin", t.path.op("gin_trgm_ops")),
+  ],
+)
+
+/** The tags a doc or task carries: its body's and description's `#tags` and its tag field. */
+export const entityTags = pgTable(
+  "entity_tags",
+  {
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => entities.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.entityId, t.tagId] }), index("entity_tags_tag_idx").on(t.tagId)],
+)
+
 /** Users who follow an entity's changes (tasks, docs, threads, events). */
 export const watchers = pgTable(
   "watchers",
