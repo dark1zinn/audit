@@ -8,7 +8,7 @@
  * (`./source.ts`); a block someone else changed in the last `quietMs` is not rewritten until it has
  * been quiet that long (or `maxWaitMs` passed), and the diff is then computed again.
  */
-import { ChangeSet, type ChangeSpec } from "@codemirror/state"
+import { ChangeSet, type ChangeSpec, Text } from "@codemirror/state"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import type * as Y from "yjs"
 import { FIELD, ydocToJson } from "./ydoc.ts"
@@ -111,8 +111,18 @@ export const textChanges = (
 const changeSet = (from: string, to: string): ChangeSet =>
   ChangeSet.of(textChanges(from, to) as ChangeSpec[], from.length)
 
-/** What the text holds that the document does not, and whether writing it back is waiting. */
-export type SourceSyncState = "saved" | "pending" | "waiting" | "invalid"
+/**
+ * What the text holds that the document does not, and why writing it back may be waiting:
+ * `snapshot` while the version taken before the first write is saved, `snapshot-failed` when it
+ * could not be (nothing is written until it is).
+ */
+export type SourceSyncState =
+  | "saved"
+  | "pending"
+  | "waiting"
+  | "invalid"
+  | "snapshot"
+  | "snapshot-failed"
 
 /** The text side: a CodeMirror view in the app, a string in tests. */
 export interface SourceView {
@@ -133,6 +143,12 @@ export interface SourceSyncOptions {
   readonly debounceMs?: number
   readonly now?: () => number
   readonly onState?: (state: SourceSyncState) => void
+  /**
+   * Runs once, before this session's first write to the document (a version snapshot in the app).
+   * Nothing is written until it resolves; a rejection is retried after `retryMs`.
+   */
+  readonly beforeFirstWrite?: () => Promise<void>
+  readonly retryMs?: number
 }
 
 export type FlushResult = "unchanged" | "applied" | "waiting" | "invalid"
@@ -142,7 +158,7 @@ export class SourceSync {
   readonly origin: object = {}
   readonly #ydoc: Y.Doc
   readonly #fragment: Y.XmlFragment
-  readonly #view: SourceView
+  #view: SourceView
   readonly #quietMs: number
   readonly #maxWaitMs: number
   readonly #debounceMs: number
@@ -155,6 +171,10 @@ export class SourceSync {
   #waitingSince: number | null = null
   #timer: ReturnType<typeof setTimeout> | undefined
   #destroyed = false
+  readonly #beforeFirstWrite: (() => Promise<void>) | undefined
+  readonly #retryMs: number
+  #guard: "idle" | "running" | "done"
+  #closing = false
 
   constructor(options: SourceSyncOptions) {
     this.#ydoc = options.ydoc
@@ -169,6 +189,9 @@ export class SourceSync {
     this.#base = toSource(ydocToJson(this.#ydoc))
     this.#pending = ChangeSet.empty(this.#base.length)
     this.#fragment.observeDeep(this.#observe)
+    this.#beforeFirstWrite = options.beforeFirstWrite
+    this.#retryMs = options.retryMs ?? 5000
+    this.#guard = options.beforeFirstWrite === undefined ? "done" : "idle"
   }
 
   /** The text to start the view with: the doc's Markdown. */
@@ -183,16 +206,19 @@ export class SourceSync {
 
   /** Reports edits the person made to the view; they are written back after a pause. */
   local(changes: ChangeSet): void {
-    if (changes.empty) return
+    if (changes.empty || this.#closing) return
     this.#pending = this.#pending.compose(changes)
     this.#dirty = true
     this.#onState("pending")
+    // Started with the first edit, so it is usually done by the time the pause ends.
+    this.#startGuard()
     this.#schedule(this.#debounceMs)
   }
 
   /**
    * Writes the person's edits to the document now. Unless `force`, waits (and retries later) while
-   * a block the diff rewrites was changed by someone else within `quietMs`.
+   * a block the diff rewrites was changed by someone else within `quietMs`. Never writes before
+   * `beforeFirstWrite` has resolved, even when forced.
    */
   flush(force = false): FlushResult {
     clearTimeout(this.#timer)
@@ -222,6 +248,11 @@ export class SourceSync {
         return "waiting"
       }
     }
+    if (ops.some((op) => op.kind !== "keep") && this.#guard !== "done") {
+      this.#onState("snapshot")
+      this.#startGuard()
+      return "waiting"
+    }
     this.#waitingSince = null
     this.#dirty = false
     // The text in the dialect's own form: the person's way of writing it (`*` bullets, `_` italics)
@@ -235,12 +266,53 @@ export class SourceSync {
     return "applied"
   }
 
-  /** Stops listening; unsaved edits are written first. */
+  /**
+   * Stops listening; unsaved edits are written first. When the first-write guard is still running,
+   * the text is kept (and others' edits mapped onto it) until it resolves, then written.
+   */
   destroy(): void {
+    if (this.#closing) return
+    this.#closing = true
     this.flush(true)
+    if (this.#dirty && this.#guard !== "done") {
+      let kept = Text.of(this.#view.text().split("\n"))
+      this.#view = {
+        text: () => kept.toString(),
+        applyRemote: (changes) => {
+          kept = changes.apply(kept)
+        },
+      }
+      return
+    }
+    this.#detach()
+  }
+
+  #detach() {
     this.#destroyed = true
     clearTimeout(this.#timer)
     this.#fragment.unobserveDeep(this.#observe)
+  }
+
+  #startGuard() {
+    const guard = this.#beforeFirstWrite
+    if (guard === undefined || this.#guard !== "idle") return
+    this.#guard = "running"
+    guard().then(
+      () => {
+        this.#guard = "done"
+        // A doc closed meanwhile (the tab went away) takes nothing more.
+        if (!this.#ydoc.isDestroyed) this.flush(this.#closing)
+        if (this.#closing) this.#detach()
+      },
+      () => {
+        this.#guard = "idle"
+        this.#onState("snapshot-failed")
+        // The view is gone and the document may be closed with it: the unprotected edits are
+        // dropped rather than written without a version.
+        if (this.#closing) this.#detach()
+        else this.#schedule(this.#retryMs)
+      },
+    )
   }
 
   #schedule(delay: number) {

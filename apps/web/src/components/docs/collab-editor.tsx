@@ -30,6 +30,7 @@ import { callApi } from "../../lib/api.ts"
 import { projectsQuery } from "../../lib/queries.ts"
 import { uploadFile } from "../../lib/upload.ts"
 import { collabExtensions } from "./editor-extensions.ts"
+import type { TextSurface } from "./text-surface.ts"
 import { SlashCommand, type SlashItem, type SlashState } from "./slash.ts"
 import { SlashMenu } from "./slash-menu.tsx"
 import { anchorFor, CommentHighlight, type AnchorRange } from "./comments-anchor.ts"
@@ -124,7 +125,14 @@ interface DocEditorProps {
   /** Where this reader's fold state for this doc is kept (localStorage); never in the doc. */
   readonly foldKey?: string | undefined
   /** Source mode: the doc's Markdown in CodeMirror instead of live preview. */
-  readonly source?: { readonly docTitle: string; readonly vimKeys: boolean } | undefined
+  readonly source?:
+    | {
+        readonly docTitle: string
+        readonly vimKeys: boolean
+        /** Set to the source editor while it is shown (Copy as Markdown, AI actions). */
+        readonly surfaceRef?: { current: TextSurface | null }
+      }
+    | undefined
 }
 
 /** CodeMirror loads only when someone opens source mode. */
@@ -163,6 +171,7 @@ export const DocEditor = (props: DocEditorProps) => {
             provider={live.provider}
             writable={canWrite(props.role)}
             vimKeys={props.source.vimKeys}
+            surfaceRef={props.source.surfaceRef}
             user={props.user}
           />
         </Suspense>

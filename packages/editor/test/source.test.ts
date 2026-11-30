@@ -331,3 +331,97 @@ describe("SourceSync", () => {
     sync.destroy()
   })
 })
+
+/** A guard the test settles by hand, counting its runs. */
+const manualGuard = () => {
+  const runs: Array<PromiseWithResolvers<void>> = []
+  return {
+    runs,
+    guard: () => {
+      const run = Promise.withResolvers<void>()
+      runs.push(run)
+      return run.promise
+    },
+  }
+}
+
+describe("SourceSync: the version before the first write", () => {
+  test("nothing is written until it is taken, then the edits go through", async () => {
+    const ydoc = ydocOf("Alpha ^p1\n")
+    const { runs, guard } = manualGuard()
+    const states: string[] = []
+    let sync: SourceSync | null = null
+    const view = fakeView(() => sync as SourceSync)
+    sync = new SourceSync({
+      ydoc,
+      view: view.view,
+      debounceMs: 1e9,
+      beforeFirstWrite: guard,
+      onState: (state) => states.push(state),
+    })
+    view.start(sync.text)
+    view.type(view.text().indexOf(" ^p1"), " edited")
+    // Started by the first edit.
+    expect(runs).toHaveLength(1)
+    expect(sync.flush(true)).toBe("waiting")
+    expect(states.at(-1)).toBe("snapshot")
+    expect(toSource(ydocToJson(ydoc))).toBe("Alpha ^p1\n")
+    runs[0]?.resolve()
+    await runs[0]?.promise
+    expect(toSource(ydocToJson(ydoc))).toBe("Alpha edited ^p1\n")
+    // Taken once per session.
+    view.type(0, "A")
+    expect(sync.flush()).toBe("applied")
+    expect(runs).toHaveLength(1)
+    sync.destroy()
+  })
+
+  test("when it fails nothing is written, and it is tried again", async () => {
+    const ydoc = ydocOf("Alpha ^p1\n")
+    const { runs, guard } = manualGuard()
+    const states: string[] = []
+    let sync: SourceSync | null = null
+    const view = fakeView(() => sync as SourceSync)
+    sync = new SourceSync({
+      ydoc,
+      view: view.view,
+      debounceMs: 1e9,
+      retryMs: 1e9,
+      beforeFirstWrite: guard,
+      onState: (state) => states.push(state),
+    })
+    view.start(sync.text)
+    view.type(0, "X")
+    runs[0]?.reject(new Error("offline"))
+    await runs[0]?.promise.catch(() => {})
+    expect(states.at(-1)).toBe("snapshot-failed")
+    expect(toSource(ydocToJson(ydoc))).toBe("Alpha ^p1\n")
+    expect(sync.flush()).toBe("waiting")
+    expect(runs).toHaveLength(2)
+    runs[1]?.resolve()
+    await runs[1]?.promise
+    expect(toSource(ydocToJson(ydoc))).toBe("XAlpha ^p1\n")
+    sync.destroy()
+  })
+
+  test("leaving source mode before it is taken keeps the text, with others' edits, until it is", async () => {
+    const { ours, theirs } = connected()
+    const { runs, guard } = manualGuard()
+    let sync: SourceSync | null = null
+    const view = fakeView(() => sync as SourceSync)
+    sync = new SourceSync({ ydoc: ours, view: view.view, debounceMs: 1e9, beforeFirstWrite: guard })
+    view.start(sync.text)
+    view.type(view.text().indexOf(" ^p3"), " mine")
+    sync.destroy()
+    expect(toSource(ydocToJson(ours))).toBe("Alpha ^p1\n\nBeta ^p2\n\nGamma ^p3\n")
+    // Someone edits meanwhile; that edit must survive ours.
+    const first = theirs.getXmlFragment(FIELD).get(0) as Y.XmlElement
+    ;(first.get(0) as Y.XmlText).insert(0, "Hey ")
+    runs[0]?.resolve()
+    await runs[0]?.promise
+    expect(toSource(ydocToJson(theirs))).toBe("Hey Alpha ^p1\n\nBeta ^p2\n\nGamma mine ^p3\n")
+    // Detached once written: later changes no longer reach it.
+    view.type(0, "late ")
+    expect(toSource(ydocToJson(theirs))).not.toContain("late")
+  })
+})

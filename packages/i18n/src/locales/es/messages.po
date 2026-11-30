@@ -327,6 +327,10 @@ msgstr "Una nota compartida por día, en la carpeta Notas diarias del proyecto, 
 msgid "A tamper-evident record of changes in this workspace."
 msgstr "Registro a prueba de manipulaciones de los cambios en este espacio de trabajo."
 
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "A version could not be saved first, so your changes are not saved yet. Retrying…"
+msgstr "No se pudo guardar antes una versión, así que tus cambios aún no se han guardado. Reintentando…"
+
 #: ../../apps/web/src/routes/_app.admin.workspace.tsx
 msgid "Accent color"
 msgstr "Color de acento"
@@ -871,7 +875,7 @@ msgstr "URL base (opcional)"
 msgid "Before"
 msgstr "Antes"
 
-#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
 msgid "Before source mode"
 msgstr "Antes del modo fuente"
 
@@ -4945,6 +4949,10 @@ msgstr "Mensajes guardados"
 #: ../../apps/web/src/components/board/saved-filters.tsx
 msgid "Saved views"
 msgstr "Vistas guardadas"
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Saving a version before the first change…"
+msgstr "Guardando una versión antes del primer cambio…"
 
 #: ../../apps/web/src/components/docs/source/source-editor.tsx
 msgid "Saving…"

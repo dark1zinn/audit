@@ -15,7 +15,10 @@ import type * as Y from "yjs"
 import type { DocId } from "@audit/domain/ids"
 import { SourceSync, type SourceSyncState } from "@audit/editor/source-sync"
 import { ydocToJson } from "@audit/editor/ydoc"
+import { callApi } from "../../../lib/api.ts"
+import type { TextSurface } from "../text-surface.ts"
 import { sourceExtensions } from "./source-extensions.ts"
+import { sourceSurface } from "./source-surface.ts"
 
 /** Marks the view changes that came from the document rather than from the person. */
 const fromDoc = Annotation.define<true>()
@@ -28,11 +31,13 @@ export interface SourceEditorProps {
   readonly writable: boolean
   readonly vimKeys: boolean
   readonly user: { readonly name: string; readonly color: string }
+  /** Set to this editor while it is shown, for the header's Copy as Markdown and AI actions. */
+  readonly surfaceRef?: { current: TextSurface | null } | undefined
 }
 
 export default function SourceEditor(props: SourceEditorProps) {
   const { t } = useLingui()
-  const { docId, ydoc, provider, writable, vimKeys, user } = props
+  const { docId, ydoc, provider, writable, vimKeys, user, surfaceRef } = props
   const queryClient = useQueryClient()
   const host = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<SourceSyncState>("saved")
@@ -74,6 +79,16 @@ export default function SourceEditor(props: SourceEditorProps) {
             }),
         },
         onState: setState,
+        // Risk 1 of the spec: a version of the doc is kept before this session's first source
+        // edit lands, whichever way source mode was entered (the toggle, a restored tab).
+        beforeFirstWrite: async () => {
+          await callApi((api) =>
+            api.docs.createVersion({
+              params: { docId },
+              payload: { label: t`Before source mode` },
+            }),
+          )
+        },
       })
       const live = sync
       view = new EditorView({
@@ -106,6 +121,7 @@ export default function SourceEditor(props: SourceEditorProps) {
           ],
         }),
       })
+      if (surfaceRef !== undefined) surfaceRef.current = sourceSurface(view, ydoc)
     }
     if (vimKeys) {
       void import("@replit/codemirror-vim").then(({ vim }) => start(vim()))
@@ -114,11 +130,12 @@ export default function SourceEditor(props: SourceEditorProps) {
     }
     return () => {
       cancelled = true
+      if (surfaceRef !== undefined) surfaceRef.current = null
       // Writes what is left before the view goes away.
       sync?.destroy()
       view?.destroy()
     }
-  }, [synced, ydoc, writable, vimKeys, queryClient, docId, t])
+  }, [synced, ydoc, writable, vimKeys, queryClient, docId, t, surfaceRef])
 
   return (
     <div className="space-y-1">
@@ -129,7 +146,11 @@ export default function SourceEditor(props: SourceEditorProps) {
             ? t`Saving…`
             : state === "waiting"
               ? t`Waiting for a co-editor to pause in this block…`
-              : t`This Markdown cannot be saved yet. Fix it to save your changes.`}
+              : state === "snapshot"
+                ? t`Saving a version before the first change…`
+                : state === "snapshot-failed"
+                  ? t`A version could not be saved first, so your changes are not saved yet. Retrying…`
+                  : t`This Markdown cannot be saved yet. Fix it to save your changes.`}
       </p>
       <div
         ref={host}

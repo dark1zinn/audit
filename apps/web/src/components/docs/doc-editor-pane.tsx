@@ -21,7 +21,7 @@ import { DocEditor } from "./collab-editor.tsx"
 import { DocAiMenu } from "./doc-ai-menu.tsx"
 import { useCopyText } from "../actions/shared.ts"
 import { toMarkdown } from "../editor/markdown-clipboard.ts"
-import type { JsonNode } from "@audit/editor/json"
+import { editorSurface, type TextSurface } from "./text-surface.ts"
 import { clearTabSources, openTab, setTabSource, useDocTabs } from "./doc-tabs.ts"
 import { sourceModeAvailable, vimKeysEnabled } from "../../lib/source-mode.ts"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@audit/ui/components/ui/tooltip.tsx"
@@ -145,6 +145,7 @@ const DocPaneBody = ({
     ReadonlyArray<{ readonly name: string; readonly color: string }>
   >([])
   const editorRef = useRef<Editor | null>(null)
+  const sourceRef = useRef<TextSurface | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const copy = useCopyText()
   useAiPageContext(docId)
@@ -170,14 +171,11 @@ const DocPaneBody = ({
 
   const readingMode = !editing
 
-  /** Entering source mode keeps a version of the doc first, so a bad round trip can be undone. */
-  const enterSource = () =>
-    run.mutate(async () => {
-      await callApi((api) =>
-        api.docs.createVersion({ params: { docId }, payload: { label: t`Before source mode` } }),
-      )
-      setTabSource(docId, true)
-    })
+  /** The editor showing the doc, for Copy as Markdown and the AI actions. */
+  const surface = (): TextSurface | null => {
+    if (source) return sourceRef.current
+    return editorRef.current === null ? null : editorSurface(editorRef.current)
+  }
 
   return (
     <div className="space-y-4">
@@ -242,7 +240,8 @@ const DocPaneBody = ({
               onValueChange={(value) => {
                 if (value === "") return
                 if (value === "source") {
-                  if (!source) enterSource()
+                  // The editor keeps a version before its first write (see SourceEditor).
+                  setTabSource(docId, true)
                   return
                 }
                 setTabSource(docId, false)
@@ -262,7 +261,7 @@ const DocPaneBody = ({
                 </span>
               </ToggleGroupItem>
               {me.sourceMode && (
-                <ToggleGroupItem value="source" aria-label={t`Source`} disabled={run.isPending}>
+                <ToggleGroupItem value="source" aria-label={t`Source`}>
                   <FileCode aria-hidden="true" />
                   <span>
                     <Trans>Source</Trans>
@@ -319,7 +318,7 @@ const DocPaneBody = ({
               </Tooltip>
             </>
           )}
-          <DocAiMenu docId={docId} title={doc.title} canWrite={canWrite} editorRef={editorRef} />
+          <DocAiMenu docId={docId} title={doc.title} canWrite={canWrite} surface={surface} />
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm print:hidden">
           <a
@@ -340,9 +339,8 @@ const DocPaneBody = ({
             type="button"
             className="inline-flex min-h-11 items-center text-link underline md:min-h-6"
             onClick={() => {
-              const editor = editorRef.current
-              if (editor !== null)
-                copy(toMarkdown(editor.state.doc.toJSON() as JsonNode), t`Copied as Markdown`)
+              const current = surface()
+              if (current !== null) copy(toMarkdown(current.doc()), t`Copied as Markdown`)
             }}
           >
             <Trans>Copy as Markdown</Trans>
@@ -401,7 +399,9 @@ const DocPaneBody = ({
           })}
           editorRef={editorRef}
           reading={readingMode}
-          source={source ? { docTitle: doc.title, vimKeys: me.vimKeys } : undefined}
+          source={
+            source ? { docTitle: doc.title, vimKeys: me.vimKeys, surfaceRef: sourceRef } : undefined
+          }
           onPresence={setPresence}
           onEditor={onEditor}
           onSelectionComment={(anchor, quote) => {

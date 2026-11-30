@@ -155,10 +155,13 @@ export const diffBlocks = (
   ) {
     end++
   }
-  const key = (node: ProseMirrorNode) => JSON.stringify(node.toJSON())
   const middleBase = base.slice(start, base.length - end)
   const middleNext = next.slice(start, next.length - end)
-  const anchors = commonBlocks(middleBase.map(key), middleNext.map(key))
+  // Blocks compare by their normalised JSON.
+  const anchors = commonBlocks(
+    middleBase.map((node) => JSON.stringify(node.toJSON())),
+    middleNext.map((node) => JSON.stringify(node.toJSON())),
+  )
 
   const ops: BlockOp[] = []
   for (let k = 0; k < start; k++) ops.push({ kind: "keep", from: k, to: k })

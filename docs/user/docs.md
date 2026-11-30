@@ -69,8 +69,12 @@ document header shows **Source** next to **Edit** and **Read**, per tab.
 - The text is the lossless form of the [Markdown dialect](./markdown.md), so the document comes
   back exactly as it was. The `<!--audit:…-->` comments that carry link ids are hidden, and the
   cursor steps over them; block ids (`^a1b2c3`) are shown dimmed at the end of their line.
-- Entering source mode saves a named version, **Before source mode**, so you can restore the
-  document if something goes wrong.
+- Before the first change you make in source mode is saved, a named version, **Before source
+  mode**, is saved, so you can restore the document if something goes wrong. Until that version
+  is saved, your changes wait in the editor (and are retried if it fails); opening source mode
+  just to read creates no version.
+- **Copy as Markdown** and the **AI** menu work in source mode too: they copy the document as it
+  reads in the editor, and rewrite or insert at the selected Markdown.
 - Your edits are saved after a short pause, block by block: blocks you did not change are left
   alone, so people editing in live preview keep typing undisturbed and see your changes as they
   land. If someone else changed the block you edited in the last 2 seconds, saving waits until

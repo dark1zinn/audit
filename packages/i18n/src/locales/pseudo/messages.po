@@ -309,6 +309,10 @@ msgstr ""
 msgid "A tamper-evident record of changes in this workspace."
 msgstr ""
 
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "A version could not be saved first, so your changes are not saved yet. Retrying…"
+msgstr ""
+
 #: ../../apps/web/src/routes/_app.admin.workspace.tsx
 msgid "Accent color"
 msgstr ""
@@ -820,7 +824,7 @@ msgstr ""
 msgid "Before"
 msgstr ""
 
-#: ../../apps/web/src/components/docs/doc-editor-pane.tsx
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
 msgid "Before source mode"
 msgstr ""
 
@@ -4781,6 +4785,10 @@ msgstr ""
 
 #: ../../apps/web/src/components/board/saved-filters.tsx
 msgid "Saved views"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/source/source-editor.tsx
+msgid "Saving a version before the first change…"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/source/source-editor.tsx
