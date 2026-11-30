@@ -138,9 +138,9 @@ export interface Placement {
 }
 
 /**
- * Resolves unresolved doc links in `json` by title, among the docs the actor can see: a doc in
- * the same folder wins, then one in the same project, then any. Several equally close docs leave
- * the link unresolved. A resolved link's anchor that names a heading by its text becomes that
+ * Resolves unresolved doc links in `json` by title or alias, among the docs the actor can see
+ * (the link then carries the doc's real title): a doc in the same folder wins, then one in the
+ * same project, then any. Several equally close docs leave the link unresolved. A resolved link's anchor that names a heading by its text becomes that
  * heading's id. Returns `json` itself when nothing resolved.
  */
 export const resolveLinkTitles = (json: JsonNode, placement: Placement) =>
@@ -159,7 +159,11 @@ export const resolveLinkTitles = (json: JsonNode, placement: Placement) =>
     const candidates = yield* reads.listVisibleDocsTitled(actor, titles)
     const chosen = new Map<string, DocRow>()
     for (const title of titles) {
-      const named = candidates.filter((doc) => doc.title.toLowerCase() === title)
+      const named = candidates.filter(
+        (doc) =>
+          doc.title.toLowerCase() === title ||
+          doc.aliases.some((alias) => alias.toLowerCase() === title),
+      )
       const best = Math.min(...named.map((doc) => closeness(doc, placement)))
       const closest = named.filter((doc) => closeness(doc, placement) === best)
       if (closest.length === 1 && closest[0] !== undefined) chosen.set(title, closest[0])

@@ -33,6 +33,7 @@ import {
   SetDocRestrictedInput,
   SetDocReviewInput,
   SetDocPropertiesInput,
+  SetDocAliasesInput,
   UpdateDocCommentInput,
 } from "@audit/domain/docs/schema"
 
@@ -274,6 +275,15 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.get("anchors", "/api/docs/:docId/anchors", {
       ...docParams,
       success: Schema.Array(DocAnchor),
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /** Replaces the doc's aliases: other names links and the quick switcher know it by. */
+    HttpApiEndpoint.post("setAliases", "/api/docs/:docId/aliases", {
+      ...docParams,
+      payload: SetDocAliasesInput,
+      success: DocNode,
       error: CommandErrors,
     }),
   )

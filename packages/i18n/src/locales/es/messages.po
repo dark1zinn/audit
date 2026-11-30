@@ -557,6 +557,10 @@ msgstr "Configuración de IA guardada"
 msgid "Alias: {0}"
 msgstr "Alias: {0}"
 
+#: ../../apps/web/src/components/docs/doc-aliases.tsx
+msgid "Aliases"
+msgstr "Alias"
+
 #: ../../apps/web/src/components/mentions/mention-picker-menu.tsx
 #: ../../apps/web/src/routes/_app.inbox.tsx
 msgid "All"
@@ -3873,6 +3877,7 @@ msgid "No versions yet."
 msgstr "Aún no hay versiones."
 
 #: ../../apps/web/src/components/actions/task-actions.ts
+#: ../../apps/web/src/components/docs/doc-aliases.tsx
 #: ../../apps/web/src/components/project-settings/board-columns.tsx
 #: ../../apps/web/src/components/task-panel/conflict-dialog.tsx
 #: ../../apps/web/src/routes/_app.admin.access.tsx
@@ -4171,6 +4176,10 @@ msgstr "Archivos huérfanos eliminados"
 #: ../../apps/web/src/routes/_app.admin.storage.tsx
 msgid "Orphaned files: {0}"
 msgstr "Archivos huérfanos: {0}"
+
+#: ../../apps/web/src/components/docs/doc-aliases.tsx
+msgid "Other names links and the quick switcher find this doc by, separated by commas."
+msgstr "Otros nombres con los que los enlaces y el selector rápido encuentran este documento, separados por comas."
 
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Other sessions signed out"
@@ -4915,6 +4924,7 @@ msgstr "Runbook"
 #: ../../apps/web/src/components/calendar/event-dialog.tsx
 #: ../../apps/web/src/components/chat/dialogs.tsx
 #: ../../apps/web/src/components/chat/message-item.tsx
+#: ../../apps/web/src/components/docs/doc-aliases.tsx
 #: ../../apps/web/src/components/docs/properties-panel.tsx
 #: ../../apps/web/src/components/project-settings/board-columns.tsx
 #: ../../apps/web/src/components/project-settings/labels-section.tsx

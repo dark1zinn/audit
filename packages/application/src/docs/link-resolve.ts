@@ -41,7 +41,7 @@ const resolveTo =
         }
       : target
 
-/** The doc an unresolved `[[title]]` in `source` names: the closest one the actor can see. */
+/** The doc an unresolved `[[title]]` in `source` names (by title or alias): the closest one the actor can see. */
 const findTitled = (source: DocRow, title: string) =>
   Effect.gen(function* () {
     const reads = yield* DocsReads

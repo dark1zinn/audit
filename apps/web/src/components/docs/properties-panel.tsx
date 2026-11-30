@@ -33,6 +33,7 @@ import { relativeTime } from "../../lib/inbox.ts"
 import { ErrorMessage } from "../feedback.tsx"
 import { invalidateDoc } from "./queries.ts"
 import { usePersistedBoolean } from "./persisted.ts"
+import { AliasesField } from "./doc-aliases.tsx"
 
 const DAY_MS = 86_400_000
 
@@ -119,6 +120,8 @@ export const PropertiesPanel = ({ doc, projectKey, canWrite, isManager }: Proper
       </CollapsibleTrigger>
       <CollapsibleContent>
         <FieldGroup className="gap-3 rounded-md border p-3 text-sm">
+          <AliasesField doc={doc} canWrite={canWrite} />
+
           {isManager && members.data !== undefined ? (
             <Field>
               <FieldLabel htmlFor={ownerFieldId}>

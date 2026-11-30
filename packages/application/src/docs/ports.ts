@@ -32,6 +32,7 @@ export interface DocRow {
   readonly dailyDate: string | null
   readonly dailyFolder: boolean
   readonly properties: DocProperties
+  readonly aliases: ReadonlyArray<string>
 }
 
 /** A doc's stored Yjs state and JSON content; both null when the doc has none (or no row). */
@@ -107,6 +108,7 @@ export interface DocPatch {
   readonly verifiedAt?: Date | null
   readonly reviewNotifiedAt?: Date | null
   readonly properties?: DocProperties
+  readonly aliases?: Array<string>
 }
 
 /** One principal of a doc access grant. */
@@ -267,7 +269,7 @@ export interface DocsReadsShape {
   readonly findTimezone: (userId: UserId) => Effect.Effect<string>
   /** The doc's headings and blocks a link can point at, in doc order. */
   readonly listAnchors: (docId: DocId) => Effect.Effect<ReadonlyArray<DocAnchor>>
-  /** Live docs `viewer` may see whose title is one of `titles`, ignoring case. */
+  /** Live docs `viewer` may see whose title or an alias is one of `titles`, ignoring case. */
   readonly listVisibleDocsTitled: (
     viewer: Actor,
     titles: ReadonlyArray<string>,

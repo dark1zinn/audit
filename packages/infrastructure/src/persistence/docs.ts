@@ -319,6 +319,7 @@ export const DocsReadsLive = Layer.effect(
           dailyDate: docs.dailyDate,
           dailyFolder: docs.dailyFolder,
           properties: docs.properties,
+          aliases: docs.aliases,
         })
         .from(docs)
         .innerJoin(entities, eq(entities.id, docs.id))
@@ -347,6 +348,7 @@ export const DocsReadsLive = Layer.effect(
               dailyDate: row.dailyDate,
               dailyFolder: row.dailyFolder,
               properties: row.properties as DocProperties,
+              aliases: row.aliases,
             })),
           ),
           Effect.orDie,
@@ -569,9 +571,12 @@ export const DocsReadsLive = Layer.effect(
           ? Effect.succeed([])
           : selectDocs(
               and(
-                inArray(
-                  sql`lower(${entities.title})`,
-                  titles.map((title) => title.toLowerCase()),
+                or(
+                  inArray(
+                    sql`lower(${entities.title})`,
+                    titles.map((title) => title.toLowerCase()),
+                  ),
+                  sql`exists (select 1 from unnest(${docs.aliases}) as a(alias) where lower(a.alias) in ${titles.map((title) => title.toLowerCase())})`,
                 ),
                 visibilityCondition(viewer, sql`${entities.id}`),
               ),

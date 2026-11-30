@@ -7,7 +7,7 @@ import type { DocAnchor } from "@audit/domain/docs/schema"
 import type { DocId } from "@audit/domain/ids"
 import type { WikilinkTarget } from "@audit/editor/extensions"
 import { extractAnchors } from "@audit/editor/links"
-import { quickFindQuery, searchResultsQuery } from "../../lib/search.ts"
+import { docSwitchQuery, quickFindQuery, searchResultsQuery } from "../../lib/search.ts"
 import { anchorsQuery } from "../docs/queries.ts"
 import {
   WikilinkPicker,
@@ -37,6 +37,7 @@ const isLinkable = (type: string): type is Exclude<WikilinkTarget, "file"> =>
   LINKABLE.includes(type)
 
 const ANCHOR_ROWS = 20
+const ALIAS_ROWS = 5
 
 export interface WikilinkPickerOptions {
   /** The doc being edited: `[[#^` and `[[<its title>#` list its headings and blocks live. */
@@ -96,6 +97,12 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
   const found = useQuery({
     ...quickFindQuery(searchText),
     enabled: open && parsed.kind === "search",
+    placeholderData: keepPreviousData,
+  })
+  // Docs known by another name: the switcher's alias matches (permission-filtered).
+  const aliased = useQuery({
+    ...docSwitchQuery(searchText),
+    enabled: open && parsed.kind === "search" && searchText !== "",
     placeholderData: keepPreviousData,
   })
   // `[[@` and `[[~` search one type: people or channels.
@@ -174,11 +181,39 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
         ]
       : [],
   )
-  const exists = hits.some(
-    (hit) => hit.type === "doc" && hit.title.toLowerCase() === searchText.toLowerCase(),
-  )
+  const aliasRows: ReadonlyArray<WikilinkRow> =
+    parsed.kind === "search" && searchText !== ""
+      ? (aliased.data ?? [])
+          // One row per doc, and none for a doc already listed by its title.
+          .filter(
+            (hit, at, all) =>
+              hit.match === "alias" &&
+              !hits.some((listed) => listed.entityId === hit.docId) &&
+              all.findIndex((other) => other.match === "alias" && other.docId === hit.docId) ===
+                at,
+          )
+          .slice(0, ALIAS_ROWS)
+          .map((hit) => ({
+            kind: "target" as const,
+            type: "doc" as const,
+            label: `${hit.text} (${hit.title})`,
+            // Linked by its real title; the alias typed is what the link shows.
+            item: {
+              targetType: "doc" as const,
+              targetId: hit.docId,
+              title: hit.title,
+              anchor: null,
+              alias: alias ?? hit.text,
+            },
+          }))
+      : []
+  const wanted = searchText.toLowerCase()
+  const exists =
+    hits.some((hit) => hit.type === "doc" && hit.title.toLowerCase() === wanted) ||
+    (aliased.data ?? []).some((hit) => hit.match === "alias" && hit.text.toLowerCase() === wanted)
   const rows: ReadonlyArray<WikilinkRow> = [
     ...targetRows,
+    ...aliasRows,
     ...anchorRows(),
     ...(parsed.kind === "search" && searchText !== "" && !exists
       ? [{ kind: "create" as const, title: searchText }]

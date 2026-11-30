@@ -6,7 +6,7 @@ import { EditorContent, useEditor } from "@tiptap/react"
 import { act, cleanup, waitFor, within } from "@testing-library/react"
 import { useEffect, useRef } from "react"
 import { Schema } from "effect"
-import { DocAnchor } from "@audit/domain/docs/schema"
+import { DocAnchor, DocSwitchHit } from "@audit/domain/docs/schema"
 import type { DocId, EntityId } from "@audit/domain/ids"
 import { SearchHit, SearchResults } from "@audit/domain/search/schema"
 import { BlockId, Wikilink } from "@audit/editor/extensions"
@@ -18,6 +18,7 @@ const { useWikilinkPicker, WikilinkPickerMenu } = await import("./wikilink-picke
 const encodeHits = Schema.encodeSync(Schema.Array(SearchHit))
 const encodeResults = Schema.encodeSync(SearchResults)
 const encodeAnchors = Schema.encodeSync(Schema.Array(DocAnchor))
+const encodeSwitch = Schema.encodeSync(Schema.Array(DocSwitchHit))
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}` as EntityId
 const hit = (n: number, type: SearchHit["type"], title: string): SearchHit => ({
@@ -53,6 +54,20 @@ const serve = () =>
         types.includes(entry.type),
       )
       return Response.json(encodeResults({ hits, nextCursor: null }))
+    }
+    if (url.pathname === "/api/search/docs") {
+      // "Quarterly planning" is also known as "Q3 plan".
+      const alias: DocSwitchHit = {
+        docId: id(7) as DocId,
+        title: "Quarterly planning",
+        icon: null,
+        projectId: null,
+        projectKey: null,
+        match: "alias",
+        text: "Q3 plan",
+        updatedAt: new Date(0),
+      }
+      return Response.json(encodeSwitch("q3 plan".startsWith(q) ? [alias] : []))
     }
     if (url.pathname === `/api/docs/${roadmap.entityId}/anchors`) {
       return Response.json(
@@ -286,6 +301,24 @@ describe("[[ wikilink picker", () => {
           title: "Roads team",
           anchor: null,
           alias: null,
+        },
+      ]),
+    )
+  })
+
+  test("finds a doc by its alias and links its real title, showing the alias", async () => {
+    const editor = await render()
+    type(editor, "[[Q3 plan")
+    await waitFor(() => expect(rows()).toEqual(["Q3 plan (Quarterly planning)Doc"]))
+    press(editor, "Enter")
+    await waitFor(() =>
+      expect(wikilinksOf(editor.getJSON())).toEqual([
+        {
+          targetType: "doc",
+          targetId: id(7),
+          title: "Quarterly planning",
+          anchor: null,
+          alias: "Q3 plan",
         },
       ]),
     )

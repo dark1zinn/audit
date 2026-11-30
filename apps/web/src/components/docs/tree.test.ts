@@ -21,6 +21,7 @@ const doc = (id: string, parentId: string, position: string): DocNode => ({
   dailyDate: null,
   personal: false,
   properties: {},
+  aliases: [],
 })
 
 const docs = [

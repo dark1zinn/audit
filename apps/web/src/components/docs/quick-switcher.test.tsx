@@ -70,6 +70,7 @@ const serveSwitcher = () =>
           dailyDate: null,
           personal: false,
           properties: {},
+          aliases: [],
         }),
       )
     }

@@ -36,6 +36,7 @@ const makeDoc = (overrides: Partial<DocNode> = {}): DocNode => ({
   dailyDate: null,
   personal: false,
   properties: {},
+  aliases: [],
   ...overrides,
 })
 

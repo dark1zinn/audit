@@ -18,6 +18,7 @@ import {
   SetDocReviewInput,
   SetDocPropertiesInput,
   DocProperties,
+  SetDocAliasesInput,
 } from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/errors"
@@ -112,6 +113,7 @@ const CHANGE_FIELDS = [
   "ownerUserId",
   "verifiedAt",
   "properties",
+  "aliases",
 ] as const
 
 /** Checks the version lock, applies entity and doc-row changes, records the trail and emits. */
@@ -495,6 +497,47 @@ export const setDocProperties = Command.make("doc.properties", {
       const stored = yield* (yield* DocsReads).findDocContent(input.docId)
       yield* syncDocTags(input.docId, isJsonNode(stored?.content) ? stored.content : EMPTY_DOC)
       return node
+    }),
+})
+
+/**
+ * Replaces a doc's aliases, the other names `[[links]]`, link resolution and the quick switcher
+ * know it by. Trimmed and non-empty like a title, no two equal ignoring case, none equal to the
+ * title.
+ */
+export const setDocAliases = Command.make("doc.aliases", {
+  input: Schema.Struct({ docId: DocId, ...SetDocAliasesInput.fields }),
+  output: DocNode,
+  authorize: onDoc("doc.update"),
+  run: (input) =>
+    Effect.gen(function* () {
+      if (!Schema.is(SetDocAliasesInput.fields.aliases)(input.aliases)) {
+        return yield* new ValidationError({
+          message: "Aliases must be valid titles (at most 20)",
+          field: "aliases",
+        })
+      }
+      const doc = yield* loadDoc(input.docId)
+      const seen = new Set<string>([doc.title.toLowerCase()])
+      for (const alias of input.aliases) {
+        if (seen.has(alias.toLowerCase())) {
+          return yield* new ValidationError({
+            message:
+              alias.toLowerCase() === doc.title.toLowerCase()
+                ? "An alias cannot be the doc's title"
+                : "Each alias must be different",
+            field: "aliases",
+          })
+        }
+        seen.add(alias.toLowerCase())
+      }
+      return yield* changeDoc({
+        docId: input.docId,
+        version: input.version,
+        action: "doc.aliases",
+        kind: "properties_changed",
+        patch: { aliases: [...input.aliases] },
+      })
     }),
 })
 

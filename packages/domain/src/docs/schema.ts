@@ -92,6 +92,8 @@ export const DocNode = Schema.Struct({
   personal: Schema.Boolean,
   /** Typed properties, Obsidian style; mapped to YAML front matter on export. */
   properties: DocProperties,
+  /** Other names the doc answers to in links and the quick switcher (Obsidian `aliases`). */
+  aliases: Schema.Array(Schema.String),
 })
 export type DocNode = typeof DocNode.Type
 
@@ -149,6 +151,19 @@ export const CreateDocInput = Schema.Struct({
   afterId: Schema.optionalKey(Schema.NullOr(DocId)),
 })
 export type CreateDocInput = typeof CreateDocInput.Type
+
+/** Most aliases one doc may have. */
+export const MAX_DOC_ALIASES = 20
+
+/**
+ * Replaces a doc's aliases: each a valid doc title, no two equal ignoring case, none equal to the
+ * doc's title.
+ */
+export const SetDocAliasesInput = Schema.Struct({
+  aliases: Schema.Array(DocTitle).check(Schema.isMaxLength(MAX_DOC_ALIASES)),
+  version: Schema.optionalKey(Schema.Int),
+})
+export type SetDocAliasesInput = typeof SetDocAliasesInput.Type
 
 export const RenameDocInput = Schema.Struct({
   title: DocTitle,
