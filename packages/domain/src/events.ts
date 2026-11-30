@@ -194,6 +194,12 @@ export const ReadStateChanged = Schema.TaggedStruct("ReadStateChanged", {
   kind: Schema.Literals(["read", "muted_changed", "thread_followed", "thread_unfollowed"]),
 })
 
+/** A person's own preferences (editor settings). Sent to their `inbox` only, so their other tabs refetch `Me`. */
+export const PreferencesChanged = Schema.TaggedStruct("PreferencesChanged", {
+  ...base,
+  userId: UserId,
+})
+
 /**
  * Events and occurrences. `entityId` is the event id, `calendarId` routes the event to
  * `entity:<calendarId>` subscribers, and the server checks the viewer can read the calendar.
@@ -228,6 +234,7 @@ export const DomainEvent = Schema.Union([
   ChannelChanged,
   MessageChanged,
   ReadStateChanged,
+  PreferencesChanged,
   EventChanged,
   CalendarChanged,
 ])

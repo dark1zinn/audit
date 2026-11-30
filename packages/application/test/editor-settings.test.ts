@@ -47,14 +47,14 @@ const storedEditor = async () => {
   return row.editor
 }
 
-/** Subscribes `actor` to the workspace scope; resolves once the subscription is live. */
-const subscribe = async (actor: Actor) => {
+/** Subscribes `actor` to `scopes`; resolves once the subscription is live. */
+const subscribe = async (actor: Actor, scopes: Array<string> = ["workspace"]) => {
   const received: Array<DomainEvent> = []
   const ready = Promise.withResolvers<void>()
   const fiber = database.runtime.runFork(
     Effect.gen(function* () {
       const realtime = yield* Realtime
-      yield* realtime.subscribe({ scopes: ["workspace"] }).pipe(
+      yield* realtime.subscribe({ scopes }).pipe(
         Stream.provideService(CurrentActor, actor),
         Stream.runForEach((message) =>
           Effect.sync(() => {
@@ -177,6 +177,40 @@ describe("personal source-mode opt-in", () => {
     expect(rows).toHaveLength(2)
     expect(rows[1]?.entity_id).toBe(member.userId)
     expect(rows[1]?.diff).toEqual({ editorSourceMode: [true, false] })
+  })
+
+  test("saving the same values writes nothing and records nothing", async () => {
+    const before = await trailRows("profile.editor_updated")
+    await runAs(
+      database,
+      member.actor,
+    )(updateEditorPrefs.execute({ sourceMode: false, vimKeys: true }))
+    expect(await trailRows("profile.editor_updated")).toHaveLength(before.length)
+  })
+
+  test("my other tabs hear of a change; nobody else does", async () => {
+    // Every tab subscribes to `workspace` and `inbox`.
+    const mine = await subscribe(member.actor, ["workspace", "inbox"])
+    const theirs = await subscribe(other.actor, ["workspace", "inbox"])
+    try {
+      await runAs(
+        database,
+        member.actor,
+      )(updateEditorPrefs.execute({ sourceMode: true, vimKeys: true }))
+      // A workspace event both receive, after which theirs would have arrived too.
+      await runAs(database, admin.actor)(updateEditor.execute({ sourceMode: false }))
+      const seen = (watcher: { received: Array<DomainEvent> }, tag: DomainEvent["_tag"]) =>
+        watcher.received.some((event) => event._tag === tag)
+      await eventually(() => seen(mine, "WorkspaceUpdated") && seen(theirs, "WorkspaceUpdated"))
+      expect(mine.received.filter((event) => event._tag === "PreferencesChanged")).toMatchObject([
+        { userId: member.userId },
+      ])
+      expect(seen(theirs, "PreferencesChanged")).toBe(false)
+      expect(seen(theirs, "ProfileUpdated")).toBe(false)
+    } finally {
+      await mine.stop()
+      await theirs.stop()
+    }
   })
 
   test("nobody else sees my preferences", async () => {

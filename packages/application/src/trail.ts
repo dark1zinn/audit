@@ -115,6 +115,8 @@ export class CommandScope extends Context.Service<
     readonly name: string
     readonly events: Array<DomainEvent>
     trailEntries: number
+    /** Set by `nothingChanged`: the command wrote nothing, so it leaves no trail entry. */
+    unchanged?: boolean
   }
 >()("@audit/application/CommandScope") {}
 
@@ -197,6 +199,15 @@ export const record = (entry: TrailEntry) =>
     yield* writeTrail(entry)
     scope.trailEntries++
   })
+
+/**
+ * Marks the running command as a no-op (the request matched what is stored): it writes nothing,
+ * so it records no audit entry. Only for commands that then write nothing at all.
+ */
+export const nothingChanged = Effect.gen(function* () {
+  const scope = yield* CommandScope
+  scope.unchanged = true
+})
 
 /** Queues a domain event, published only if the command commits. */
 export const emit = (event: DomainEvent) =>

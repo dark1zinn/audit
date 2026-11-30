@@ -2,7 +2,7 @@ import "../../test/dom.ts"
 import { describe, expect, test } from "bun:test"
 import { QueryClient, type QueryKey } from "@tanstack/react-query"
 import type { DomainEvent } from "@audit/domain/events"
-import type { DocId, EntityId } from "@audit/domain/ids"
+import type { DocId, EntityId, UserId } from "@audit/domain/ids"
 import type { BoardView, ListTasksQuery } from "@audit/domain/tasks/schema"
 import {
   boardId,
@@ -209,5 +209,25 @@ describe("realtime events for docs and backlinks", () => {
     for (const query of queryClient.getQueryCache().getAll()) {
       expect(query.state.isInvalidated).toBe(true)
     }
+  })
+})
+
+describe("realtime events for the person's own settings", () => {
+  test("PreferencesChanged refetches Me in the person's other tabs, nothing else", () => {
+    const queryClient = cacheWith((client) => {
+      client.setQueryData(keys.session, {})
+      client.setQueryData(keys.members, [])
+    })
+    deliver(queryClient, {
+      _tag: "PreferencesChanged",
+      userId: "00000000-0000-4000-8000-0000000000e1" as UserId,
+      entityId: null,
+      projectId: null,
+      actorId: null,
+      version: null,
+    })
+    expect(stale(queryClient, keys.session)).toBe(true)
+    expect(stale(queryClient, keys.members)).toBe(false)
+    expect(stale(queryClient, keys.boardView(boardId, allTasks))).toBe(false)
   })
 })

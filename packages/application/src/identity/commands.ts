@@ -28,7 +28,7 @@ import { notify } from "../notifications/notify.ts"
 import { inviteMailJob, sendResetPasswordEmail } from "../notifications/account-mail.ts"
 import { Mailer } from "../notifications/mail.ts"
 import * as Command from "../command.ts"
-import { diff, emit, record } from "../trail.ts"
+import { diff, emit, nothingChanged, record } from "../trail.ts"
 import { checkTimezone, createAccount, normalizeEmail } from "./accounts.ts"
 import { inviterStillAllowed, inviteStatus, toInvite } from "./queries.ts"
 import { resetIdentifier } from "./reset-token.ts"
@@ -505,12 +505,23 @@ export const updateEditorPrefs = Command.make("profile.editor_updated", {
         { editorSourceMode: input.sourceMode, editorVimKeys: input.vimKeys },
         ["editorSourceMode", "editorVimKeys"],
       )
-      if (Object.keys(changes).length > 0) yield* store.updateEditorPrefs(userId, input)
+      // Saving the same values writes nothing, so it leaves no audit entry.
+      if (Object.keys(changes).length === 0) return yield* nothingChanged
+      yield* store.updateEditorPrefs(userId, input)
       yield* record({
         action: "profile.editor_updated",
         entityId: userId,
         entityType: "user",
         diff: changes,
+      })
+      // Only this person's other tabs hear of it; nobody else learns their preferences changed.
+      yield* emit({
+        _tag: "PreferencesChanged",
+        userId,
+        entityId: null,
+        projectId: null,
+        actorId: userId,
+        version: null,
       })
     }),
 })

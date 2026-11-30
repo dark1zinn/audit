@@ -76,7 +76,11 @@ interface Subscription {
 
 const inScope = (subscription: Subscription, event: DomainEvent): boolean => {
   // Notifications and per-user read state go only to their recipient, whichever scopes they hold.
-  if (event._tag === "NotificationChanged" || event._tag === "ReadStateChanged") {
+  if (
+    event._tag === "NotificationChanged" ||
+    event._tag === "ReadStateChanged" ||
+    event._tag === "PreferencesChanged"
+  ) {
     return subscription.inbox && subscription.userId === event.userId
   }
   if (event._tag === "DocChanged") {
@@ -129,7 +133,9 @@ export class Realtime extends Context.Service<Realtime, RealtimeShape>()(
        * the lookups; a replay builds a fresh one, since access may have changed since.
        */
       const readersFor = (event: DomainEvent): Effect.Effect<Readers> =>
-        event._tag === "NotificationChanged" || event._tag === "ReadStateChanged"
+        event._tag === "NotificationChanged" ||
+        event._tag === "ReadStateChanged" ||
+        event._tag === "PreferencesChanged"
           ? Effect.succeed(everyone)
           : event._tag === "InvitesChanged"
             ? Effect.succeed(inviteManagers)
