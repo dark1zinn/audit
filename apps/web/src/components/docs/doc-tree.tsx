@@ -7,7 +7,16 @@ import { callApi } from "../../lib/api.ts"
 import { openTab } from "./doc-tabs.ts"
 import { invalidateDoc } from "./queries.ts"
 import { useLingui } from "@lingui/react/macro"
-import { DndContext, useDraggable, useDroppable, type DragEndEvent } from "@dnd-kit/core"
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
 import { ChevronDown, ChevronRight } from "lucide-react"
 import type { DocNode } from "@audit/domain/docs/schema"
 import type { DocId } from "@audit/domain/ids"
@@ -42,6 +51,12 @@ export const DocTree = ({
   const move = useMoveDoc()
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [announcement, setAnnouncement] = useState("")
+  // A drag starts only after the pointer moves: a drag swallows the click that ends it, so a
+  // plain click on a row would skip the router and reload the whole page at the link's href.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor),
+  )
   const rows = visibleRows(buildTree(docs), collapsed)
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -66,6 +81,7 @@ export const DocTree = ({
         {announcement}
       </output>
       <DndContext
+        sensors={sensors}
         onDragEnd={onDragEnd}
         accessibility={{
           announcements: {
