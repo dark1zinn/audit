@@ -1,5 +1,14 @@
 # @audit/testkit
 
+## 2.1.0
+
+### Patch Changes
+
+- @audit/application@2.1.0
+  - @audit/db@2.1.0
+  - @audit/domain@2.1.0
+  - @audit/infrastructure@2.1.0
+
 ## 2.0.1
 
 ### Patch Changes
