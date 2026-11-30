@@ -20,10 +20,13 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "retain-on-failure",
-    launchOptions:
-      process.env.PW_CHROMIUM === undefined || process.env.PW_CHROMIUM === ""
+    // Without a GPU (CI), SwiftShader gives the graph view (Sigma) its WebGL 2.
+    launchOptions: {
+      args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+      ...(process.env.PW_CHROMIUM === undefined || process.env.PW_CHROMIUM === ""
         ? {}
-        : { executablePath: process.env.PW_CHROMIUM },
+        : { executablePath: process.env.PW_CHROMIUM }),
+    },
   },
   projects: [
     {

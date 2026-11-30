@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { OWNER_STATE, api, randomProjectKey, unique } from "./helpers.ts"
+import { requireWebGL2 } from "./support/webgl.ts"
 
 test.use({ storageState: OWNER_STATE })
 
@@ -25,6 +26,7 @@ test("the local graph shows the doc's neighbours and opens one from the keyboard
   const hub = await createDoc(page, SPACE_ID, unique("Graph hub"))
   const near = await importDoc(page, SPACE_ID, unique("Graph near"), `Back to [[${hub.title}]].`)
   await page.goto(`/docs/${hub.id}`)
+  await requireWebGL2(page)
   await page.getByRole("tab", { name: "Graph" }).click()
 
   const graph = page.getByRole("application", { name: `Graph of ${hub.title}` })
@@ -65,6 +67,7 @@ test("the project graph lists the project's docs and filters by type", async ({ 
   await importDoc(page, project.id, unique("Project graph two"), `Links [[${first.title}]].`)
 
   await page.goto(`/p/${key}/board`)
+  await requireWebGL2(page)
   await page
     .getByRole("navigation", { name: "Project views" })
     .getByRole("link", { name: "Graph" })
