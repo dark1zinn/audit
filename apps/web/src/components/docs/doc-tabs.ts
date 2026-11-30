@@ -20,6 +20,17 @@ export interface DocTabsState {
    * Always one of `tabs`; closing that tab ends the split.
    */
   readonly split: DocId | null
+  /**
+   * A doc about to open in place of the tab `from` (a link or the quick switcher opening in the
+   * current tab). The docs page opens the doc once the route has moved to it, which applies the
+   * replacement, so the tab swap can never run ahead of the navigation. Not stored.
+   */
+  readonly pendingReplace?: PendingReplace | null
+}
+
+export interface PendingReplace {
+  readonly from: DocId | null
+  readonly to: DocId
 }
 
 export const EMPTY_TABS: DocTabsState = { tabs: [], split: null }
@@ -27,18 +38,33 @@ export const EMPTY_TABS: DocTabsState = { tabs: [], split: null }
 const replace = (state: DocTabsState, tabs: ReadonlyArray<DocTab>): DocTabsState => ({
   tabs,
   split: tabs.some((tab) => tab.id === state.split) ? state.split : null,
+  pendingReplace: state.pendingReplace ?? null,
 })
 
 /** Shows `id` in the split's right pane (it must be an open tab), or ends the split with `null`. */
 export const setSplitIn = (state: DocTabsState, id: DocId | null): DocTabsState =>
-  id === null || state.tabs.some((tab) => tab.id === id) ? { tabs: state.tabs, split: id } : state
+  id === null || state.tabs.some((tab) => tab.id === id) ? { ...state, split: id } : state
 
-/** Opens a tab, or activates it when it is already open. Evicts the least recently active tab at the cap. */
+/** Asks that the next opening of `to` take the slot of the tab `from` (see `pendingReplace`). */
+export const requestReplaceIn = (
+  state: DocTabsState,
+  from: DocId | null,
+  to: DocId,
+): DocTabsState => ({ ...state, pendingReplace: { from, to } })
+
+/**
+ * Opens a tab, or activates it when it is already open. Evicts the least recently active tab at the
+ * cap. Opening the doc a replacement was requested for applies that replacement instead.
+ */
 export const openTabIn = (
   state: DocTabsState,
   tab: { readonly id: DocId; readonly projectKey: string | null; readonly reading?: boolean },
   now: number,
 ): DocTabsState => {
+  const pending = state.pendingReplace ?? null
+  if (pending !== null && pending.to === tab.id) {
+    return replaceTabIn({ ...state, pendingReplace: null }, pending.from, tab, now)
+  }
   const existing = state.tabs.find((candidate) => candidate.id === tab.id)
   if (existing !== undefined) {
     return replace(
@@ -169,7 +195,7 @@ const current = (): DocTabsState => {
 const commit = (next: DocTabsState) => {
   state = next
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tabs: next.tabs, split: next.split }))
   }
   for (const listener of listeners) listener()
 }
@@ -194,10 +220,12 @@ export const openTab = (tab: {
 
 export const closeTab = (id: DocId) => commit(closeTabIn(current(), id))
 
-export const replaceTab = (
-  fromId: DocId | null,
-  tab: { readonly id: DocId; readonly projectKey: string | null },
-) => commit(replaceTabIn(current(), fromId, tab, stamp()))
+/**
+ * Opens `to` in place of the tab `fromId` once the docs page shows it: call before navigating to
+ * `to`, whose opening by the docs page then takes the slot (see `pendingReplace`).
+ */
+export const requestReplace = (fromId: DocId | null, to: DocId) =>
+  commit(requestReplaceIn(current(), fromId, to))
 
 export const moveTab = (id: DocId, toIndex: number) => commit(moveTabIn(current(), id, toIndex))
 

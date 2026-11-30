@@ -113,8 +113,10 @@ describe("quick switcher", () => {
     await page().findByText("Quarterly roadmap")
     fireEvent.keyDown(input, { key: "Enter" })
     await waitFor(() => expect(router.state.location.pathname).toBe(`/docs/${ROADMAP}`))
-    expect(tabIds()).toContain(ROADMAP)
-    expect(tabIds()).not.toContain(CURRENT)
+    // The tab is swapped when the docs page opens the doc the route now shows.
+    expect(tabIds()).toEqual([CURRENT])
+    openTab({ id: ROADMAP, projectKey: null })
+    expect(tabIds()).toEqual([ROADMAP])
     expect(page().queryByRole("dialog")).toBeNull()
   })
 

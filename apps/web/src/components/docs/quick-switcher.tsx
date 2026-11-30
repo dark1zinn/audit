@@ -21,7 +21,7 @@ import { modKey } from "../../lib/platform.ts"
 import { projectsQuery } from "../../lib/queries.ts"
 import { docSwitchQuery } from "../../lib/search.ts"
 import { ErrorMessage } from "../feedback.tsx"
-import { openTab, replaceTab, useDocTabs } from "./doc-tabs.ts"
+import { openTab, requestReplace, useDocTabs } from "./doc-tabs.ts"
 import { entityRefQuery } from "./queries.ts"
 
 let open = false
@@ -116,9 +116,10 @@ export const QuickSwitcher = () => {
 
   const go = (target: Target, newTab: boolean) => {
     onOpenChange(false)
-    const tab = { id: target.id, projectKey: target.projectKey }
-    if (newTab) openTab(tab)
-    else replaceTab(here.docId, tab)
+    // The docs page opens the doc once the route shows it; a replacement is applied then, so the
+    // tab swap cannot interleave with the navigation.
+    if (newTab) openTab({ id: target.id, projectKey: target.projectKey })
+    else if (target.id !== here.docId) requestReplace(here.docId, target.id)
     const params = new URLSearchParams()
     if (typeof split === "string" && split !== target.id && here.projectKey === target.projectKey) {
       params.set("split", split)
@@ -164,6 +165,14 @@ export const QuickSwitcher = () => {
   const offerCreate =
     q !== "" && q === title && hits.isSuccess && results.length === 0 && !create.isPending
   const canCreate = here.projectKey === null || projectId !== null
+  // The options on screen, in order. The highlighted one is the last one picked while it is still
+  // shown, else the first: results arriving or the list switching from open tabs to matches never
+  // leave `Enter` without an option to open.
+  const shown = [
+    ...(q === "" ? recent.map(({ tab }) => `recent|${tab.id}`) : results.map(valueOf)),
+    ...(offerCreate && canCreate ? ["create"] : []),
+  ]
+  const highlighted = shown.includes(selected) ? selected : (shown[0] ?? "")
 
   const choose = (value: string, newTab: boolean) => {
     if (value === "create") {
@@ -184,12 +193,12 @@ export const QuickSwitcher = () => {
       <Command
         label={t`Find a document`}
         shouldFilter={false}
-        value={selected}
+        value={highlighted}
         onValueChange={setSelected}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return
           event.preventDefault()
-          choose(selected, true)
+          choose(highlighted, true)
         }}
       >
         <CommandInput placeholder={t`Find a document…`} value={query} onValueChange={setQuery} />

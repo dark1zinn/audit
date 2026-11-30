@@ -10,6 +10,7 @@ import {
   openTabIn,
   parseTabs,
   replaceTabIn,
+  requestReplaceIn,
   setSplitIn,
   setReadingIn,
 } from "./doc-tabs.ts"
@@ -140,5 +141,26 @@ describe("doc tab reducers", () => {
     expect(parseTabs(JSON.stringify({ tabs, split: "a" })).split).toBe("a" as DocId)
     expect(parseTabs(JSON.stringify({ tabs, split: "b" })).split).toBeNull()
     expect(parseTabs(JSON.stringify({ tabs })).split).toBeNull()
+  })
+
+  test("a requested replacement applies when the doc opens, whatever reopened the current tab before", () => {
+    let state = EMPTY_TABS
+    for (let n = 1; n <= 2; n++) state = openTabIn(state, { id: id(n), projectKey: null }, n)
+    state = requestReplaceIn(state, id(2), id(9))
+    // The docs page re-opening the doc still on screen does not consume the replacement.
+    state = openTabIn(state, { id: id(2), projectKey: null }, 3)
+    expect(ids(state)).toEqual([id(1), id(2)])
+    state = openTabIn(state, { id: id(9), projectKey: "OPS" }, 4)
+    expect(ids(state)).toEqual([id(1), id(9)])
+    expect(state.tabs[1]).toEqual({ id: id(9), projectKey: "OPS", reading: false, lastActive: 4 })
+    expect(state.pendingReplace).toBeNull()
+    // Consumed once: opening the replaced doc again is a plain open.
+    state = openTabIn(state, { id: id(2), projectKey: null }, 5)
+    expect(ids(state)).toEqual([id(1), id(9), id(2)])
+  })
+
+  test("a requested replacement without a current tab opens the doc as a new tab", () => {
+    const state = requestReplaceIn(EMPTY_TABS, null, id(9))
+    expect(ids(openTabIn(state, { id: id(9), projectKey: null }, 1))).toEqual([id(9)])
   })
 })

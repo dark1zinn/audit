@@ -10,10 +10,19 @@ interface CreatedDoc {
   readonly title: string
 }
 
+/**
+ * Ten random letters, so the fuzzy and trigram matches of other docs (repeated runs included) never
+ * find the doc a step looks for, nor anything for a doc that does not exist yet.
+ */
+const randomWord = () =>
+  Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join(
+    "",
+  )
+
 test("the quick switcher opens docs by title and heading, and creates missing ones", async ({
   page,
 }) => {
-  const tag = Date.now().toString(36)
+  const tag = randomWord()
   const start = await api<CreatedDoc>(page.request, "POST", "/api/docs", {
     parentId: SPACE_ID,
     title: unique("Switcher start"),
@@ -55,7 +64,7 @@ test("the quick switcher opens docs by title and heading, and creates missing on
   await expect(page).not.toHaveURL(/heading=/)
 
   // A query that matches nothing offers to create the doc.
-  const missing = `Nothing like this ${tag}`
+  const missing = `Fresh ${randomWord()}`
   await page.keyboard.press("ControlOrMeta+o")
   await input.fill(missing)
   const create = page.getByRole("option", { name: `Create doc “${missing}”` })
