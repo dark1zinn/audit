@@ -35,6 +35,7 @@ import { docQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
 import { selectionDoc, toMarkdown } from "../editor/markdown-clipboard.ts"
 import { useCopyText } from "../actions/shared.ts"
+import { Folding } from "../blocks/folding.ts"
 
 /** Hocuspocus endpoint on the page's own origin; the session cookie authenticates it. */
 const collabUrl = () => {
@@ -110,6 +111,8 @@ interface DocEditorProps {
   readonly onEditor?: ((editor: Editor | null) => void) | undefined
   /** Reading mode: the editor is read-only and uses the reading typography. */
   readonly reading?: boolean | undefined
+  /** Where this reader's fold state for this doc is kept (localStorage); never in the doc. */
+  readonly foldKey?: string | undefined
 }
 
 /** The live editor. Mounted only after its provider exists so the editor never starts empty. */
@@ -348,6 +351,7 @@ const LiveEditor = (
           onState: setSlash,
         }),
         CommentHighlight.configure({ getAnchors: () => props.comments }),
+        Folding.configure({ storageKey: props.foldKey ?? null }),
       ],
       editable: writable && provider.isSynced,
       editorProps: {

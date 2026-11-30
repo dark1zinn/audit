@@ -277,22 +277,27 @@
     text-transform: capitalize;
     content: attr(data-type);
   }
-  .rich-text aside[data-callout][data-foldable]::before {
+  /* Arrows for static renders; the editor draws a fold toggle instead (`data-fold`, rich-blocks.css). */
+  .rich-text aside[data-callout][data-foldable]:not([data-fold])::before {
     content: "▾ " attr(data-title);
   }
-  .rich-text aside[data-callout][data-foldable]:not([data-title])::before {
+  .rich-text aside[data-callout][data-foldable]:not([data-title], [data-fold])::before {
     content: "▾ " attr(data-type);
   }
-  .rich-text aside[data-callout][data-foldable][data-folded]::before {
+  .rich-text aside[data-callout][data-foldable][data-folded]:not([data-fold])::before {
     content: "▸ " attr(data-title);
   }
-  .rich-text aside[data-callout][data-foldable][data-folded]:not([data-title])::before {
+  .rich-text
+    aside[data-callout][data-foldable][data-folded]:not([data-title], [data-fold])::before {
     content: "▸ " attr(data-type);
   }
   .rich-text aside[data-callout]:is([data-title], [data-foldable]) > :first-child {
     margin-top: 0.25em;
   }
-  .rich-text aside[data-callout][data-foldable][data-folded] > * {
+  /* Folded: the stored default in static renders, the reader's own choice in the editor. */
+  .rich-text
+    aside[data-callout][data-foldable]:is([data-folded]:not([data-fold]), [data-fold="closed"])
+    > :not(.fold-toggle) {
     display: none;
   }
   .rich-text

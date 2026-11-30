@@ -352,6 +352,7 @@ const DocPaneBody = ({
           projectId={projectId}
           role={role}
           user={{ name: me.name, color: colorFor(me.id) }}
+          foldKey={`audit.folds.${me.id}.${docId}`}
           comments={anchors}
           template={template}
           templateVars={() => ({

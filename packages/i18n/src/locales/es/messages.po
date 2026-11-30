@@ -2364,6 +2364,10 @@ msgstr "Corregir gramática de la selección"
 msgid "Focus mode"
 msgstr "Modo enfoque"
 
+#: ../../apps/web/src/components/blocks/folding.ts
+msgid "Fold {label}"
+msgstr "Plegar {label}"
+
 #: ../../apps/web/src/components/chat/thread-panel.tsx
 msgid "Follow"
 msgstr "Seguir"
@@ -5765,6 +5769,10 @@ msgstr "Desarchivar proyecto"
 #: ../../apps/web/src/components/docs/properties-panel.tsx
 msgid "Unassigned"
 msgstr "Sin asignar"
+
+#: ../../apps/web/src/components/blocks/folding.ts
+msgid "Unfold {label}"
+msgstr "Desplegar {label}"
 
 #: ../../apps/web/src/components/docs/properties-panel.tsx
 #: ../../apps/web/src/routes/_app.admin.access.tsx

@@ -2364,6 +2364,10 @@ msgstr ""
 msgid "Focus mode"
 msgstr ""
 
+#: ../../apps/web/src/components/blocks/folding.ts
+msgid "Fold {label}"
+msgstr ""
+
 #: ../../apps/web/src/components/chat/thread-panel.tsx
 msgid "Follow"
 msgstr ""
@@ -5764,6 +5768,10 @@ msgstr ""
 #: ../../apps/web/src/components/actions/task-actions.ts
 #: ../../apps/web/src/components/docs/properties-panel.tsx
 msgid "Unassigned"
+msgstr ""
+
+#: ../../apps/web/src/components/blocks/folding.ts
+msgid "Unfold {label}"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/properties-panel.tsx

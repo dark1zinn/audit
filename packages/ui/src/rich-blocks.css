@@ -99,4 +99,40 @@
   .rich-text .mermaid-error-message {
     font-size: 0.8em;
   }
+
+  /* Folding: a toggle at the start of headings and foldable callouts; hidden sections collapse. */
+  .rich-text .fold-hidden {
+    display: none;
+  }
+  .rich-text :is(h1, h2, h3, h4, h5, h6)[data-fold],
+  .rich-text aside[data-callout][data-fold] {
+    position: relative;
+  }
+  .rich-text .fold-toggle {
+    position: absolute;
+    inset-inline-start: -1.4em;
+    top: 0;
+    width: 1.2em;
+    border-radius: 0.25em;
+    color: var(--muted-foreground);
+    font-size: 0.9rem;
+    line-height: inherit;
+    opacity: 0;
+  }
+  .rich-text aside[data-callout] > .fold-toggle {
+    inset-inline-start: auto;
+    inset-inline-end: 0.5em;
+    top: 0.6em;
+    opacity: 1;
+  }
+  .rich-text
+    :is(h1, h2, h3, h4, h5, h6):is(:hover, :focus-within, [data-fold="closed"])
+    > .fold-toggle,
+  .rich-text .fold-toggle:focus-visible {
+    opacity: 1;
+  }
+  .rich-text .fold-toggle:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
 }
