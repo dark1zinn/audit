@@ -187,8 +187,6 @@ describe("applyBlockOps", () => {
         applyBlockOps(ydoc.getXmlFragment(FIELD), withIds, ops, "source")
         expect(ydocNode(ydoc).toJSON()).toEqual(withIds.toJSON())
         // Ids aside, the document is the text's.
-        const strip = (value: unknown): unknown =>
-          JSON.parse(JSON.stringify(value), (key, v: unknown) => (key === "id" ? undefined : v))
         expect(strip(withIds.toJSON())).toEqual(strip(target.toJSON()))
       }),
       { numRuns: 200, seed: 20_261_129 },
@@ -218,6 +216,10 @@ describe("textChanges", () => {
   })
 })
 
+/** JSON without the `id` attributes. */
+const strip = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value), (key, v: unknown) => (key === "id" ? undefined : v))
+
 /** A plain-text view with a cursor, standing in for CodeMirror. */
 const fakeView = (sync: () => SourceSync) => {
   let doc = Text.empty
@@ -244,20 +246,21 @@ const fakeView = (sync: () => SourceSync) => {
   }
 }
 
-describe("SourceSync", () => {
-  const connected = () => {
-    const ours = ydocOf("Alpha ^p1\n\nBeta ^p2\n\nGamma ^p3\n")
-    const theirs = new Y.Doc()
-    Y.applyUpdate(theirs, Y.encodeStateAsUpdate(ours))
-    ours.on("update", (update: Uint8Array, origin: unknown) => {
-      if (origin !== "remote") Y.applyUpdate(theirs, update, "remote")
-    })
-    theirs.on("update", (update: Uint8Array, origin: unknown) => {
-      if (origin !== "remote") Y.applyUpdate(ours, update, "remote")
-    })
-    return { ours, theirs }
-  }
+/** Two Yjs copies of a doc, each change sent to the other as the collab server would. */
+const connected = () => {
+  const ours = ydocOf("Alpha ^p1\n\nBeta ^p2\n\nGamma ^p3\n")
+  const theirs = new Y.Doc()
+  Y.applyUpdate(theirs, Y.encodeStateAsUpdate(ours))
+  ours.on("update", (update: Uint8Array, origin: unknown) => {
+    if (origin !== "remote") Y.applyUpdate(theirs, update, "remote")
+  })
+  theirs.on("update", (update: Uint8Array, origin: unknown) => {
+    if (origin !== "remote") Y.applyUpdate(ours, update, "remote")
+  })
+  return { ours, theirs }
+}
 
+describe("SourceSync", () => {
   test("others' edits reach the text without moving the cursor or losing unsaved edits", () => {
     const { ours, theirs } = connected()
     let clock = 0
