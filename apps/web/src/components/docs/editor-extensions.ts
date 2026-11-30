@@ -3,11 +3,12 @@ import { Collaboration } from "@tiptap/extension-collaboration"
 import { CollaborationCaret } from "@tiptap/extension-collaboration-caret"
 import type { HocuspocusProvider } from "@hocuspocus/provider"
 import type * as Y from "yjs"
-import { extensions as sharedExtensions } from "@audit/editor/extensions"
+import { Embed, extensions as sharedExtensions } from "@audit/editor/extensions"
 import { isSafeHref } from "@audit/editor/sanitize"
 import { MarkdownPaste } from "../editor/markdown-clipboard.ts"
 import { MarkdownShortcuts } from "../editor/markdown-shortcuts.ts"
 import { taskEmbedNode, fileAttachmentNode } from "./nodes.tsx"
+import { embedNode } from "./embed-node.tsx"
 import { mentionNode } from "../mentions/mention-node.tsx"
 import { wikilinkNode } from "../mentions/wikilink-node.tsx"
 import { mathBlockNode, mathInlineNode } from "../blocks/math-node.tsx"
@@ -21,6 +22,7 @@ const OVERRIDDEN = new Set([
   "fileAttachment",
   "mathInline",
   "mathBlock",
+  "embed",
 ])
 
 /**
@@ -57,15 +59,19 @@ export const baseExtensions = [
   fileAttachmentNode,
   mathInlineNode,
   mathBlockNode,
+  embedNode,
   MarkdownPaste,
   MarkdownShortcuts,
   MermaidPreview,
 ]
 
-/** The chat composer's set: chat keeps a smaller subset, so Mermaid code stays code. */
-export const chatExtensions = baseExtensions.filter(
-  (extension) => extension.name !== MermaidPreview.name,
-)
+/**
+ * The chat composer's set: chat keeps a smaller subset, so Mermaid code stays code and an embed
+ * stays its schema placeholder rather than loading its target.
+ */
+export const chatExtensions = baseExtensions
+  .filter((extension) => extension.name !== MermaidPreview.name)
+  .map((extension) => (extension.name === embedNode.name ? Embed : extension))
 
 /**
  * Input rules the chat composer keeps: inline formatting, links, lists, quotes, code and task

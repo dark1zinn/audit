@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import type { DocId } from "@audit/domain/ids"
 import { ErrorMessage, LoadingRows, PageHeader } from "../components/feedback.tsx"
 import { RichText } from "../components/rich-text/rich-text.tsx"
+import { EmbedScope } from "../components/docs/embed.tsx"
 import { callApi } from "../lib/api.ts"
 
 export const Route = createFileRoute("/_app/admin/docs/$docId")({
@@ -34,7 +35,11 @@ function AdminDocPage() {
       />
       {doc.isPending && <LoadingRows />}
       {doc.isError && <ErrorMessage error={doc.error} />}
-      {doc.data !== undefined && <RichText key={doc.data.id} doc={doc.data.content} />}
+      {doc.data !== undefined && (
+        <EmbedScope docId={doc.data.id}>
+          <RichText key={doc.data.id} doc={doc.data.content} />
+        </EmbedScope>
+      )}
     </>
   )
 }

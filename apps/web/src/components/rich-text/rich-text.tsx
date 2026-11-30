@@ -4,6 +4,7 @@ import type { EntityId, TaskId } from "@audit/domain/ids"
 import type { RichDoc } from "@audit/domain/tasks/schema"
 import { STORED_FILE_SRC } from "@audit/editor/extensions"
 import { attr, childrenOf, isJsonNode, stringAttr, type JsonNode } from "@audit/editor/json"
+import { linkTargetOf } from "@audit/editor/links"
 import { markdownToJson } from "@audit/editor/markdown"
 import { followLink, linkTarget } from "../../lib/links.ts"
 import { EntityChip } from "../mentions/entity-chip.tsx"
@@ -12,6 +13,7 @@ import { FileAttachmentCard, TaskEmbedCard } from "../docs/nodes.tsx"
 import { MathTex } from "../blocks/math.tsx"
 import { MermaidDiagram } from "../blocks/mermaid.tsx"
 import { TagChip } from "../tags/tag-chip.tsx"
+import { EmbedBlock } from "../docs/embed.tsx"
 
 /**
  * `doc`: everything the dialect has (docs reading mode, task and event descriptions, previews).
@@ -140,19 +142,6 @@ const dataAttrs = (node: JsonNode, names: ReadonlyArray<string>) => {
     if (typeof value === "string" && value !== "") out[`data-${name}`] = value
   }
   return out
-}
-
-/**
- * Wikilink and embed targets as the editor renders them (default attribute rendering): an
- * unresolved link has no `targetid`, which the styles dim. Wave 2 turns these into real links.
- */
-const targetAttrs = (node: JsonNode) => {
-  const targetId = stringAttr(node, "targetId")
-  return {
-    targettype: stringAttr(node, "targetType", "doc"),
-    title: stringAttr(node, "title"),
-    ...(targetId === "" ? {} : { targetid: targetId }),
-  }
 }
 
 const span = (node: JsonNode, name: string) => {
@@ -326,14 +315,10 @@ function renderNode(node: JsonNode, context: Context, key: string): ReactNode {
     case "embed":
       return context.variant === "compact" ? (
         <p key={key}>
-          <span data-wikilink="" {...targetAttrs(node)}>
-            {stringAttr(node, "title")}
-          </span>
+          <WikilinkChip attrs={{ ...linkTargetOf(node), alias: null }} />
         </p>
       ) : (
-        <div key={key} data-embed="" {...targetAttrs(node)}>
-          {stringAttr(node, "title")}
-        </div>
+        <EmbedBlock key={key} {...linkTargetOf(node)} renderDoc={renderEmbedded} />
       )
     case "tag":
       return <TagChip key={key} path={stringAttr(node, "path")} />
@@ -371,6 +356,9 @@ export function RichText({
     </div>
   )
 }
+
+/** Embedded doc content: the full renderer, so embeds nest (up to the depth `EmbedBlock` allows). */
+const renderEmbedded = (doc: Record<string, unknown>) => <RichText doc={doc} />
 
 /** Markdown text (AI replies) parsed into the dialect and rendered like any other rich text. */
 export function MarkdownText({

@@ -391,14 +391,28 @@
     overflow-x: auto;
     text-align: center;
   }
+  /* Embeds: the target's content inside a quiet frame, headed by a link to the target. */
   .rich-text [data-embed] {
-    border: 1px dashed var(--border);
+    border: 1px solid var(--border);
+    border-left: 3px solid color-mix(in oklch, var(--brand) 45%, var(--border));
     border-radius: var(--radius-md, 0.375rem);
-    padding: 0.75em 1em;
-    color: var(--muted-foreground);
+    padding: 0.5em 1em;
   }
-  .rich-text [data-embed]::before {
-    content: "↳ ";
+  .rich-text [data-embed-header] {
+    margin-bottom: 0.25em;
+    font-size: 0.85em;
+  }
+  .rich-text [data-embed-notice] {
+    color: var(--muted-foreground);
+    font-size: 0.9em;
+  }
+  .rich-text [data-embed][data-embed-notice] {
+    border-style: dashed;
+    border-left-width: 1px;
+  }
+  .rich-text [data-embed-image] {
+    max-width: 100%;
+    border-radius: var(--radius-md, 0.375rem);
   }
 
   /* An embed shown as a link (compact text): dimmed while unresolved (no target id yet). */

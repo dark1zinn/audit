@@ -48,7 +48,7 @@ const formatSize = (bytes: number) => {
   return `${(bytes / 1048576).toFixed(1)} MB`
 }
 
-/** A stored file with its name and size, downloaded from `/files/<id>`. */
+/** A stored file with its name (and size, when known), downloaded from `/files/<id>`. */
 export const FileAttachmentCard = ({
   fileId,
   name,
@@ -56,7 +56,7 @@ export const FileAttachmentCard = ({
 }: {
   readonly fileId: string
   readonly name: string
-  readonly size: number
+  readonly size?: number
 }) => {
   const { t } = useLingui()
   return (
@@ -68,7 +68,9 @@ export const FileAttachmentCard = ({
       >
         {name || t`Attachment`}
       </a>
-      <span className="text-muted-foreground shrink-0 text-xs">{formatSize(size)}</span>
+      {size !== undefined && (
+        <span className="text-muted-foreground shrink-0 text-xs">{formatSize(size)}</span>
+      )}
     </div>
   )
 }

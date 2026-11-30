@@ -60,7 +60,8 @@ const expectDialect = (root: Element) => {
   const folded = root.querySelector('aside[data-callout][data-type="tip"]')
   expect(folded?.hasAttribute("data-folded")).toBe(true)
   expect(root.querySelector('ul[data-type="taskList"] ul[data-type="taskList"] li')).not.toBeNull()
-  expect(root.querySelector("[data-embed]")?.textContent).toBe("Runbook")
+  // An unresolved embed: its title, and that it links nowhere yet.
+  expect(root.querySelector("[data-embed]")?.textContent).toBe("Not found: Runbook")
   // Nothing is left as raw syntax.
   for (const raw of ["==", "[[", "[^", "[!", "![["]) expect(root.textContent).not.toContain(raw)
 }
