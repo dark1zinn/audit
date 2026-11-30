@@ -2,6 +2,8 @@ import "../../../test/dom.ts"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { cleanup, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { Schema } from "effect"
+import { DocNode } from "@audit/domain/docs/schema"
 import type { UnlinkedMention } from "@audit/domain/graph/schema"
 import type { DocId } from "@audit/domain/ids"
 import { apiRequests, serveApi } from "../../../test/api.ts"
@@ -24,6 +26,32 @@ const mention = (sourceId: DocId, title: string, canLink: boolean): UnlinkedMent
   canLink,
 })
 
+/**
+ * The link command's answer, encoded with the contract's schema: a field added to `DocNode` fails
+ * the typecheck here instead of making the client reject the reply at run time.
+ */
+const linkedSource = (sourceId: DocId) =>
+  Schema.encodeSync(DocNode)({
+    id: sourceId,
+    parentId: docId,
+    projectId: null,
+    title: "Sales notes",
+    icon: null,
+    position: "a0",
+    restricted: false,
+    reviewEveryDays: null,
+    ownerUserId: null,
+    verifiedAt: null,
+    lastEditedAt: null,
+    updatedAt: new Date(),
+    createdBy: null,
+    version: 2,
+    dailyDate: null,
+    personal: false,
+    properties: {},
+    aliases: [],
+  })
+
 let hits: UnlinkedMention[] = []
 
 beforeEach(() => {
@@ -35,25 +63,7 @@ beforeEach(() => {
     if (method === "POST" && url.pathname === `/api/docs/${docId}/unlinked-mentions/link`) {
       const { sourceId } = body as { sourceId: DocId }
       hits = hits.filter((hit) => hit.sourceId !== sourceId)
-      return Response.json({
-        id: sourceId,
-        parentId: docId,
-        projectId: null,
-        title: "Sales notes",
-        icon: null,
-        position: "a0",
-        restricted: false,
-        reviewEveryDays: null,
-        ownerUserId: null,
-        verifiedAt: null,
-        lastEditedAt: null,
-        updatedAt: new Date().toISOString(),
-        createdBy: null,
-        version: 2,
-        dailyDate: null,
-        personal: false,
-        properties: {},
-      })
+      return Response.json(linkedSource(sourceId))
     }
     return undefined
   })
