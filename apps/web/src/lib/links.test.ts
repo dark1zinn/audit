@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { isSafeHref, linkTarget } from "./links.ts"
+import { isSafeHref } from "@audit/editor/sanitize"
+import { linkTarget } from "./links.ts"
 
 const base = "https://audit.example.com/p/ENG/docs/1"
 
@@ -33,6 +34,10 @@ describe("rich text link targets", () => {
     })
   })
 
+  test("an empty destination is not a link", () => {
+    expect(linkTarget("", base)).toBeNull()
+  })
+
   test("in-page anchors scroll", () => {
     expect(linkTarget("#risks", base)).toEqual({ kind: "anchor", href: "#risks" })
   })
@@ -44,7 +49,6 @@ describe("rich text link targets", () => {
       "data:text/html,x",
       "//evil.example/x",
       "/\\evil.example/x",
-      "",
       `https://example.org/${"a".repeat(2048)}`,
     ]) {
       expect(isSafeHref(href)).toBe(false)
