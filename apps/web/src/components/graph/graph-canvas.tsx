@@ -150,6 +150,29 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     )
     sigma.current = renderer
 
+    // When a drag ends, Sigma's mouse captor calls a bare `refresh()` so edges and labels hidden
+    // while moving come back (sigma.esm.js, `handleUp`). A bare refresh re-indexes every node and
+    // edge; nothing changed but the camera, so one render is enough. Only that call, made in the
+    // task right after `mouseup`, is turned into a render; every other refresh is untouched.
+    let dragEnded = false
+    const refresh = renderer.refresh.bind(renderer)
+    renderer.refresh = (options) => {
+      if (options === undefined && dragEnded) {
+        dragEnded = false
+        return renderer.scheduleRender()
+      }
+      return refresh(options)
+    }
+    const mouse = renderer.getMouseCaptor()
+    const onMouseUp = () => {
+      dragEnded = true
+      // Queued after the captor's own timeout, so the flag never outlives that call.
+      setTimeout(() => {
+        dragEnded = false
+      }, 0)
+    }
+    mouse.on("mouseup", onMouseUp)
+
     const gate = new LayoutGate()
     /** The hovered node whose neighbours and edges are marked, so only those are reset. */
     let marked: string | null = null
@@ -211,14 +234,15 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     }
     let stillTimer: ReturnType<typeof setTimeout> | undefined
     const onCamera = () => {
-      if (gate.setMoving(true) === "pause") {
-        control("pause")
-        hover(null)
-      }
+      const starting = !gate.moving
+      const change = gate.setMoving(true)
+      if (change !== null) control(change)
+      if (starting) hover(null)
       clearTimeout(stillTimer)
       stillTimer = setTimeout(() => {
-        if (gate.setMoving(false) === "resume") control("resume")
-        scheduleLayout()
+        const resumed = gate.setMoving(false)
+        if (resumed !== null) control(resumed)
+        if (gate.waiting) scheduleLayout()
       }, STILL_AFTER_MS)
     }
     const camera = renderer.getCamera()
@@ -236,6 +260,7 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
       control("stop")
       worker.terminate()
       camera.off("updated", onCamera)
+      mouse.off("mouseup", onMouseUp)
       clearTimeout(stillTimer)
       cancelAnimationFrame(frame)
       renderer.kill()

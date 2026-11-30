@@ -22,6 +22,8 @@ export class LayoutGate {
   private pending: LayoutTick | null = null
   private movingNow = false
   private appliedAt = Number.NEGATIVE_INFINITY
+  /** The worker sent its final batch: there is nothing left to pause or resume. */
+  private finished = false
 
   get moving() {
     return this.movingNow
@@ -30,12 +32,17 @@ export class LayoutGate {
   /** A batch arrived from the worker; it replaces any batch not yet applied. */
   push(tick: LayoutTick) {
     this.pending = tick
+    if (tick.done) this.finished = true
   }
 
-  /** The camera started or stopped moving; returns the message for the worker on a change. */
+  /**
+   * The camera started or stopped moving; returns the message for the worker on a change, and
+   * none once the layout has converged.
+   */
   setMoving(moving: boolean): WorkerControl | null {
     if (moving === this.movingNow) return null
     this.movingNow = moving
+    if (this.finished) return null
     return moving ? "pause" : "resume"
   }
 

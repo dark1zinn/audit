@@ -62,3 +62,14 @@ describe("layout gate", () => {
     expect(gate.take(1001)?.done).toBe(true)
   })
 })
+
+describe("a converged layout", () => {
+  test("is never paused or resumed again", () => {
+    const gate = new LayoutGate()
+    gate.push(tick(1, true))
+    expect(gate.take(0)?.done).toBe(true)
+    expect(gate.setMoving(true)).toBeNull()
+    expect(gate.setMoving(false)).toBeNull()
+    expect(gate.waiting).toBe(false)
+  })
+})
