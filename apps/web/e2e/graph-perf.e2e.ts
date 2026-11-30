@@ -54,9 +54,14 @@ const percentile = (values: ReadonlyArray<number>, p: number) => {
 
 test("a graph of 5,000 nodes stays interactive", async ({ page }) => {
   test.setTimeout(180_000)
-  // The graph API answers with a fixture: the spec measures the client, not the server.
+  // The graph API answers with a fixture: the spec measures the client, not the server. The
+  // workspace graph without filters asks for a bare `/api/graph` (no query string), so the route
+  // matches the path, whatever the query.
   const graph = syntheticGraph()
-  await page.route("**/api/graph?**", (route) => route.fulfill({ json: graph }))
+  await page.route(
+    (url) => url.pathname === "/api/graph",
+    (route) => route.fulfill({ json: graph }),
+  )
   await page.goto("/")
   await requireWebGL2(page)
 
