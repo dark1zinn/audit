@@ -41,8 +41,10 @@ export const docsHandlers: GroupHandlers<"docs", ServerServices> = {
     docComments.updateDocComment.execute({ commentId: params.commentId, ...payload }),
   deleteComment: ({ params }) =>
     docComments.deleteDocComment.execute({ commentId: params.commentId }),
-  exportMarkdown: ({ params }) =>
-    docQueries.exportDoc(params.docId, "md").pipe(Effect.map((exported) => exported.body)),
+  exportMarkdown: ({ params, query }) =>
+    docQueries
+      .exportDoc(params.docId, "md", query.mode)
+      .pipe(Effect.map((exported) => exported.body)),
   exportHtml: ({ params }) =>
     docQueries.exportDoc(params.docId, "html").pipe(Effect.map((exported) => exported.body)),
 }

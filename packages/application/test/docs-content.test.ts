@@ -202,6 +202,29 @@ describe("doc content", () => {
     expect(exported.body).toContain("**world**")
   })
 
+  test("lossless export round-trips ids that portable export leaves out", async () => {
+    const target = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+    const markdown = [
+      "# Plan ^h1",
+      "",
+      `See [[Roadmap#^b1|the roadmap]]<!--audit:doc:${target}#%5Eb1--> and ==this== #area/sub.`,
+      "",
+    ].join("\n")
+    const doc = await runAs(
+      database,
+      owner.actor,
+    )(importDoc.execute({ parentId: spaceId, title: "Ids", markdown }))
+    const lossless = await runAs(
+      database,
+      owner.actor,
+    )(exportDoc(doc.id as DocId, "md", "lossless"))
+    expect(lossless.body).toBe(markdown)
+    const portable = await runAs(database, owner.actor)(exportDoc(doc.id as DocId, "md"))
+    expect(portable.body).toBe(
+      "# Plan\n\nSee [[Roadmap#^b1|the roadmap]] and ==this== #area/sub.\n",
+    )
+  })
+
   test("an imported doc takes a title within the limit from its heading and is owned by its importer", async () => {
     const doc = await runAs(
       database,

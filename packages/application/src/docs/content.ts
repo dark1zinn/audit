@@ -9,6 +9,7 @@ import {
   DOC_TITLE_MAX_LENGTH,
   type ExportFormat,
   type ImportMarkdownInput,
+  type MarkdownMode,
 } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { NotFound, ValidationError } from "@audit/domain/errors"
@@ -228,8 +229,11 @@ const slugOf = (title: string) => {
   return slug.length > 0 ? slug : "doc"
 }
 
-/** Renders the doc as Markdown or HTML. */
-export const exportDoc = (docId: DocId, format: ExportFormat) =>
+/**
+ * Renders the doc as Markdown (`portable` by default, or `lossless` with every id) or HTML.
+ * Links show the titles stored in the doc, which its readers can already see.
+ */
+export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode = "portable") =>
   Effect.gen(function* () {
     const reads = yield* DocsReads
     const row = yield* reads.findDocContent(docId)
@@ -240,7 +244,7 @@ export const exportDoc = (docId: DocId, format: ExportFormat) =>
       return {
         filename: `${slug}.md`,
         contentType: "text/markdown; charset=utf-8",
-        body: jsonToMarkdown(json),
+        body: jsonToMarkdown(json, { mode }),
       } satisfies ExportedDoc
     }
     const title = row.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")

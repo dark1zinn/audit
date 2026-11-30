@@ -18,6 +18,7 @@ import {
   DocVersionContent,
   EntityRef,
   ImportMarkdownInput,
+  MarkdownMode,
   MoveDocInput,
   RenameDocInput,
   ResolveEntitiesInput,
@@ -203,6 +204,8 @@ export const DocsApi = HttpApiGroup.make("docs")
   .add(
     HttpApiEndpoint.get("exportMarkdown", "/api/docs/:docId/export/md", {
       ...docParams,
+      /** `portable` (default) for other tools; `lossless` keeps every id for a re-import. */
+      query: { mode: Schema.optional(MarkdownMode) },
       success: Schema.String.pipe(markdown),
       error: CommandErrors,
     }),

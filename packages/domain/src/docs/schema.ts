@@ -165,6 +165,13 @@ export const ExportFormat = Schema.Literals(["md", "html"])
 export type ExportFormat = typeof ExportFormat.Type
 
 /**
+ * Markdown export flavour: `portable` is plain Obsidian-compatible Markdown; `lossless` adds the
+ * ids (links, block ids, mentions) that make a re-import identical.
+ */
+export const MarkdownMode = Schema.Literals(["portable", "lossless"])
+export type MarkdownMode = typeof MarkdownMode.Type
+
+/**
  * Entity lookup for mention and link chips. Invisible and missing entities both come back
  * `restricted`, untitled, so the two cannot be told apart.
  */

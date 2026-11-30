@@ -18588,6 +18588,15 @@
               "format": "uuid"
             },
             "required": true
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["portable", "lossless"]
+            },
+            "required": false
           }
         ],
         "security": [],

@@ -2,7 +2,7 @@
  * Doc reads: project and space trees, one doc with the caller's role, versions and export.
  * Single-item reads check `doc.read` on the doc; lists return only the docs the caller may see.
  */
-import type { ExportFormat } from "@audit/domain/docs/schema"
+import type { ExportFormat, MarkdownMode } from "@audit/domain/docs/schema"
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { Forbidden, NotFound } from "@audit/domain/errors"
 import type { DocId, DocVersionId, ProjectId } from "@audit/domain/ids"
@@ -67,10 +67,10 @@ export const getVersion = (docId: DocId, versionId: DocVersionId) =>
     return toVersionContent(row)
   })
 
-/** Exports a doc as Markdown or HTML. */
-export const exportDoc = (docId: DocId, format: ExportFormat) =>
+/** Exports a doc as Markdown (portable or lossless) or HTML. */
+export const exportDoc = (docId: DocId, format: ExportFormat, mode?: MarkdownMode) =>
   Effect.gen(function* () {
     const authz = yield* Authz
     yield* authz.requireOn("doc.read", docId)
-    return yield* exportContent(docId, format)
+    return yield* exportContent(docId, format, mode)
   })
