@@ -1,6 +1,6 @@
 import "../../../test/dom.ts"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { Editor, type JSONContent } from "@tiptap/core"
+import { Editor, type AnyExtension, type JSONContent } from "@tiptap/core"
 import { Collaboration } from "@tiptap/extension-collaboration"
 import { EditorContent, useEditor } from "@tiptap/react"
 import { NodeSelection } from "@tiptap/pm/state"
@@ -34,6 +34,7 @@ const wikilink = (attrs: Record<string, unknown>): JsonNode => ({
   attrs: { targetType: "doc", targetId: null, anchor: null, alias: null, title: "", ...attrs },
 })
 const link = (href: string) => [{ type: "link", attrs: { href } }]
+const withId = (node: JsonNode, id: string): JsonNode => ({ ...node, attrs: { ...node.attrs, id } })
 
 const created: Editor[] = []
 beforeEach(() => serveApi(() => undefined))
@@ -46,11 +47,11 @@ afterEach(() => {
 })
 
 /** The docs editor as the collab editor builds it (React node views, live preview after links). */
-const mount = async (content: JsonNode, editable = true) => {
+const mount = async (content: JsonNode, editable = true, preview: AnyExtension = LivePreview) => {
   let editor: Editor | null = null
   const Harness = () => {
     const instance = useEditor({
-      extensions: [...baseExtensions, LivePreview],
+      extensions: [...baseExtensions, preview],
       content: content as JSONContent,
       editable,
       immediatelyRender: false,
@@ -431,6 +432,65 @@ const collabEditor = (ydoc: Y.Doc) => {
   created.push(editor)
   return editor
 }
+
+describe("heading links in the source", () => {
+  test("show the heading's text, and a heading named by its text is stored by its id", async () => {
+    const asked: string[] = []
+    const preview = LivePreview.configure({
+      docId: "self",
+      loadAnchors: async (docId) => {
+        asked.push(docId)
+        return [
+          { anchorId: "h9", kind: "heading", text: "Plan B", position: 0 },
+          { anchorId: "h10", kind: "heading", text: "Next steps", position: 1 },
+          { anchorId: "b1", kind: "block", text: "a block", position: 2 },
+        ]
+      },
+    })
+    const { view, editor } = await mount(
+      doc(
+        withId(heading(2, "Goals"), "h1"),
+        paragraph(
+          wikilink({ title: "", anchor: "h1" }),
+          text(" "),
+          wikilink({ title: "Other", targetId: "d2", anchor: "h9" }),
+        ),
+      ),
+      true,
+      preview,
+    )
+    await focus(editor)
+    caret(editor, editor.state.doc.child(0).nodeSize + 2)
+    // The other doc's headings load once the link is revealed.
+    await waitFor(() => expect(shown(editor, 1)).toBe("[[#Goals]] [[Other#Plan B]]"))
+    expect(asked).toEqual(["d2"])
+
+    // Same doc: renaming only the alias keeps the stored heading id.
+    caret(editor, editor.state.doc.child(0).nodeSize + 1)
+    expect(press(editor, "ArrowRight")).toBe(true)
+    const own = await field(view, "Link source")
+    expect(own.value).toBe("#Goals")
+    fireEvent.input(own, { target: { value: "#Goals|our goals" } })
+    fireEvent.keyDown(own, { key: "Enter" })
+    expect(blockJson(editor, 1)?.content?.[0]?.attrs).toMatchObject({
+      anchor: "h1",
+      alias: "our goals",
+    })
+
+    // Other doc: another heading by its text (any case) is stored by its id.
+    caret(editor, editor.state.doc.child(0).nodeSize + 3)
+    expect(press(editor, "ArrowRight")).toBe(true)
+    const other = await field(view, "Link source")
+    expect(other.value).toBe("Other#Plan B")
+    fireEvent.input(other, { target: { value: "Other#next STEPS" } })
+    fireEvent.keyDown(other, { key: "Enter" })
+    expect(blockJson(editor, 1)?.content?.[2]?.attrs).toMatchObject({
+      targetId: "d2",
+      anchor: "h10",
+    })
+    await waitFor(() => expect(shown(editor, 1)).toBe("[[#Goals|our goals]] [[Other#Next steps]]"))
+  })
+})
 
 describe("live preview with a second client", () => {
   test("revealing writes nothing; editing syntax syncs to the other client and undoes", async () => {

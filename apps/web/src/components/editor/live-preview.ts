@@ -12,7 +12,9 @@ import {
 } from "@tiptap/pm/state"
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view"
 import { escapeRaw, parseTarget } from "@audit/editor/markdown-inline"
+import { extractAnchors } from "@audit/editor/links"
 import { isSafeHref } from "@audit/editor/sanitize"
+import type { DocAnchor } from "@audit/domain/docs/schema"
 
 /** The Markdown written around each mark (the `link` closing also carries its destination). */
 const MARK_SYNTAX: Readonly<Record<string, readonly [string, string]>> = {
@@ -45,9 +47,17 @@ interface RevealState {
   /** The editor (or a source field inside it) has focus. */
   readonly focused: boolean
   readonly editing: Editing | null
+  /** The doc being edited, whose own headings are read from the editor. */
+  readonly docId: string | null
+  /** Other docs' headings, id → text, by doc id, as loaded so far. */
+  readonly anchors: ReadonlyMap<string, ReadonlyMap<string, string>>
 }
 
-type Meta = { readonly focused?: boolean; readonly editing?: Editing | null }
+type Meta = {
+  readonly focused?: boolean
+  readonly editing?: Editing | null
+  readonly anchors?: readonly [string, ReadonlyMap<string, string>]
+}
 
 export const livePreviewKey = new PluginKey<RevealState>("livePreview")
 
@@ -118,32 +128,52 @@ const markRanges = (block: PmNode, start: number): MarkRange[] => {
   return ranges
 }
 
+/** Heading id → text of the doc a wikilink points at; `null` while unknown (or not a doc). */
+const headingTexts = (state: EditorState, attrs: Attrs): ReadonlyMap<string, string> | null => {
+  if (attrs.targetType !== "doc") return null
+  const plugin = livePreviewKey.getState(state)
+  const targetId = typeof attrs.targetId === "string" ? attrs.targetId : null
+  const sameDoc = targetId === null ? attrs.title === "" : targetId === plugin?.docId
+  if (!sameDoc) return targetId === null ? null : (plugin?.anchors.get(targetId) ?? null)
+  return new Map(
+    extractAnchors(state.doc.toJSON())
+      .filter((anchor) => anchor.kind === "heading")
+      .map((anchor) => [anchor.anchorId, anchor.text]),
+  )
+}
+
+/** A wikilink's anchor as written: a heading by its current text, a block as `^id`. */
+const shownAnchor = (state: EditorState, attrs: Attrs): string | null => {
+  const anchor = typeof attrs.anchor === "string" ? attrs.anchor : null
+  if (anchor === null || anchor.startsWith("^")) return anchor
+  return headingTexts(state, attrs)?.get(anchor) ?? anchor
+}
+
 /** The text inside `[[…]]` naming a wikilink's target (no alias). */
-const targetSource = (attrs: Attrs): string => {
+const targetSource = (attrs: Attrs, anchor: string | null): string => {
   const title = typeof attrs.title === "string" ? attrs.title : ""
   if (attrs.targetType === "user") return `@${escapeRaw(title)}`
   if (attrs.targetType === "channel") return `~${escapeRaw(title)}`
-  const anchor = typeof attrs.anchor === "string" ? `#${escapeRaw(attrs.anchor)}` : ""
-  return `${/^[@~]/.test(title) ? "\\" : ""}${escapeRaw(title)}${anchor}`
+  const shown = anchor === null ? "" : `#${escapeRaw(anchor)}`
+  return `${/^[@~]/.test(title) ? "\\" : ""}${escapeRaw(title)}${shown}`
 }
 
 const aliasOf = (attrs: Attrs): string | null =>
   typeof attrs.alias === "string" && attrs.alias.length > 0 ? attrs.alias : null
 
 /** The whole text inside `[[…]]`, as the source field edits it. */
-const wikilinkSource = (attrs: Attrs): string => {
+const wikilinkSource = (attrs: Attrs, anchor: string | null): string => {
   const alias = aliasOf(attrs)
-  return `${targetSource(attrs)}${alias === null ? "" : `|${escapeRaw(alias)}`}`
+  return `${targetSource(attrs, anchor)}${alias === null ? "" : `|${escapeRaw(alias)}`}`
 }
 
 /** The syntax around a wikilink chip, which shows the alias, or else the title. */
-const wikilinkMarkers = (attrs: Attrs): readonly [string, string] => {
+const wikilinkMarkers = (attrs: Attrs, anchor: string | null): readonly [string, string] => {
   const alias = aliasOf(attrs)
-  if (alias !== null) return [`[[${targetSource(attrs)}|`, "]]"]
+  if (alias !== null) return [`[[${targetSource(attrs, anchor)}|`, "]]"]
   const sigil = attrs.targetType === "user" ? "@" : attrs.targetType === "channel" ? "~" : ""
-  const anchor =
-    sigil === "" && typeof attrs.anchor === "string" ? `#${escapeRaw(attrs.anchor)}` : ""
-  return [`[[${sigil}`, `${anchor}]]`]
+  const shown = sigil === "" && anchor !== null ? `#${escapeRaw(anchor)}` : ""
+  return [`[[${sigil}`, `${shown}]]`]
 }
 
 /** `> ` per enclosing quote and `#`s for a heading, before the textblock at `$start`. */
@@ -172,8 +202,9 @@ const markersOf = (state: EditorState, start: number): Marker[] => {
   block.forEach((child, offset) => {
     const pos = start + offset
     let around: readonly [string, string] | null = null
-    if (child.type.name === "wikilink") around = wikilinkMarkers(child.attrs)
-    else if (child.type.name === "mathInline") around = ["$", "$"]
+    if (child.type.name === "wikilink") {
+      around = wikilinkMarkers(child.attrs, shownAnchor(state, child.attrs))
+    } else if (child.type.name === "mathInline") around = ["$", "$"]
     if (around === null) return
     markers.push({ pos, kind: "atomOpen", text: around[0], atom: child, atomPos: pos })
     markers.push({ pos: pos + 1, kind: "atomClose", text: around[1], atom: child, atomPos: pos })
@@ -399,7 +430,8 @@ const commitWikilink = (
   const node = state.doc.nodeAt(editing.pos)
   if (node === null || node.type.name !== "wikilink") return tr
   let after = editing.pos + node.nodeSize
-  if (value !== null && value !== wikilinkSource(node.attrs)) {
+  const texts = headingTexts(state, node.attrs)
+  if (value !== null && value !== wikilinkSource(node.attrs, shownAnchor(state, node.attrs))) {
     const parsed = value.trim() === "" ? null : parseTarget(value.trim(), null)
     if (parsed === null) {
       tr.delete(editing.pos, after)
@@ -408,8 +440,22 @@ const commitWikilink = (
       const sameTarget =
         parsed.title === node.attrs.title &&
         targetKind(parsed.targetType) === targetKind(node.attrs.targetType)
+      // A heading named by its text is stored by its id (an id or unknown text stays as typed).
+      const named = parsed.anchor
+      const headingId =
+        sameTarget &&
+        named !== null &&
+        !named.startsWith("^") &&
+        texts !== null &&
+        !texts.has(named)
+          ? (
+              [...texts].find(([, text]) => text === named) ??
+              [...texts].find(([, text]) => text.toLowerCase() === named.toLowerCase())
+            )?.[0]
+          : undefined
+      const anchor = headingId ?? named
       const attrs = sameTarget
-        ? { ...node.attrs, anchor: parsed.anchor, alias: parsed.alias }
+        ? { ...node.attrs, anchor, alias: parsed.alias }
         : { ...parsed, targetId: null }
       tr.setNodeMarkup(editing.pos, undefined, attrs)
     }
@@ -499,7 +545,8 @@ const wikilinkField = (editing: Extract<Editing, { kind: "wikilink" }>, node: Pm
       const root = syntaxSpan("[[")
       root.contentEditable = "false"
       root.dataset["liveSyntax"] = "source"
-      const input = sourceInput(wikilinkSource(node.attrs), t`Link source`)
+      const source = wikilinkSource(node.attrs, shownAnchor(view.state, node.attrs))
+      const input = sourceInput(source, t`Link source`)
       wireField(view, input, editing.caret, (value, exit) => {
         const current = livePreviewKey.getState(view.state)?.editing
         return current?.kind === "wikilink"
@@ -648,21 +695,59 @@ const handleKey = (view: EditorView, key: Key): boolean => {
   }
 }
 
+/** Docs whose heading texts a revealed wikilink needs and that have not been asked for yet. */
+const anchorDocsToLoad = (state: EditorState, asked: ReadonlySet<string>): string[] => {
+  const plugin = livePreviewKey.getState(state)
+  if (plugin === undefined || !isRevealing(state)) return []
+  const wanted = new Set<string>()
+  for (const start of revealedBlocks(state, plugin.editing)) {
+    state.doc.resolve(start).parent.forEach((child) => {
+      const { targetId, targetType, anchor } = child.attrs
+      if (
+        child.type.name === "wikilink" &&
+        targetType === "doc" &&
+        typeof targetId === "string" &&
+        targetId !== plugin.docId &&
+        typeof anchor === "string" &&
+        !anchor.startsWith("^") &&
+        !plugin.anchors.has(targetId) &&
+        !asked.has(targetId)
+      ) {
+        wanted.add(targetId)
+      }
+    })
+  }
+  return [...wanted]
+}
+
+export interface LivePreviewOptions {
+  /** The doc being edited: links to its own headings read them from the editor. */
+  readonly docId: string | null
+  /** Another doc's headings and blocks, to show a heading link by its text. */
+  readonly loadAnchors: (docId: string) => Promise<ReadonlyArray<DocAnchor>>
+}
+
 /**
  * Obsidian-style live preview for the docs editor: the textblock holding the caret shows the
  * Markdown of its formatting as widgets (`**`, `*`, `~~`, `==`, `<u>`, backticks, `[text](url)`,
- * `#`s, `> `, `[[Title|alias]]`, `$…$`), hidden again once the caret or the focus leaves.
+ * `#`s, `> `, `[[Title#Heading|alias]]`, `$…$`), hidden again once the caret or the focus leaves.
  * The syntax is edited as text: the arrow keys step over each marker (moving in or out of the
  * mark, so typing continues on that side), Backspace/Delete next to a marker remove the
  * formatting (or a heading level, or the quote), and stepping into a link's destination or a
  * wikilink opens an inline source field (Enter or an arrow past the end commits, Escape cancels).
+ * Heading links show and take the heading's text; the stored anchor stays the heading's id.
  * Revealing writes nothing to the document; only edits do, as ordinary undoable transactions.
  */
-export const LivePreview = Extension.create({
+export const LivePreview = Extension.create<LivePreviewOptions>({
   name: "livePreview",
   priority: 1000,
 
+  addOptions() {
+    return { docId: null, loadAnchors: async () => [] }
+  },
+
   addProseMirrorPlugins() {
+    const { docId, loadAnchors } = this.options
     const focusChanged = (view: EditorView, focused: boolean) => {
       if (livePreviewKey.getState(view.state)?.focused !== focused) {
         view.dispatch(view.state.tr.setMeta(livePreviewKey, { focused } satisfies Meta))
@@ -673,20 +758,47 @@ export const LivePreview = Extension.create({
       new Plugin<RevealState>({
         key: livePreviewKey,
         state: {
-          init: () => ({ focused: false, editing: null }),
+          init: () => ({ focused: false, editing: null, docId, anchors: new Map() }),
           apply: (tr, value) => {
             const meta = tr.getMeta(livePreviewKey) as Meta | undefined
             const editing = mapEditing(value.editing, tr)
-            const next = {
-              focused: meta?.focused ?? value.focused,
-              editing: meta?.editing === undefined ? editing : meta.editing,
+            const focused = meta?.focused ?? value.focused
+            const next = meta?.editing === undefined ? editing : meta.editing
+            if (meta?.anchors !== undefined) {
+              const anchors = new Map(value.anchors).set(...meta.anchors)
+              return { ...value, focused, editing: next, anchors }
             }
-            return next.focused === value.focused && next.editing === value.editing ? value : next
+            return focused === value.focused && next === value.editing
+              ? value
+              : { ...value, focused, editing: next }
           },
         },
         view: (view) => {
           if (view.hasFocus()) queueMicrotask(() => focusChanged(view, true))
-          return {}
+          const asked = new Set<string>()
+          let destroyed = false
+          return {
+            update: () => {
+              for (const target of anchorDocsToLoad(view.state, asked)) {
+                asked.add(target)
+                void loadAnchors(target)
+                  .catch((): ReadonlyArray<DocAnchor> => [])
+                  .then((list) => {
+                    if (destroyed) return
+                    const texts = new Map(
+                      list
+                        .filter((anchor) => anchor.kind === "heading")
+                        .map((anchor) => [anchor.anchorId, anchor.text]),
+                    )
+                    const anchors = [target, texts] as const
+                    view.dispatch(view.state.tr.setMeta(livePreviewKey, { anchors } satisfies Meta))
+                  })
+              }
+            },
+            destroy: () => {
+              destroyed = true
+            },
+          }
         },
         props: {
           decorations: decorate,

@@ -79,7 +79,9 @@ Edit the syntax as text with the keyboard:
   the address or the `[[ ]]` does the same). Arrowing past either end or Enter saves it, Escape
   cancels. An empty address removes the link, an unsafe one is refused. In a wikilink, changing
   only the alias or heading keeps the linked item; a different title becomes an unresolved link to
-  that title, and an empty source removes the link.
+  that title, and an empty source removes the link. A heading link shows the heading's current
+  text (`[[Roadmap#Next steps]]`); typing another heading's text links to that heading, and the
+  link keeps following it when the heading is renamed.
 - A formula is edited as above: → selects it, then Enter opens its TeX.
 
 ### Source mode

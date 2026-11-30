@@ -10,7 +10,7 @@ import {
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import * as Y from "yjs"
 import type { Editor, JSONContent, Range } from "@tiptap/core"
 import { CHANGES_NOT_SAVED } from "@audit/contracts/collab"
@@ -43,7 +43,7 @@ import { useWikilinkPicker, WikilinkPickerMenu } from "../mentions/wikilink-pick
 import { TagInput } from "../tags/tag-input.ts"
 import { TagPickerMenu, useTagPicker } from "../tags/tag-picker.tsx"
 import { WikilinkInput } from "../mentions/wikilink-query.ts"
-import { docQuery } from "./queries.ts"
+import { anchorsQuery, docQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
 import { LivePreview } from "../editor/live-preview.ts"
 import { selectionDoc, toMarkdown } from "../editor/markdown-clipboard.ts"
@@ -379,6 +379,7 @@ const LiveEditor = (
     },
   })
   const links = useLinkNavigation()
+  const queryClient = useQueryClient()
   const copy = useCopyText()
   const editor = useEditor(
     {
@@ -391,7 +392,10 @@ const LiveEditor = (
         WikilinkInput,
         MentionShortcuts,
         links,
-        LivePreview,
+        LivePreview.configure({
+          docId,
+          loadAnchors: (target) => queryClient.fetchQuery(anchorsQuery(target as DocId)),
+        }),
         SlashCommand.configure({
           onState: setSlash,
         }),
