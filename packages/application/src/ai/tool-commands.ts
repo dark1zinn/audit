@@ -20,6 +20,8 @@ import { getMe } from "../identity/queries.ts"
 import { retrieveContext } from "./retrieval.ts"
 import { linkUnlinkedMention } from "../graph/unlinked.ts"
 import type { UnlinkedMention } from "@audit/domain/graph/schema"
+import { applyUpkeepEdit, blockFingerprint, locateQuote, replaceFirst } from "./block-edit.ts"
+import type { JsonNode } from "@audit/editor/json"
 import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
 import { myTasks as myTasksQuery, taskDetail } from "../tasks/queries.ts"
 import { Authz } from "../authz.ts"
@@ -361,6 +363,42 @@ export const linkMentionRequest = (
     },
     target: mention.sourceId,
   })
+
+/**
+ * A doc-upkeep finding as an edit of the one block holding its quote, pinned to that block's
+ * current content so approval lands on exactly that paragraph. Null when the quote is not in a
+ * block with an id.
+ */
+export const upkeepEditRequest = (
+  doc: { readonly id: DocId; readonly title: string },
+  content: JsonNode,
+  finding: { readonly quote: string; readonly replacement: string; readonly reason: string },
+) => {
+  const located = locateQuote(content, finding.quote)
+  const after =
+    located === null ? null : replaceFirst(located.block, finding.quote, finding.replacement)
+  if (located === null || after === null) return Effect.succeed(null)
+  return request({
+    command: "doc.upkeep.apply",
+    schema: applyUpkeepEdit.input,
+    input: {
+      docId: doc.id,
+      blockId: located.blockId,
+      blockHash: blockFingerprint(located.block),
+      quote: finding.quote,
+      replacement: finding.replacement,
+    },
+    preview: {
+      summary: `Update a paragraph of "${doc.title}"`,
+      fields: [
+        { label: "Document", value: doc.title },
+        { label: "Reason", value: finding.reason },
+      ],
+      diff: { before: jsonToText(located.block), after: jsonToText(after) },
+    },
+    target: doc.id,
+  })
+}
 
 export const createEventRequest = (input: {
   readonly calendarId: CalendarId

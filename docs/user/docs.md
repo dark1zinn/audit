@@ -209,8 +209,13 @@ so a re-import gives back the same document. See [Markdown dialect](./markdown.m
 
 With AI enabled for the workspace and the editor feature on, the document menu offers rewrite,
 summarize, translate (English, Portuguese (Brazil), Spanish) and fix grammar. Results appear in a
-dialog; nothing changes until you copy or apply them.
+dialog; nothing changes until you copy or apply them. **Link unlinked mentions** proposes turning
+the mentions listed in the doc's unlinked-mentions section into links; see
+[AI assistant](./assistant.md#one-shot-actions).
 
 When the document upkeep feature is on, linked tasks, messages and events that change can produce
-suggested text fixes as AI-tagged comments. They change nothing themselves: edit the text if you
-agree, then resolve the comment like any other.
+suggested text fixes as AI-tagged comments. The person who last edited the doc also gets each fix
+as a proposal aimed at the block (paragraph, heading, list item) holding the quoted text, by its
+block id. Approving it changes that block only; if the block was edited or deleted since, approval
+answers that the paragraph changed and nothing is written. The comment stays until you resolve it
+like any other.

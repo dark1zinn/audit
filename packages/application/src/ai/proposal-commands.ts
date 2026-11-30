@@ -11,6 +11,7 @@ import { createEvent } from "../calendar/commands.ts"
 import { postMessage } from "../chat/commands.ts"
 import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
 import { linkUnlinkedMention } from "../graph/unlinked.ts"
+import { applyUpkeepEdit } from "./block-edit.ts"
 import type { ToolRequirements } from "./requirements.ts"
 
 /** The domain errors a command may fail with; anything else is a defect. */
@@ -50,6 +51,7 @@ export const proposalCommands: ReadonlyArray<RunnableCommand> = [
   runnable("doc.create", createDoc),
   runnable("doc.edit.apply", applyDocEdit),
   runnable("doc.mention.link", linkUnlinkedMention),
+  runnable("doc.upkeep.apply", applyUpkeepEdit),
   runnable("event.create", createEvent),
   runnable("message.post", postMessage),
 ]

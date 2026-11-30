@@ -1,20 +1,28 @@
 /**
  * Doc upkeep. When a task, message or event that a doc links to changes, the model reads the doc
  * against the changed sources and proposes exact-text fixes as AI-tagged comments on the doc.
- * Nothing edits a doc on its own; the suggestions are comments people read, resolve or delete.
+ * Each fix whose quote sits in a block with an id is also proposed to the doc's author as an edit
+ * of that block, applied only on approval and only while the block is unchanged.
  * Jobs are debounced per doc so a burst of source edits runs one review.
  */
+import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
 import type { CommentId, DocId, UserId } from "@audit/domain/ids"
 import { defineJob, Jobs } from "../shared/jobs.ts"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { Effect, Schema, Stream } from "effect"
+import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
+import { loadDoc } from "../docs/read.ts"
 import { createEntity } from "../entities.ts"
 import { EventBus } from "../shared/event-bus.ts"
 import { record } from "../trail.ts"
+import { locateQuote, replaceFirst } from "./block-edit.ts"
+import { createActionConversation } from "./conversations.ts"
 import { generateStructured } from "./generate.ts"
 import { AiUpkeepStore } from "./ports.ts"
+import { type ProposalDraft, proposeChange } from "./proposals.ts"
+import { upkeepEditRequest } from "./tool-commands.ts"
 import { visibleToEveryone } from "./audience.ts"
 
 /** Quiet period before a doc is reviewed after a linked source changed. */
@@ -35,32 +43,6 @@ const Finding = Schema.Struct({
 })
 
 const Findings = Schema.Struct({ findings: Schema.Array(Finding) })
-
-/** Replaces the first occurrence of `quote` inside one text node. Null when it is not there. */
-export const replaceFirst = (
-  node: JsonNode,
-  quote: string,
-  replacement: string,
-): JsonNode | null => {
-  if (typeof node.text === "string") {
-    const at = node.text.indexOf(quote)
-    if (at < 0) return null
-    return {
-      ...node,
-      text: node.text.slice(0, at) + replacement + node.text.slice(at + quote.length),
-    }
-  }
-  const children = node.content ?? []
-  for (let index = 0; index < children.length; index++) {
-    const child = children[index]
-    if (child === undefined) continue
-    const updated = replaceFirst(child, quote, replacement)
-    if (updated !== null) {
-      return { ...node, content: children.map((item, at) => (at === index ? updated : item)) }
-    }
-  }
-  return null
-}
 
 /** Enqueues the debounced review for every doc that links to a changed source. */
 export const scheduleDocUpkeep = (event: DomainEvent) =>
@@ -110,6 +92,7 @@ const createSuggestion = Command.make("doc.upkeep.suggest", {
     quote: Schema.String,
     replacement: Schema.String,
     reason: Schema.String,
+    blockId: Schema.NullOr(Schema.String),
   }),
   output: Schema.Void,
   authorize: () => Effect.void,
@@ -143,6 +126,8 @@ const createSuggestion = Command.make("doc.upkeep.suggest", {
           quote: input.quote,
           replacement: input.replacement,
           reason: input.reason,
+          // The block the quote sits in; its proposed edit applies there only.
+          blockId: input.blockId,
         },
       })
       yield* record({
@@ -194,10 +179,53 @@ const buildPrompt = (
     ),
   ].join("\n")
 
+type UsableFinding = typeof Finding.Type
+
+/**
+ * Each finding whose quote sits in a block with an id becomes a pending proposal for the author,
+ * pinned to that block: approving it edits exactly that paragraph, or answers `Conflict` once the
+ * paragraph changed. Built as the author, and only while they can still read the doc.
+ */
+const proposeBlockEdits = (
+  docId: DocId,
+  authorId: UserId,
+  content: JsonNode,
+  findings: ReadonlyArray<UsableFinding>,
+) =>
+  Effect.gen(function* () {
+    const authz = yield* Authz
+    const role = yield* authz.workspaceRole(authorId)
+    if (role === null) return
+    const author: Actor = { _tag: "user", userId: authorId, role }
+    yield* Effect.gen(function* () {
+      if (!(yield* authz.can("doc.read", docId))) return
+      const doc = yield* loadDoc(docId)
+      const drafts: Array<ProposalDraft> = []
+      for (const finding of findings) {
+        const draft = yield* upkeepEditRequest({ id: docId, title: doc.title }, content, finding)
+        if (draft !== null) drafts.push(draft)
+      }
+      if (drafts.length === 0) return
+      const conversation = yield* createActionConversation.execute({
+        title: `Doc upkeep: ${doc.title}`,
+      })
+      for (const draft of drafts) {
+        yield* proposeChange.execute({
+          ...draft,
+          preview: { ...draft.preview, fields: [...draft.preview.fields] },
+          tool: "doc_upkeep",
+          autoApprovable: false,
+          conversationId: conversation.id,
+        })
+      }
+    }).pipe(Effect.provideService(CurrentActor, author))
+  })
+
 /**
  * Reviews one doc. Runs as the system actor from the upkeep job; does nothing when AI is off for
  * the review, the doc has no author to attribute suggestions to, or no linked sources remain. The
- * model is called outside any transaction; each suggestion is then written in its own command.
+ * model is called outside any transaction; each suggestion is then written in its own command,
+ * and the ones aimed at a block with an id are also proposed to the author as edits of that block.
  */
 export const reviewDoc = (docId: DocId) =>
   Effect.gen(function* () {
@@ -224,6 +252,8 @@ export const reviewDoc = (docId: DocId) =>
       .filter((finding) => replaceFirst(content, finding.quote, finding.replacement) !== null)
       .slice(0, MAX_FINDINGS)
     for (const finding of usable) {
-      yield* createSuggestion.execute({ docId, authorId, ...finding })
+      const blockId = locateQuote(content, finding.quote)?.blockId ?? null
+      yield* createSuggestion.execute({ docId, authorId, ...finding, blockId })
     }
+    yield* proposeBlockEdits(docId, authorId, content, usable)
   })

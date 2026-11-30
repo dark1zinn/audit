@@ -172,6 +172,7 @@ export const proposeChange = Command.make("ai.propose", {
 /** The input fields naming docs whose text a stored proposal shows, by command. */
 const SHOWN_DOCS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "doc.edit.apply": ["docId"],
+  "doc.upkeep.apply": ["docId"],
   // The preview quotes the source's text and names the target.
   "doc.mention.link": ["docId", "sourceId"],
 }
