@@ -121,12 +121,14 @@ test("live preview: syntax on the caret's line is edited by keyboard; another pa
   await expect(editorOf(other).locator("strong")).toHaveText("bold")
   const before = await docJson(other)
 
-  // The caret's line shows its Markdown; the other page shows none.
+  // The caret's line shows its Markdown (as rendered: the wikilink's chip gives way to its source);
+  // the other page shows none.
   await placeCaret(page, { text: "bold", at: "end" })
   const paragraph = editor.locator("p").first()
-  await expect(paragraph).toContainText("**bold**")
-  await expect(paragraph).toContainText("[site](https://example.com)")
-  await expect(paragraph).toContainText(`[[${target.title}#Plan B]]`)
+  const visible = { useInnerText: true }
+  await expect(paragraph).toContainText("**bold**", visible)
+  await expect(paragraph).toContainText("[site](https://example.com)", visible)
+  await expect(paragraph).toContainText(`then [[${target.title}#Plan B]] end`, visible)
   await expect(editorOf(other).locator(".live-syntax")).toHaveCount(0)
 
   // `bold|**`: the caret is drawn before the closing marker; → moves it past, as over text.
@@ -173,7 +175,7 @@ test("live preview: syntax on the caret's line is edited by keyboard; another pa
   await page.keyboard.type("|the plan")
   await page.keyboard.press("Enter")
   await expect(link).toHaveCount(0)
-  await expect(paragraph).toContainText(`[[${target.title}#Plan B|the plan]]`)
+  await expect(paragraph).toContainText(`[[${target.title}#Plan B|the plan]] end`, visible)
   await expect(editorOf(other).locator("p").first()).toContainText("the plan")
   const stored = JSON.parse(await docJson(other)) as {
     content: Array<{ content?: Array<{ type: string; attrs?: Record<string, unknown> }> }>

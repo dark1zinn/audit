@@ -51,12 +51,15 @@ interface RevealState {
   readonly docId: string | null
   /** Other docs' headings, id → text, by doc id, as loaded so far. */
   readonly anchors: ReadonlyMap<string, ReadonlyMap<string, string>>
+  /** Link targets' current titles as loaded so far; `null` when the viewer may not see one. */
+  readonly titles: ReadonlyMap<string, string | null>
 }
 
 type Meta = {
   readonly focused?: boolean
   readonly editing?: Editing | null
   readonly anchors?: readonly [string, ReadonlyMap<string, string>]
+  readonly titles?: readonly [string, string | null]
 }
 
 export const livePreviewKey = new PluginKey<RevealState>("livePreview")
@@ -81,6 +84,8 @@ interface Marker {
   /** The atom an `atom*` marker wraps, at `atomPos`. */
   readonly atom?: PmNode
   readonly atomPos?: number
+  /** The `atomOpen` of a wikilink drawn as its whole source: its chip is hidden meanwhile. */
+  readonly source?: boolean
 }
 
 const KIND_ORDER: Readonly<Record<Marker["kind"], number>> = {
@@ -149,9 +154,19 @@ const shownAnchor = (state: EditorState, attrs: Attrs): string | null => {
   return headingTexts(state, attrs)?.get(anchor) ?? anchor
 }
 
+/**
+ * The title a wikilink's source names: the target's current title (as portable export writes it),
+ * the stored title of an unresolved link, `""` for a same-note link. `undefined` while it loads or
+ * when the viewer may not see the target: the chip's text is all that may be shown then.
+ */
+const sourceTitle = (state: EditorState, attrs: Attrs): string | undefined => {
+  const stored = typeof attrs.title === "string" ? attrs.title : ""
+  if (typeof attrs.targetId !== "string") return stored
+  return livePreviewKey.getState(state)?.titles.get(attrs.targetId) ?? undefined
+}
+
 /** The text inside `[[…]]` naming a wikilink's target (no alias). */
-const targetSource = (attrs: Attrs, anchor: string | null): string => {
-  const title = typeof attrs.title === "string" ? attrs.title : ""
+const targetSource = (attrs: Attrs, title: string, anchor: string | null): string => {
   if (attrs.targetType === "user") return `@${escapeRaw(title)}`
   if (attrs.targetType === "channel") return `~${escapeRaw(title)}`
   const shown = anchor === null ? "" : `#${escapeRaw(anchor)}`
@@ -161,19 +176,10 @@ const targetSource = (attrs: Attrs, anchor: string | null): string => {
 const aliasOf = (attrs: Attrs): string | null =>
   typeof attrs.alias === "string" && attrs.alias.length > 0 ? attrs.alias : null
 
-/** The whole text inside `[[…]]`, as the source field edits it. */
-const wikilinkSource = (attrs: Attrs, anchor: string | null): string => {
+/** The whole text inside `[[…]]`, as revealed and as the source field edits it. */
+const wikilinkSource = (attrs: Attrs, title: string, anchor: string | null): string => {
   const alias = aliasOf(attrs)
-  return `${targetSource(attrs, anchor)}${alias === null ? "" : `|${escapeRaw(alias)}`}`
-}
-
-/** The syntax around a wikilink chip, which shows the alias, or else the title. */
-const wikilinkMarkers = (attrs: Attrs, anchor: string | null): readonly [string, string] => {
-  const alias = aliasOf(attrs)
-  if (alias !== null) return [`[[${targetSource(attrs, anchor)}|`, "]]"]
-  const sigil = attrs.targetType === "user" ? "@" : attrs.targetType === "channel" ? "~" : ""
-  const shown = sigil === "" && anchor !== null ? `#${escapeRaw(anchor)}` : ""
-  return [`[[${sigil}`, `${shown}]]`]
+  return `${targetSource(attrs, title, anchor)}${alias === null ? "" : `|${escapeRaw(alias)}`}`
 }
 
 /** `> ` per enclosing quote and `#`s for a heading, before the textblock at `$start`. */
@@ -203,7 +209,22 @@ const markersOf = (state: EditorState, start: number): Marker[] => {
     const pos = start + offset
     let around: readonly [string, string] | null = null
     if (child.type.name === "wikilink") {
-      around = wikilinkMarkers(child.attrs, shownAnchor(state, child.attrs))
+      const title = sourceTitle(state, child.attrs)
+      // Known: the source replaces the chip. Otherwise only the brackets go around the chip.
+      if (title !== undefined) {
+        const text = `[[${wikilinkSource(child.attrs, title, shownAnchor(state, child.attrs))}`
+        markers.push({ pos, kind: "atomOpen", text, atom: child, atomPos: pos, source: true })
+        markers.push({
+          pos: pos + 1,
+          kind: "atomClose",
+          text: "]]",
+          atom: child,
+          atomPos: pos,
+          source: true,
+        })
+        return
+      }
+      around = ["[[", "]]"]
     } else if (child.type.name === "mathInline") around = ["$", "$"]
     if (around === null) return
     markers.push({ pos, kind: "atomOpen", text: around[0], atom: child, atomPos: pos })
@@ -429,16 +450,19 @@ const commitWikilink = (
   const { tr } = state
   const node = state.doc.nodeAt(editing.pos)
   if (node === null || node.type.name !== "wikilink") return tr
+  const title = sourceTitle(state, node.attrs)
   let after = editing.pos + node.nodeSize
   const texts = headingTexts(state, node.attrs)
-  if (value !== null && value !== wikilinkSource(node.attrs, shownAnchor(state, node.attrs))) {
+  const before =
+    title === undefined ? null : wikilinkSource(node.attrs, title, shownAnchor(state, node.attrs))
+  if (value !== null && before !== null && value !== before) {
     const parsed = value.trim() === "" ? null : parseTarget(value.trim(), null)
     if (parsed === null) {
       tr.delete(editing.pos, after)
       after = editing.pos
     } else {
       const sameTarget =
-        parsed.title === node.attrs.title &&
+        parsed.title === title &&
         targetKind(parsed.targetType) === targetKind(node.attrs.targetType)
       // A heading named by its text is stored by its id (an id or unknown text stays as typed).
       const named = parsed.anchor
@@ -478,14 +502,15 @@ const markerWidget = (placed: Placed, editing: Editing | null): Decoration => {
       : null
   const key = editingLink
     ? `live:edit:${editingLink.id}`
-    : `live:${marker.kind}:${side}:${marker.text}${isLink ? `(${href})` : ""}`
+    : // A wikilink's `]]` becomes clickable once its source is known: drawn anew then.
+      `live:${marker.kind}:${side}:${marker.text}${isLink ? `(${href})` : ""}${marker.source === true ? ":source" : ""}`
   return Decoration.widget(
     marker.pos,
     (view, getPos) => {
       const root = syntaxSpan(marker.text)
       root.contentEditable = "false"
       root.dataset["liveSyntax"] = marker.kind
-      if (marker.atom?.type.name === "wikilink") {
+      if (marker.atom?.type.name === "wikilink" && marker.source === true) {
         root.classList.add("live-syntax-action")
         root.title = t`Edit the link source`
         root.addEventListener("mousedown", (event) => event.preventDefault())
@@ -545,7 +570,8 @@ const wikilinkField = (editing: Extract<Editing, { kind: "wikilink" }>, node: Pm
       const root = syntaxSpan("[[")
       root.contentEditable = "false"
       root.dataset["liveSyntax"] = "source"
-      const source = wikilinkSource(node.attrs, shownAnchor(view.state, node.attrs))
+      const title = sourceTitle(view.state, node.attrs) ?? ""
+      const source = wikilinkSource(node.attrs, title, shownAnchor(view.state, node.attrs))
       const input = sourceInput(source, t`Link source`)
       wireField(view, input, editing.caret, (value, exit) => {
         const current = livePreviewKey.getState(view.state)?.editing
@@ -575,6 +601,11 @@ const decorate = (state: EditorState): DecorationSet => {
   for (const placed of placedMarkers(state, editing)) {
     if (edited !== null && placed.marker.atomPos === edited.pos) continue
     decorations.push(markerWidget(placed, editing))
+    // A wikilink drawn as its source: the chip would repeat its title.
+    if (placed.marker.kind === "atomOpen" && placed.marker.source === true) {
+      const at = placed.marker.pos
+      decorations.push(Decoration.node(at, at + 1, { class: "live-source-hidden" }))
+    }
   }
   if (edited !== null && editedNode !== null) {
     decorations.push(
@@ -665,6 +696,8 @@ const handleKey = (view: EditorView, key: Key): boolean => {
   switch (key) {
     case "ArrowLeft":
     case "ArrowRight": {
+      // A link whose target the viewer may not see (or still loads) is stepped over whole.
+      if (marker.atom?.type.name === "wikilink" && marker.source !== true) return false
       if (marker.atom?.type.name === "wikilink" && marker.atomPos !== undefined) {
         openEditing(
           view,
@@ -695,29 +728,32 @@ const handleKey = (view: EditorView, key: Key): boolean => {
   }
 }
 
-/** Docs whose heading texts a revealed wikilink needs and that have not been asked for yet. */
-const anchorDocsToLoad = (state: EditorState, asked: ReadonlySet<string>): string[] => {
+/**
+ * What the revealed wikilinks still need and nobody asked for yet: their targets' titles, and the
+ * headings of docs they link a heading of.
+ */
+const toLoad = (state: EditorState, asked: ReadonlySet<string>) => {
   const plugin = livePreviewKey.getState(state)
-  if (plugin === undefined || !isRevealing(state)) return []
-  const wanted = new Set<string>()
+  const titles = new Set<string>()
+  const anchors = new Set<string>()
+  if (plugin === undefined || !isRevealing(state)) return { titles, anchors }
   for (const start of revealedBlocks(state, plugin.editing)) {
     state.doc.resolve(start).parent.forEach((child) => {
       const { targetId, targetType, anchor } = child.attrs
+      if (child.type.name !== "wikilink" || typeof targetId !== "string") return
+      if (!asked.has(`title:${targetId}`)) titles.add(targetId)
       if (
-        child.type.name === "wikilink" &&
         targetType === "doc" &&
-        typeof targetId === "string" &&
         targetId !== plugin.docId &&
         typeof anchor === "string" &&
         !anchor.startsWith("^") &&
-        !plugin.anchors.has(targetId) &&
-        !asked.has(targetId)
+        !asked.has(`anchors:${targetId}`)
       ) {
-        wanted.add(targetId)
+        anchors.add(targetId)
       }
     })
   }
-  return [...wanted]
+  return { titles, anchors }
 }
 
 export interface LivePreviewOptions {
@@ -725,6 +761,11 @@ export interface LivePreviewOptions {
   readonly docId: string | null
   /** Another doc's headings and blocks, to show a heading link by its text. */
   readonly loadAnchors: (docId: string) => Promise<ReadonlyArray<DocAnchor>>
+  /**
+   * A link target's current title as a wikilink names it (a task by its key), or `null` when the
+   * viewer may not see it: such a link keeps its chip and offers no source.
+   */
+  readonly loadTitle: (entityId: string) => Promise<string | null>
 }
 
 /**
@@ -743,11 +784,11 @@ export const LivePreview = Extension.create<LivePreviewOptions>({
   priority: 1000,
 
   addOptions() {
-    return { docId: null, loadAnchors: async () => [] }
+    return { docId: null, loadAnchors: async () => [], loadTitle: async () => null }
   },
 
   addProseMirrorPlugins() {
-    const { docId, loadAnchors } = this.options
+    const { docId, loadAnchors, loadTitle } = this.options
     const focusChanged = (view: EditorView, focused: boolean) => {
       if (livePreviewKey.getState(view.state)?.focused !== focused) {
         view.dispatch(view.state.tr.setMeta(livePreviewKey, { focused } satisfies Meta))
@@ -758,7 +799,13 @@ export const LivePreview = Extension.create<LivePreviewOptions>({
       new Plugin<RevealState>({
         key: livePreviewKey,
         state: {
-          init: () => ({ focused: false, editing: null, docId, anchors: new Map() }),
+          init: () => ({
+            focused: false,
+            editing: null,
+            docId,
+            anchors: new Map(),
+            titles: new Map(),
+          }),
           apply: (tr, value) => {
             const meta = tr.getMeta(livePreviewKey) as Meta | undefined
             const editing = mapEditing(value.editing, tr)
@@ -767,6 +814,10 @@ export const LivePreview = Extension.create<LivePreviewOptions>({
             if (meta?.anchors !== undefined) {
               const anchors = new Map(value.anchors).set(...meta.anchors)
               return { ...value, focused, editing: next, anchors }
+            }
+            if (meta?.titles !== undefined) {
+              const titles = new Map(value.titles).set(...meta.titles)
+              return { ...value, focused, editing: next, titles }
             }
             return focused === value.focused && next === value.editing
               ? value
@@ -779,19 +830,30 @@ export const LivePreview = Extension.create<LivePreviewOptions>({
           let destroyed = false
           return {
             update: () => {
-              for (const target of anchorDocsToLoad(view.state, asked)) {
-                asked.add(target)
+              // Each time the editor is left, the next reveal asks again (answered from the query
+              // cache while fresh), so renames show up; what is known stays shown meanwhile.
+              if (livePreviewKey.getState(view.state)?.focused === false) asked.clear()
+              const wanted = toLoad(view.state, asked)
+              const publish = (meta: Meta) => {
+                if (!destroyed) view.dispatch(view.state.tr.setMeta(livePreviewKey, meta))
+              }
+              for (const target of wanted.titles) {
+                asked.add(`title:${target}`)
+                void loadTitle(target)
+                  .catch(() => null)
+                  .then((title) => publish({ titles: [target, title] }))
+              }
+              for (const target of wanted.anchors) {
+                asked.add(`anchors:${target}`)
                 void loadAnchors(target)
                   .catch((): ReadonlyArray<DocAnchor> => [])
                   .then((list) => {
-                    if (destroyed) return
                     const texts = new Map(
                       list
                         .filter((anchor) => anchor.kind === "heading")
                         .map((anchor) => [anchor.anchorId, anchor.text]),
                     )
-                    const anchors = [target, texts] as const
-                    view.dispatch(view.state.tr.setMeta(livePreviewKey, { anchors } satisfies Meta))
+                    publish({ anchors: [target, texts] })
                   })
               }
             },

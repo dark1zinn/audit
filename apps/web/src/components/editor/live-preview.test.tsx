@@ -14,7 +14,7 @@ import { renderWithProviders } from "../../../test/render.tsx"
 
 // Dynamic: the Lingui macro mock in test/dom.ts must be installed before the import graph loads.
 const { baseExtensions } = await import("../docs/editor-extensions.ts")
-const { LivePreview } = await import("./live-preview.ts")
+const { LivePreview, livePreviewKey } = await import("./live-preview.ts")
 
 type Marks = JsonNode["marks"]
 const doc = (...content: JsonNode[]): JsonNode => ({ type: "doc", content })
@@ -46,8 +46,19 @@ afterEach(() => {
   }
 })
 
+/** Link targets' current titles, as the collab editor loads them (`null`: hidden from the viewer). */
+const TITLES: Readonly<Record<string, string | null>> = {
+  d1: "Roadmap",
+  d2: "Other",
+  u1: "ana",
+  renamed: "New name",
+  hidden: null,
+}
+const loadTitle = async (id: string) => TITLES[id] ?? null
+const docsPreview = LivePreview.configure({ loadTitle })
+
 /** The docs editor as the collab editor builds it (React node views, live preview after links). */
-const mount = async (content: JsonNode, editable = true, preview: AnyExtension = LivePreview) => {
+const mount = async (content: JsonNode, editable = true, preview: AnyExtension = docsPreview) => {
   let editor: Editor | null = null
   const Harness = () => {
     const instance = useEditor({
@@ -101,8 +112,16 @@ const press = (editor: Editor, key: string, init: KeyboardEventInit = {}) => {
   return event.defaultPrevented
 }
 
-/** What a top-level block shows, revealed syntax included. */
-const shown = (editor: Editor, index = 0) => editor.view.dom.children[index]?.textContent ?? ""
+/**
+ * What a top-level block shows, revealed syntax included and what live preview hides left out (the
+ * test DOM does not load the stylesheet that hides it).
+ */
+const shown = (editor: Editor, index = 0) => {
+  const block = editor.view.dom.children[index]?.cloneNode(true)
+  if (!(block instanceof Element)) return ""
+  for (const hidden of block.querySelectorAll(".live-source-hidden")) hidden.remove()
+  return block.textContent ?? ""
+}
 const revealed = (editor: Editor) =>
   [...editor.view.dom.querySelectorAll(".live-syntax")].map((element) => element.textContent)
 
@@ -170,10 +189,13 @@ describe("revealing syntax on the caret's line", () => {
       const { editor } = await mount(doc(block))
       await focus(editor)
       caret(editor, 2)
-      // Formulas render through KaTeX: compare the syntax around them.
-      expect(
-        block.content?.[0]?.type === "mathInline" ? revealed(editor).join("x") : shown(editor),
-      ).toBe(expected)
+      // Formulas render through KaTeX: compare the syntax around them. A wikilink's source shows
+      // once its target's title has loaded.
+      await waitFor(() =>
+        expect(
+          block.content?.[0]?.type === "mathInline" ? revealed(editor).join("x") : shown(editor),
+        ).toBe(expected),
+      )
       cleanup()
     }
   })
@@ -316,8 +338,10 @@ describe("editing revealed syntax", () => {
       doc(paragraph(text("see "), wikilink({ title: "Roadmap", targetId: "d1" }), text(" now"))),
     )
     await focus(editor)
-    // `see |[[Roadmap]]`: ArrowRight steps into the link's source.
+    // `see |[[Roadmap]]`: once the title has loaded, the source replaces the chip and ArrowRight
+    // steps into it.
     caret(editor, 5)
+    await waitFor(() => expect(shown(editor)).toBe("see [[Roadmap]] now"))
     expect(press(editor, "ArrowRight")).toBe(true)
     const input = await field(view, "Link source")
     expect(input.value).toBe("Roadmap")
@@ -376,6 +400,42 @@ describe("editing revealed syntax", () => {
     expect(blockJson(editor)?.content?.[1]?.attrs?.["latex"]).toBe("y")
   })
 
+  test("a wikilink's source names the target's current title; a hidden target keeps its chip", async () => {
+    const { view, editor } = await mount(
+      doc(
+        paragraph(
+          wikilink({ title: "Old name", targetId: "renamed" }),
+          text(" "),
+          wikilink({ title: "Secret plan", targetId: "hidden" }),
+        ),
+      ),
+    )
+    await focus(editor)
+    caret(editor, 2)
+    // The stored title is only the last known one; the hidden target's title is never shown.
+    await waitFor(() => expect(revealed(editor)).toEqual(["[[New name", "]]", "[[", "]]"]))
+    expect(editor.view.dom.textContent).not.toContain("Secret plan")
+    expect(editor.view.dom.textContent).not.toContain("Old name")
+
+    // Editing the renamed link's alias keeps its target.
+    caret(editor, 1)
+    expect(press(editor, "ArrowRight")).toBe(true)
+    const source = await field(view, "Link source")
+    expect(source.value).toBe("New name")
+    fireEvent.input(source, { target: { value: "New name|n" } })
+    fireEvent.keyDown(source, { key: "Enter" })
+    expect(blockJson(editor)?.content?.[0]?.attrs).toMatchObject({
+      targetId: "renamed",
+      alias: "n",
+    })
+
+    // The hidden one is stepped over whole: no source opens.
+    caret(editor, 3)
+    press(editor, "ArrowRight")
+    expect(view.queryByRole("textbox", { name: "Link source" })).toBeNull()
+    expect(livePreviewKey.getState(editor.state)?.editing).toBeNull()
+  })
+
   test("keys pressed while an input method composes are left alone", async () => {
     const { editor } = await mount(doc(paragraph(text("bold", [{ type: "bold" }]), text(" end"))))
     await focus(editor)
@@ -400,6 +460,7 @@ describe("editing revealed syntax", () => {
     )
     await focus(editor)
     caret(editor, 2)
+    await waitFor(() => expect(shown(editor)).toBe("[site](https://example.com) [[Roadmap]]"))
     const url = [...editor.view.dom.querySelectorAll(".live-syntax-action")].find(
       (element) => element.textContent === "https://example.com",
     )
@@ -438,6 +499,7 @@ describe("heading links in the source", () => {
     const asked: string[] = []
     const preview = LivePreview.configure({
       docId: "self",
+      loadTitle,
       loadAnchors: async (docId) => {
         asked.push(docId)
         return [

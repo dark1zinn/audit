@@ -46,7 +46,7 @@ import { WikilinkScopeContext } from "../mentions/wikilink-chip.tsx"
 import { EmbedPicker } from "../mentions/embed-picker.ts"
 import { EmbedScope } from "./embed.tsx"
 import { WikilinkInput } from "../mentions/wikilink-query.ts"
-import { anchorsQuery, docQuery } from "./queries.ts"
+import { anchorsQuery, docQuery, entityRefQuery } from "./queries.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
 import { LivePreview } from "../editor/live-preview.ts"
 import { selectionDoc, toMarkdown } from "../editor/markdown-clipboard.ts"
@@ -415,6 +415,12 @@ const LiveEditor = (
         LivePreview.configure({
           docId,
           loadAnchors: (target) => queryClient.fetchQuery(anchorsQuery(target as DocId)),
+          // As portable export names targets: tasks by key; hidden or deleted ones not at all.
+          loadTitle: async (target) => {
+            const ref = await queryClient.fetchQuery(entityRefQuery(target as EntityId))
+            if (ref === null || ref.restricted || ref.deleted) return null
+            return (ref.type === "task" ? (ref.key ?? ref.title) : ref.title) ?? null
+          },
         }),
         SlashCommand.configure({
           onState: setSlash,

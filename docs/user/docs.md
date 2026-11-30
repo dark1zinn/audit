@@ -81,7 +81,9 @@ Edit the syntax as text with the keyboard:
   only the alias or heading keeps the linked item; a different title becomes an unresolved link to
   that title, and an empty source removes the link. A heading link shows the heading's current
   text (`[[Roadmap#Next steps]]`); typing another heading's text links to that heading, and the
-  link keeps following it when the heading is renamed.
+  link keeps following it when the heading is renamed. The source names the linked item by its
+  current title; a link to something you cannot see keeps its "Restricted item" chip between the
+  brackets and has no source to edit.
 - A formula is edited as above: → selects it, then Enter opens its TeX.
 
 ### Source mode
