@@ -35,6 +35,7 @@ const roadmap = hit(2, "doc", "Roadmap")
 const roster = hit(3, "project", "Roster")
 const rollout = hit(4, "task", "Rollout plan")
 const secret = hit(5, "doc", "Road secrets")
+const general = hit(6, "channel", "Roads team")
 const current = id(10) as DocId
 
 /** Search answers by prefix; Roadmap's anchors are served, every other doc's answer 404. */
@@ -44,11 +45,11 @@ const serve = () =>
     const matching = (hits: ReadonlyArray<SearchHit>) =>
       hits.filter((entry) => entry.title.toLowerCase().startsWith(q))
     if (url.pathname === "/api/search/quick") {
-      return Response.json(encodeHits(matching([rosa, roadmap, roster, rollout])))
+      return Response.json(encodeHits(matching([rosa, roadmap, roster, rollout, general])))
     }
     if (url.pathname === "/api/search") {
       const types = url.searchParams.get("types")?.split(",") ?? []
-      const hits = matching([rosa, roadmap, roster, rollout, secret]).filter((entry) =>
+      const hits = matching([rosa, roadmap, roster, rollout, secret, general]).filter((entry) =>
         types.includes(entry.type),
       )
       return Response.json(encodeResults({ hits, nextCursor: null }))
@@ -159,6 +160,7 @@ describe("[[ wikilink picker", () => {
         "Rosa DiazPerson",
         "RoadmapDoc",
         "Rollout planTask",
+        "Roads teamChannel",
         "Create doc “Ro”",
       ]),
     )
@@ -238,6 +240,55 @@ describe("[[ wikilink picker", () => {
       ]),
     )
     expect(apiRequests.some((request) => request.url.pathname.endsWith("/anchors"))).toBe(false)
+  })
+
+  test("[[# lists the current doc's headings from the live editor, unsaved ones included", async () => {
+    const editor = await render()
+    act(
+      () =>
+        void editor.commands.insertContentAt(0, {
+          type: "heading",
+          attrs: { level: 3, id: "draft1" },
+          content: [{ type: "text", text: "Introduction draft" }],
+        }),
+    )
+    act(() => void editor.commands.setTextSelection(editor.state.doc.content.size - 1))
+    type(editor, "[[#intro")
+    await waitFor(() => expect(rows()).toEqual(["Introduction draftHeading", "IntroHeading"]))
+    press(editor, "ArrowDown")
+    press(editor, "Enter")
+    await waitFor(() =>
+      expect(wikilinksOf(editor.getJSON())).toEqual([
+        {
+          targetType: "doc",
+          targetId: current,
+          title: "Current doc",
+          anchor: "intro1",
+          alias: null,
+        },
+      ]),
+    )
+    expect(apiRequests.some((request) => request.url.pathname.startsWith("/api/search"))).toBe(
+      false,
+    )
+  })
+
+  test("[[~ lists channels only", async () => {
+    const editor = await render()
+    type(editor, "[[~ro")
+    await waitFor(() => expect(rows()).toEqual(["Roads teamChannel"]))
+    press(editor, "Enter")
+    await waitFor(() =>
+      expect(wikilinksOf(editor.getJSON())).toEqual([
+        {
+          targetType: "channel",
+          targetId: general.entityId,
+          title: "Roads team",
+          anchor: null,
+          alias: null,
+        },
+      ]),
+    )
   })
 
   test("a doc whose anchors the server will not show lists nothing", async () => {

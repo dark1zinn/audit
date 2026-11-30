@@ -50,9 +50,11 @@ export interface PickerConfig<Item> {
   readonly allowSpaces: boolean
   /** Characters allowed right before the trigger. Default: start of text or a space. `null`: any. */
   readonly allowedPrefixes?: string[] | null
-  /** Vetoes the match while `text` (trigger plus query) is typed, e.g. once `]]` closes a wikilink. */
-  readonly allow?: (text: string) => boolean
-  /** The node a chosen item becomes. */
+  /**
+   * Vetoes the match while `text` (trigger plus query) is typed, e.g. once `]]` closes a wikilink;
+   * `before` is the character right before the trigger (empty at the start of a block).
+   */
+  readonly allow?: (text: string, before: string) => boolean
   readonly node: (item: Item) => JSONContent
 }
 
@@ -81,7 +83,10 @@ export const createPickerExtension = <Item>(config: PickerConfig<Item>): PickerE
             : { allowedPrefixes: config.allowedPrefixes }),
           startOfLine: false,
           allow: ({ state, range }) =>
-            config.allow?.(state.doc.textBetween(range.from, range.to, "\n")) ?? true,
+            config.allow?.(
+              state.doc.textBetween(range.from, range.to, "\n"),
+              state.doc.textBetween(Math.max(range.from - 1, 0), range.from, "\n", "\n"),
+            ) ?? true,
           items: () => [],
           command: ({ editor, range, props }) => {
             editor
@@ -123,14 +128,14 @@ export const MentionPicker: MentionPickerExtension = createPickerExtension<Menti
 
 /**
  * Opens on `[[` for wikilinks to docs (and their headings and blocks), tasks, people, channels and
- * events. The query may contain spaces, may follow any character, and closes as soon as `]]` is
- * typed. A choice becomes a `wikilink` node.
+ * events. The query may contain spaces, may follow any character but `!` (`![[` embeds), and
+ * closes as soon as `]]` is typed. A choice becomes a `wikilink` node.
  */
 export const WikilinkPicker: PickerExtension<WikilinkItem> = createPickerExtension<WikilinkItem>({
   name: "wikilinkPicker",
   char: "[[",
   allowSpaces: true,
   allowedPrefixes: null,
-  allow: (text) => !text.includes("]]"),
+  allow: (text, before) => before !== "!" && !text.includes("]]"),
   node: (item) => ({ type: "wikilink", attrs: { ...item } }),
 })

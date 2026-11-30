@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { Editor, type JSONContent } from "@tiptap/core"
 import StarterKit from "@tiptap/starter-kit"
 import type { EntityId } from "@audit/domain/ids"
-import { Mention, Wikilink } from "@audit/editor/extensions"
+import { BlockId, Mention, Wikilink } from "@audit/editor/extensions"
 import {
   MentionPicker,
   WikilinkPicker,
@@ -24,6 +24,7 @@ const makeEditor = <Item,>(extension: PickerExtension<Item>) => {
       StarterKit,
       Mention,
       Wikilink,
+      BlockId.configure({ updateDocument: false }),
       WikilinkInput,
       extension.configure({
         onTrigger: (trigger) => triggers.push(trigger),
@@ -97,6 +98,35 @@ describe("WikilinkPicker", () => {
     editor.destroy()
   })
 
+  test("[[ right after ! is left to the embed picker", () => {
+    const { editor, triggers } = makeEditor(WikilinkPicker)
+    editor.commands.insertContent("![[Rel")
+    expect(triggers.filter((entry) => entry !== null)).toEqual([])
+    editor.destroy()
+  })
+
+  test("typing [[#Heading]] links the current doc's heading by id", async () => {
+    const { editor } = makeEditor(WikilinkPicker)
+    editor.commands.setContent({
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 2, id: "goals1" },
+          content: [{ type: "text", text: "Goals" }],
+        },
+        { type: "paragraph" },
+      ],
+    })
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    await typeInto(editor, "See [[#goals]] and [[#Missing]]")
+    expect(nodesOf(editor.getJSON(), "wikilink").map((node) => node.attrs)).toEqual([
+      { targetType: "doc", targetId: null, title: "", anchor: "goals1", alias: null },
+      { targetType: "doc", targetId: null, title: "", anchor: "Missing", alias: null },
+    ])
+    editor.destroy()
+  })
+
   test("a single @ does not open the wikilink picker", () => {
     const { editor, triggers } = makeEditor(WikilinkPicker)
     editor.commands.insertContent("@Rel")
@@ -152,7 +182,14 @@ describe("parseWikilinkQuery", () => {
       text: "ab",
       alias: null,
     })
-    expect(parseWikilinkQuery("#general")).toEqual({ kind: "none" })
+    expect(parseWikilinkQuery("#Go")).toEqual({
+      kind: "anchor",
+      doc: "",
+      block: false,
+      text: "Go",
+      alias: null,
+    })
+    expect(parseWikilinkQuery("~gen|team")).toEqual({ kind: "channel", text: "gen", alias: "team" })
   })
 })
 

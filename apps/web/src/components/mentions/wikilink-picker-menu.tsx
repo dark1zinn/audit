@@ -46,6 +46,8 @@ export interface WikilinkPickerOptions {
   readonly editor: () => Editor | null
   /** Creates a doc titled `title` for the "Create doc" row; resolves to its id and title. */
   readonly onCreateDoc: (title: string) => Promise<{ readonly id: string; readonly title: string }>
+  /** The trigger extension the hook drives; default `WikilinkPicker` (`![[` passes its own). */
+  readonly picker?: PickerExtension<WikilinkItem>
 }
 
 export interface WikilinkPickerState {
@@ -61,13 +63,14 @@ const matches = (text: string, needle: string) => text.toLowerCase().includes(ne
 
 /**
  * Owns one editor's `[[` picker. `[[text` lists docs, tasks, people, channels and events the
- * caller can see (search is permission-filtered), plus "Create doc"; `[[@text` lists people;
- * `[[Doc#text` lists the doc's headings and `[[Doc#^text` its blocks (from `doc_anchors`, read
- * with the caller's access); `[[#^text` lists the current doc's blocks. `|alias` sets the alias.
+ * caller can see (search is permission-filtered), plus "Create doc"; `[[@text` lists people and
+ * `[[~text` channels; `[[Doc#text` lists the doc's headings and `[[Doc#^text` its blocks (from
+ * `doc_anchors`, read with the caller's access); `[[#text` and `[[#^text` list the current doc's
+ * headings and blocks from the live editor. `|alias` sets the alias.
  */
 export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPickerState {
   const { t } = useLingui()
-  const { docId, docTitle, editor, onCreateDoc } = options
+  const { docId, docTitle, editor, onCreateDoc, picker = WikilinkPicker } = options
   const [trigger, setTrigger] = useState<PickerTrigger<WikilinkItem> | null>(null)
   const [index, setIndex] = useState(0)
   const keyHandler = useRef<(event: KeyboardEvent) => boolean>(() => false)
@@ -79,11 +82,11 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
     setIndex(0)
   })
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => keyHandler.current(event))
-  const extension = WikilinkPicker.configure({ onTrigger, onKeyDown })
+  const extension = picker.configure({ onTrigger, onKeyDown })
 
   const open = trigger !== null
   const parsed = parseWikilinkQuery(trigger?.query ?? "")
-  const alias = parsed.kind === "none" ? null : parsed.alias
+  const alias = parsed.alias
   const searchText = parsed.kind === "search" ? parsed.text : ""
   const anchorDoc = parsed.kind === "anchor" ? parsed.doc : ""
   const inCurrentDoc =
@@ -95,13 +98,15 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
     enabled: open && parsed.kind === "search",
     placeholderData: keepPreviousData,
   })
+  // `[[@` and `[[~` search one type: people or channels.
+  const typed = parsed.kind === "people" || parsed.kind === "channel"
   const people = useQuery({
     ...searchResultsQuery({
-      q: parsed.kind === "people" ? parsed.text : "",
-      types: "user",
+      q: typed ? parsed.text : "",
+      types: parsed.kind === "channel" ? "channel" : "user",
       limit: 10,
     }),
-    enabled: open && parsed.kind === "people",
+    enabled: open && typed,
     placeholderData: keepPreviousData,
   })
   const docs = useQuery({
@@ -150,11 +155,7 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
   }
 
   const hits =
-    parsed.kind === "search"
-      ? (found.data ?? [])
-      : parsed.kind === "people"
-        ? (people.data?.hits ?? [])
-        : []
+    parsed.kind === "search" ? (found.data ?? []) : typed ? (people.data?.hits ?? []) : []
   const targetRows: ReadonlyArray<WikilinkRow> = hits.flatMap((hit) =>
     isLinkable(hit.type)
       ? [
@@ -187,7 +188,7 @@ export function useWikilinkPicker(options: WikilinkPickerOptions): WikilinkPicke
   const loading =
     parsed.kind === "search"
       ? found.isPending
-      : parsed.kind === "people"
+      : typed
         ? people.isPending
         : parsed.kind === "anchor" && !inCurrentDoc
           ? docs.isPending || (anchorTarget !== undefined && stored.isPending)
