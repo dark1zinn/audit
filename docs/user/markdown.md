@@ -138,12 +138,12 @@ Export writes the doc's aliases, its `tags` property and its other typed propert
 import reads them back. The `parseFrontMatter` and `writeFrontMatter` helpers in
 `@audit/editor/frontmatter` read and write the flat subset Obsidian uses:
 
-| Key                 | Value                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| `aliases` (`alias`) | list of other names for the doc                                                              |
-| `tags` (`tag`)      | list of tag paths, without `#`: the doc's `tags` property, which tags the doc                |
-| any other key       | a typed property: text, number, `true`/`false`, a date as `YYYY-MM-DD`, a list, or a link    |
-| `audit.*`           | audit's own keys, written in lossless mode only (`audit.text`)                               |
+| Key                 | Value                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `aliases` (`alias`) | list of other names for the doc                                                           |
+| `tags` (`tag`)      | list of tag paths, without `#`: the doc's `tags` property, which tags the doc             |
+| any other key       | a typed property: text, number, `true`/`false`, a date as `YYYY-MM-DD`, a list, or a link |
+| `audit.*`           | audit's own keys, written in lossless mode only (`audit.text`)                            |
 
 Import infers each property's type from its value: `true`/`false` is a checkbox, a number a
 number, `YYYY-MM-DD` a date, `"[[Title]]"` a link, a list a list, other text text. A link property
