@@ -49,8 +49,8 @@ describe("AliasesField", () => {
     const view = await renderWithProviders(<AliasesField doc={doc} canWrite />)
     const input = view.getByRole("textbox", { name: "Aliases" })
     expect((input as HTMLInputElement).value).toBe("Planning")
-    // userEvent types as a person does; a bare change/input event only reached React's onChange
-    // when an earlier test file had left the document in the right state.
+    // Typed with userEvent: a bare fireEvent change/input set the DOM value but never reached the
+    // field's onChange when this file ran on its own (it did after other test files).
     await userEvent.clear(input)
     await userEvent.type(input, "Planning, Q3 plan ,")
     await userEvent.click(view.getByRole("button", { name: "Save" }))
