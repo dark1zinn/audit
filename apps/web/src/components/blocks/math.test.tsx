@@ -7,6 +7,7 @@ import type { JsonNode } from "@audit/editor/json"
 import { serveApi } from "../../../test/api.ts"
 import { blocksOf, editorOf, typeInto } from "../../../test/editor.ts"
 import { renderWithProviders } from "../../../test/render.tsx"
+import { resetKatexLoader } from "./math.tsx"
 
 // Dynamic: the Lingui macro mock in test/dom.ts must be installed before the import graph loads.
 const { RichText } = await import("../rich-text/rich-text.tsx")
@@ -31,8 +32,9 @@ afterEach(() => {
 const renderDoc = (node: JsonNode) => renderWithProviders(<RichText doc={node} />)
 
 describe("math in the read-only renderer", () => {
-  // First in the file: KaTeX is not loaded yet, so this sees the module load on demand.
   test("shows the TeX source until KaTeX has loaded, then the formula", async () => {
+    // Another test file may have loaded KaTeX in this process already: start from a cold loader.
+    resetKatexLoader()
     const view = await renderDoc(doc(paragraph({ type: "text", text: "Area " }, inline("x^2"))))
     const formula = view.container.querySelector(".math-inline")
     expect(formula?.classList.contains("math-source")).toBe(true)
