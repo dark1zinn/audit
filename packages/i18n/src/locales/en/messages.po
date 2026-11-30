@@ -2021,6 +2021,10 @@ msgstr "Edit comment"
 msgid "Edit description"
 msgstr "Edit description"
 
+#: ../../apps/web/src/components/blocks/mermaid-preview.ts
+msgid "Edit diagram source"
+msgstr "Edit diagram source"
+
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Edit document"
 msgstr "Edit document"
@@ -4908,6 +4912,10 @@ msgstr "Show calendars"
 msgid "Show channel list"
 msgstr "Show channel list"
 
+#: ../../apps/web/src/components/blocks/mermaid-preview.ts
+msgid "Show diagram"
+msgstr "Show diagram"
+
 #: ../../apps/web/src/routes/_app.admin.invites.tsx
 msgid "Show fewer"
 msgstr "Show fewer"
@@ -5453,6 +5461,12 @@ msgstr "This day"
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "This device"
 msgstr "This device"
+
+#. placeholder {0}: result.error
+#: ../../apps/web/src/components/blocks/mermaid-preview.ts
+#: ../../apps/web/src/components/blocks/mermaid.tsx
+msgid "This diagram could not be drawn: {0}"
+msgstr "This diagram could not be drawn: {0}"
 
 #: ../../apps/web/src/components/actions/event-actions.ts
 msgid "This event"

@@ -9,6 +9,7 @@ import { followLink, linkTarget } from "../../lib/links.ts"
 import { EntityChip } from "../mentions/entity-chip.tsx"
 import { FileAttachmentCard, TaskEmbedCard } from "../docs/nodes.tsx"
 import { MathTex } from "../blocks/math.tsx"
+import { MermaidDiagram } from "../blocks/mermaid.tsx"
 
 /**
  * `doc`: everything the dialect has (docs reading mode, task and event descriptions, previews).
@@ -202,13 +203,15 @@ function renderNode(node: JsonNode, context: Context, key: string): ReactNode {
       )
     case "codeBlock": {
       const language = stringAttr(node, "language")
+      const code = childrenOf(node)
+        .map((child) => child.text ?? "")
+        .join("")
+      if (language === "mermaid" && context.variant === "doc" && code.trim() !== "") {
+        return <MermaidDiagram key={key} source={code} />
+      }
       return (
         <pre key={key}>
-          <code {...(language === "" ? {} : { className: `language-${language}` })}>
-            {childrenOf(node)
-              .map((child) => child.text ?? "")
-              .join("")}
-          </code>
+          <code {...(language === "" ? {} : { className: `language-${language}` })}>{code}</code>
         </pre>
       )
     }

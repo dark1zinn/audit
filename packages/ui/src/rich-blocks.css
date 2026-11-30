@@ -56,4 +56,47 @@
     padding: 0.5em;
     resize: vertical;
   }
+
+  /* Mermaid: the diagram replaces its source until the caret enters the block. */
+  .rich-text pre.mermaid-source-hidden {
+    display: none;
+  }
+  .rich-text .mermaid-preview {
+    display: grid;
+    justify-items: start;
+    gap: 0.25em;
+  }
+  .rich-text .mermaid-diagram {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .rich-text .mermaid-diagram svg {
+    display: block;
+    margin-inline: auto;
+    max-width: 100%;
+    height: auto;
+  }
+  .rich-text .mermaid-preview .mermaid-diagram {
+    justify-self: stretch;
+  }
+  .rich-text[contenteditable="true"] .mermaid-preview .mermaid-diagram {
+    cursor: pointer;
+  }
+  .rich-text .mermaid-toggle {
+    border-radius: 0.25em;
+    padding: 0 0.4em;
+    color: var(--muted-foreground);
+    font-size: 0.8em;
+  }
+  .rich-text .mermaid-toggle:hover,
+  .rich-text .mermaid-toggle:focus-visible {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+  .rich-text :is(.mermaid-preview [data-mermaid-error], .mermaid-error-message) {
+    color: var(--destructive);
+  }
+  .rich-text .mermaid-error-message {
+    font-size: 0.8em;
+  }
 }

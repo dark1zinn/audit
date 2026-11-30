@@ -10,6 +10,7 @@ import { MarkdownShortcuts } from "../editor/markdown-shortcuts.ts"
 import { taskEmbedNode, fileAttachmentNode } from "./nodes.tsx"
 import { mentionNode } from "../mentions/mention-node.tsx"
 import { mathBlockNode, mathInlineNode } from "../blocks/math-node.tsx"
+import { MermaidPreview } from "../blocks/mermaid-preview.ts"
 
 /** Shared schema extensions with the web's React node views; Y.UndoManager replaces undo/redo. */
 const OVERRIDDEN = new Set(["mention", "taskEmbed", "fileAttachment", "mathInline", "mathBlock"])
@@ -43,7 +44,13 @@ export const baseExtensions = [
   mathBlockNode,
   MarkdownPaste,
   MarkdownShortcuts,
+  MermaidPreview,
 ]
+
+/** The chat composer's set: chat keeps a smaller subset, so Mermaid code stays code. */
+export const chatExtensions = baseExtensions.filter(
+  (extension) => extension.name !== MermaidPreview.name,
+)
 
 /**
  * Input rules the chat composer keeps: inline formatting, links, lists, quotes, code and task

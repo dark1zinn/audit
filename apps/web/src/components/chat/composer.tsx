@@ -6,7 +6,7 @@ import { Paperclip, Send, type LucideIcon } from "lucide-react"
 import type { ChannelId } from "@audit/domain/ids"
 import type { RichDoc } from "@audit/domain/tasks/schema"
 import { Button } from "@audit/ui/components/ui/button.tsx"
-import { baseExtensions, CHAT_INPUT_RULES } from "../docs/editor-extensions.ts"
+import { chatExtensions, CHAT_INPUT_RULES } from "../docs/editor-extensions.ts"
 import { useLinkNavigation } from "../editor/link-navigation.ts"
 import { emptyDoc } from "../task-panel/rich-text.ts"
 import { uploadFile } from "../../lib/upload.ts"
@@ -84,7 +84,7 @@ export function Composer({
   const submitRef = useRef<() => void>(() => undefined)
 
   const editor = useEditor({
-    extensions: [...baseExtensions, picker.extension, MentionShortcuts, links, ChatNewline],
+    extensions: [...chatExtensions, picker.extension, MentionShortcuts, links, ChatNewline],
     enableInputRules: CHAT_INPUT_RULES,
     content: (initial ?? emptyDoc) as JSONContent,
     immediatelyRender: false,
