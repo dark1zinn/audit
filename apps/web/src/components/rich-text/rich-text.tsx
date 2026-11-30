@@ -138,6 +138,19 @@ const dataAttrs = (node: JsonNode, names: ReadonlyArray<string>) => {
   return out
 }
 
+/**
+ * Wikilink and embed targets as the editor renders them (default attribute rendering): an
+ * unresolved link has no `targetid`, which the styles dim. Wave 2 turns these into real links.
+ */
+const targetAttrs = (node: JsonNode) => {
+  const targetId = stringAttr(node, "targetId")
+  return {
+    targettype: stringAttr(node, "targetType", "doc"),
+    title: stringAttr(node, "title"),
+    ...(targetId === "" ? {} : { targetid: targetId }),
+  }
+}
+
 const span = (node: JsonNode, name: string) => {
   const value = attr(node, name)
   return typeof value === "number" && Number.isInteger(value) && value > 1 ? value : undefined
@@ -233,6 +246,10 @@ function renderNode(node: JsonNode, context: Context, key: string): ReactNode {
           data-callout=""
           data-type={stringAttr(node, "type", "note")}
           {...dataAttrs(node, ["title"])}
+          {...(attr(node, "foldable") === true ? { "data-foldable": "" } : {})}
+          {...(attr(node, "foldable") === true && attr(node, "folded") === true
+            ? { "data-folded": "" }
+            : {})}
         >
           {children()}
         </aside>
@@ -297,17 +314,19 @@ function renderNode(node: JsonNode, context: Context, key: string): ReactNode {
       )
     case "wikilink":
       return (
-        <span key={key} data-wikilink="">
+        <span key={key} data-wikilink="" {...targetAttrs(node)}>
           {stringAttr(node, "alias") || stringAttr(node, "title")}
         </span>
       )
     case "embed":
       return context.variant === "compact" ? (
         <p key={key}>
-          <span data-wikilink="">{stringAttr(node, "title")}</span>
+          <span data-wikilink="" {...targetAttrs(node)}>
+            {stringAttr(node, "title")}
+          </span>
         </p>
       ) : (
-        <div key={key} data-embed="">
+        <div key={key} data-embed="" {...targetAttrs(node)}>
           {stringAttr(node, "title")}
         </div>
       )

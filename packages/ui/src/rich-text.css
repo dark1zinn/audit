@@ -67,8 +67,7 @@
    * enough to tell them apart, and use the `--link` token, which keeps contrast in both themes.
    * Hover thickens the line. Mention chips style themselves.
    */
-  .rich-link,
-  .rich-text [data-wikilink] {
+  .rich-link {
     color: var(--link);
     text-decoration-line: underline;
     text-decoration-thickness: 1px;
@@ -77,8 +76,7 @@
     cursor: pointer;
     border-radius: 2px;
   }
-  .rich-link:hover,
-  .rich-text [data-wikilink]:hover {
+  .rich-link:hover {
     text-decoration-thickness: 2px;
     text-decoration-color: var(--link);
   }
@@ -268,12 +266,34 @@
     background: color-mix(in oklch, var(--callout) 8%, transparent);
     padding: 0.75em 1em;
   }
-  .rich-text aside[data-callout][data-title]::before {
+  /* The title, or the type for a foldable callout without one; a folded callout shows only that. */
+  .rich-text aside[data-callout]:is([data-title], [data-foldable])::before {
     display: block;
-    margin-bottom: 0.25em;
     color: var(--callout);
     font-weight: 600;
     content: attr(data-title);
+  }
+  .rich-text aside[data-callout][data-foldable]:not([data-title])::before {
+    text-transform: capitalize;
+    content: attr(data-type);
+  }
+  .rich-text aside[data-callout][data-foldable]::before {
+    content: "▾ " attr(data-title);
+  }
+  .rich-text aside[data-callout][data-foldable]:not([data-title])::before {
+    content: "▾ " attr(data-type);
+  }
+  .rich-text aside[data-callout][data-foldable][data-folded]::before {
+    content: "▸ " attr(data-title);
+  }
+  .rich-text aside[data-callout][data-foldable][data-folded]:not([data-title])::before {
+    content: "▸ " attr(data-type);
+  }
+  .rich-text aside[data-callout]:is([data-title], [data-foldable]) > :first-child {
+    margin-top: 0.25em;
+  }
+  .rich-text aside[data-callout][data-foldable][data-folded] > * {
+    display: none;
   }
   .rich-text
     aside[data-callout]:is([data-type="abstract"], [data-type="summary"], [data-type="tldr"]) {
@@ -314,7 +334,7 @@
   .dark .rich-text aside[data-callout] {
     background: color-mix(in oklch, var(--callout) 14%, transparent);
   }
-  .dark .rich-text aside[data-callout][data-title]::before {
+  .dark .rich-text aside[data-callout]:is([data-title], [data-foldable])::before {
     color: oklch(from var(--callout) max(l, 0.78) c h);
   }
 
@@ -367,9 +387,27 @@
     text-align: center;
   }
   .rich-text [data-embed] {
-    border: 1px solid var(--border);
+    border: 1px dashed var(--border);
     border-radius: var(--radius-md, 0.375rem);
     padding: 0.75em 1em;
+    color: var(--muted-foreground);
+  }
+  .rich-text [data-embed]::before {
+    content: "↳ ";
+  }
+
+  /* Wikilinks: a chip with the target's title; dimmed while unresolved (no target id yet). */
+  .rich-text [data-wikilink] {
+    border-radius: 0.3em;
+    background: color-mix(in oklch, var(--brand) 10%, transparent);
+    padding: 0 0.3em;
+    color: var(--link);
+    font-weight: 500;
+  }
+  .rich-text [data-wikilink]:not([targetid]) {
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-weight: 400;
   }
 
   /* Compact: chat messages and comments keep a tight rhythm and a smaller heading scale. */
