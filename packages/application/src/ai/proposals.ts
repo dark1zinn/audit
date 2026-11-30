@@ -169,17 +169,31 @@ export const proposeChange = Command.make("ai.propose", {
     }),
 })
 
+/** The input fields naming docs whose text a stored proposal shows, by command. */
+const SHOWN_DOCS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "doc.edit.apply": ["docId"],
+  // The preview quotes the source's text and names the target.
+  "doc.mention.link": ["docId", "sourceId"],
+}
+
 /**
- * Whether the caller may still see a proposal. A doc edit holds the doc's text, so it is hidden
- * once the caller can no longer read that doc.
+ * Whether the caller may still see a proposal. A doc edit holds the doc's text, and a mention link
+ * quotes its source and names its target, so each is hidden once the caller can no longer read
+ * one of those docs.
  */
 const stillVisible = (row: ProposalRecord) =>
   Effect.gen(function* () {
-    if (row.command !== "doc.edit.apply") return true
-    const input = row.input as { readonly docId?: unknown } | null
-    if (typeof input?.docId !== "string") return false
+    const fields = SHOWN_DOCS[row.command]
+    if (fields === undefined) return true
     const authz = yield* Authz
-    return yield* authz.can("doc.read", input.docId as EntityId)
+    for (const field of fields) {
+      const id =
+        typeof row.input === "object" && row.input !== null
+          ? Reflect.get(row.input, field)
+          : undefined
+      if (typeof id !== "string" || !(yield* authz.can("doc.read", id as EntityId))) return false
+    }
+    return true
   })
 
 const ownProposal = (proposalId: string, action: string) =>

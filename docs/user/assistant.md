@@ -49,7 +49,12 @@ document edit checks the links again with your permissions.
 
 ## One-shot actions
 
-- **Docs**: rewrite, summarize, translate, fix grammar. Output is text you can copy.
+- **Docs**: rewrite, summarize, translate, fix grammar. Output is text you can copy. **Link unlinked
+  mentions** finds other docs you can see and edit that name the doc (its title or an alias) in
+  plain text, lets the model drop the ones that mean something else, and proposes each remaining
+  one as a link. Approving a proposal links the first mention in that doc, exactly as the doc's
+  unlinked-mentions section does, and checks that you may still edit it. Docs you cannot see are
+  never read or sent to the model.
 - **Chat**: summarize a channel (last 40 messages); draft a reply, which is placed in the composer
   without sending.
 - **Board**: backlog triage (suggested moves as proposals), summarize a column, break down a task

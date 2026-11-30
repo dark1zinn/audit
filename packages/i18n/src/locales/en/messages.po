@@ -3076,6 +3076,10 @@ msgstr "Link the new property to"
 msgid "Link to another doc or task"
 msgstr "Link to another doc or task"
 
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "Link unlinked mentions"
+msgstr "Link unlinked mentions"
+
 #: ../../apps/web/src/components/task-panel/task-panel.tsx
 msgid "Linked from"
 msgstr "Linked from"
@@ -3908,6 +3912,10 @@ msgstr "No tasks match these filters."
 #: ../../apps/web/src/routes/_app.admin.teams.tsx
 msgid "No team selected"
 msgstr "No team selected"
+
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "No unlinked mentions to link."
+msgstr "No unlinked mentions to link."
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "No usage this month."

@@ -2983,6 +2983,10 @@ msgstr ""
 msgid "Link to another doc or task"
 msgstr ""
 
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "Link unlinked mentions"
+msgstr ""
+
 #: ../../apps/web/src/components/task-panel/task-panel.tsx
 msgid "Linked from"
 msgstr ""
@@ -3790,6 +3794,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.teams.tsx
 msgid "No team selected"
+msgstr ""
+
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "No unlinked mentions to link."
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx

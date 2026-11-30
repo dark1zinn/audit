@@ -3076,6 +3076,10 @@ msgstr "Vincular a nova propriedade a"
 msgid "Link to another doc or task"
 msgstr "Vincular a outro documento ou tarefa"
 
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "Link unlinked mentions"
+msgstr "Vincular menções sem link"
+
 #: ../../apps/web/src/components/task-panel/task-panel.tsx
 msgid "Linked from"
 msgstr "Vinculado de"
@@ -3908,6 +3912,10 @@ msgstr "Nenhuma tarefa corresponde a estes filtros."
 #: ../../apps/web/src/routes/_app.admin.teams.tsx
 msgid "No team selected"
 msgstr "Nenhuma equipe selecionada"
+
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "No unlinked mentions to link."
+msgstr "Não há menções sem link para vincular."
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "No usage this month."

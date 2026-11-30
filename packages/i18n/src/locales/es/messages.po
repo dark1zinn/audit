@@ -3076,6 +3076,10 @@ msgstr "Enlazar la nueva propiedad con"
 msgid "Link to another doc or task"
 msgstr "Enlazar a otro documento o tarea"
 
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "Link unlinked mentions"
+msgstr "Enlazar menciones sin enlace"
+
 #: ../../apps/web/src/components/task-panel/task-panel.tsx
 msgid "Linked from"
 msgstr "Enlazado desde"
@@ -3908,6 +3912,10 @@ msgstr "Ninguna tarea coincide con estos filtros."
 #: ../../apps/web/src/routes/_app.admin.teams.tsx
 msgid "No team selected"
 msgstr "Ningún equipo seleccionado"
+
+#: ../../apps/web/src/components/docs/doc-ai-menu.tsx
+msgid "No unlinked mentions to link."
+msgstr "No hay menciones sin enlace que enlazar."
 
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
 msgid "No usage this month."

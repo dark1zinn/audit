@@ -18,6 +18,8 @@ import { loadDoc } from "../docs/read.ts"
 import { postMessage } from "../chat/commands.ts"
 import { getMe } from "../identity/queries.ts"
 import { retrieveContext } from "./retrieval.ts"
+import { linkUnlinkedMention } from "../graph/unlinked.ts"
+import type { UnlinkedMention } from "@audit/domain/graph/schema"
 import { createTask, linkTask, moveTask, updateTask } from "../tasks/commands.ts"
 import { myTasks as myTasksQuery, taskDetail } from "../tasks/queries.ts"
 import { Authz } from "../authz.ts"
@@ -335,6 +337,29 @@ export const docEditRequest = (input: { readonly docId: string; readonly markdow
       },
       target: input.docId,
     })
+  })
+
+/**
+ * Turning `mention`, an unlinked mention of the doc `target` that the caller may link (from
+ * `unlinkedMentions`), into a wikilink; approval runs the same command as the graph panel's Link.
+ */
+export const linkMentionRequest = (
+  target: { readonly id: DocId; readonly title: string },
+  mention: UnlinkedMention,
+) =>
+  request({
+    command: "doc.mention.link",
+    schema: linkUnlinkedMention.input,
+    input: { docId: target.id, sourceId: mention.sourceId },
+    preview: {
+      summary: `Link "${target.title}" in "${mention.sourceTitle}"`,
+      fields: [
+        { label: "Document", value: mention.sourceTitle },
+        { label: "Links to", value: target.title },
+        { label: "Text", value: mention.snippet },
+      ],
+    },
+    target: mention.sourceId,
   })
 
 export const createEventRequest = (input: {
