@@ -243,5 +243,5 @@ When the document upkeep feature is on, linked tasks, messages and events that c
 suggested text fixes as AI-tagged comments. The person who last edited the doc also gets each fix
 as a proposal aimed at the block (paragraph, heading, list item) holding the quoted text, by its
 block id. Approving it changes that block only; if the block was edited or deleted since, approval
-answers that the paragraph changed and nothing is written. The comment stays until you resolve it
-like any other.
+answers that the paragraph changed and nothing is written. Once the edit is applied, its suggestion
+comment is resolved.

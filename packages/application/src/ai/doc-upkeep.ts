@@ -7,7 +7,7 @@
  */
 import { type Actor, CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
-import type { CommentId, DocId, UserId } from "@audit/domain/ids"
+import { CommentId, type DocId, type UserId } from "@audit/domain/ids"
 import { defineJob, Jobs } from "../shared/jobs.ts"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { Effect, Schema, Stream } from "effect"
@@ -94,14 +94,14 @@ const createSuggestion = Command.make("doc.upkeep.suggest", {
     reason: Schema.String,
     blockId: Schema.NullOr(Schema.String),
   }),
-  output: Schema.Void,
+  output: Schema.NullOr(CommentId),
   authorize: () => Effect.void,
   run: (input) =>
     Effect.gen(function* () {
       const store = yield* AiUpkeepStore
       const docId = input.docId as DocId
       const doc = yield* store.findDoc(docId)
-      if (doc === undefined) return
+      if (doc === undefined) return null
       const id = (yield* createEntity({
         type: "comment",
         title: "",
@@ -137,6 +137,7 @@ const createSuggestion = Command.make("doc.upkeep.suggest", {
         projectId: doc.projectId,
         details: { commentId: id },
       })
+      return id
     }),
 })
 
@@ -179,7 +180,8 @@ const buildPrompt = (
     ),
   ].join("\n")
 
-type UsableFinding = typeof Finding.Type
+/** A finding with the suggestion comment it was posted as (null when the doc was gone). */
+type PostedFinding = typeof Finding.Type & { readonly commentId: CommentId | null }
 
 /**
  * Each finding whose quote sits in a block with an id becomes a pending proposal for the author,
@@ -190,7 +192,7 @@ const proposeBlockEdits = (
   docId: DocId,
   authorId: UserId,
   content: JsonNode,
-  findings: ReadonlyArray<UsableFinding>,
+  findings: ReadonlyArray<PostedFinding>,
 ) =>
   Effect.gen(function* () {
     const authz = yield* Authz
@@ -251,9 +253,11 @@ export const reviewDoc = (docId: DocId) =>
       .filter((finding) => !openQuotes.has(finding.quote))
       .filter((finding) => replaceFirst(content, finding.quote, finding.replacement) !== null)
       .slice(0, MAX_FINDINGS)
+    const posted: Array<PostedFinding> = []
     for (const finding of usable) {
       const blockId = locateQuote(content, finding.quote)?.blockId ?? null
-      yield* createSuggestion.execute({ docId, authorId, ...finding, blockId })
+      const commentId = yield* createSuggestion.execute({ docId, authorId, ...finding, blockId })
+      posted.push({ ...finding, commentId })
     }
-    yield* proposeBlockEdits(docId, authorId, content, usable)
+    yield* proposeBlockEdits(docId, authorId, content, posted)
   })

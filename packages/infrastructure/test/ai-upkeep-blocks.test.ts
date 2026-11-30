@@ -101,8 +101,9 @@ const paragraphs = async (docId: DocId) => {
       return yield* db.select().from(docs).where(eq(docs.id, docId)).pipe(Effect.orDie)
     }),
   )
-  const content: ReadonlyArray<JsonNode> =
-    Array.isArray(row?.content?.["content"]) ? row.content["content"] : []
+  const content: ReadonlyArray<JsonNode> = Array.isArray(row?.content?.["content"])
+    ? row.content["content"]
+    : []
   return content.map((node) => [node.attrs?.["id"] ?? null, node.content?.[0]?.text ?? ""])
 }
 
@@ -152,8 +153,9 @@ test("an approved upkeep edit lands on the block it was proposed for, even after
   expect(proposal.status).toBe("pending")
 
   const [comment] = await database.superuser`
-    select ai from comments where target_id = ${docId}`
+    select ai, resolved_at from comments where target_id = ${docId}`
   expect(comment?.ai?.blockId).toBe("intro1")
+  expect(comment?.resolved_at).toBeNull()
 
   // Someone adds a paragraph with the same sentence above it: a text search would now hit that one.
   await save(docId, [paragraph("copy01", `${STALE} (quoted)`), paragraph("intro1", STALE)])
@@ -163,6 +165,15 @@ test("an approved upkeep edit lands on the block it was proposed for, even after
     ["copy01", `${STALE} (quoted)`],
     ["intro1", "Sprint 12 is due Monday."],
   ])
+
+  // The suggestion comment the fix came from is resolved, with a trail row on the comment.
+  const [resolved] = await database.superuser`
+    select id, resolved_at from comments where target_id = ${docId}`
+  expect(resolved?.resolved_at).not.toBeNull()
+  const trail = await database.superuser`
+    select id from trail_events
+    where entity_id = ${resolved?.id} and action = 'doc.comment.update'`
+  expect(trail).toHaveLength(1)
 })
 
 test("approval answers Conflict once the block changed, and once it is gone", async () => {

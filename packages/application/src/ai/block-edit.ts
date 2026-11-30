@@ -4,7 +4,7 @@
  * inside exactly that block, and only while the block is unchanged since the proposal.
  */
 import { Conflict } from "@audit/domain/errors"
-import { DocId } from "@audit/domain/ids"
+import { CommentId, DocId } from "@audit/domain/ids"
 import { DocNode } from "@audit/domain/docs/schema"
 import { BLOCK_ID_TYPES } from "@audit/editor/extensions"
 import { childrenOf, isJsonNode, type JsonNode, stringAttr } from "@audit/editor/json"
@@ -13,6 +13,7 @@ import { Authz } from "../authz.ts"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { contentFingerprint, replaceDocState } from "../docs/content.ts"
+import { updateDocComment } from "../docs/comments.ts"
 import { DocsReads } from "../docs/ports.ts"
 import { loadDoc, toNode } from "../docs/read.ts"
 import { assertWritable } from "../projects/read.ts"
@@ -108,7 +109,8 @@ const Text = Schema.String.check(Schema.isMaxLength(20_000))
  * Applies an approved upkeep edit: replaces the first `quote` with `replacement` inside the block
  * `blockId`, through `replaceDocState` (one version, one `doc.ai_edit_applied` trail row naming
  * the block, live sessions updated). Answers `Conflict` when the block is gone or changed since
- * the proposal (`blockHash`), so the edit never lands anywhere else.
+ * the proposal (`blockHash`), so the edit never lands anywhere else. The suggestion comment it
+ * came from (`commentId`) is then resolved.
  */
 export const applyUpkeepEdit = Command.make("doc.upkeep.apply", {
   input: Schema.Struct({
@@ -117,6 +119,8 @@ export const applyUpkeepEdit = Command.make("doc.upkeep.apply", {
     blockHash: Schema.String,
     quote: Text.check(Schema.isMinLength(1)),
     replacement: Text,
+    /** The suggestion comment the fix came from; resolved once the edit is applied. */
+    commentId: Schema.optionalKey(CommentId),
   }),
   output: DocNode,
   authorize: (input) =>
@@ -150,6 +154,14 @@ export const applyUpkeepEdit = Command.make("doc.upkeep.apply", {
         details: { blockId: input.blockId },
         versionKind: "auto",
       })
+      // The AI-tagged comment that suggested the fix is done with: resolved through the comment
+      // command, which records it on the comment's trail. A comment deleted since is left alone.
+      if (input.commentId !== undefined) {
+        const target = yield* reads.findCommentTarget(input.commentId)
+        if (target?.docId === input.docId) {
+          yield* updateDocComment.execute({ commentId: input.commentId, resolved: true })
+        }
+      }
       return toNode(yield* loadDoc(input.docId))
     }),
 })

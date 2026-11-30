@@ -4,7 +4,15 @@
  */
 import { CurrentActor } from "@audit/domain/actor"
 import { NotFound, ValidationError } from "@audit/domain/errors"
-import type { CalendarId, ChannelId, ColumnId, ProjectId, TaskId, UserId } from "@audit/domain/ids"
+import type {
+  CalendarId,
+  ChannelId,
+  ColumnId,
+  CommentId,
+  ProjectId,
+  TaskId,
+  UserId,
+} from "@audit/domain/ids"
 import { BoardId, DocId, EntityId } from "@audit/domain/ids"
 import type { EntityType } from "@audit/domain/entity"
 import type { RelationKind, RichDoc } from "@audit/domain/tasks/schema"
@@ -372,7 +380,13 @@ export const linkMentionRequest = (
 export const upkeepEditRequest = (
   doc: { readonly id: DocId; readonly title: string },
   content: JsonNode,
-  finding: { readonly quote: string; readonly replacement: string; readonly reason: string },
+  finding: {
+    readonly quote: string
+    readonly replacement: string
+    readonly reason: string
+    /** The suggestion comment the finding was posted as. */
+    readonly commentId: CommentId | null
+  },
 ) => {
   const located = locateQuote(content, finding.quote)
   const after =
@@ -387,6 +401,7 @@ export const upkeepEditRequest = (
       blockHash: blockFingerprint(located.block),
       quote: finding.quote,
       replacement: finding.replacement,
+      ...(finding.commentId === null ? {} : { commentId: finding.commentId }),
     },
     preview: {
       summary: `Update a paragraph of "${doc.title}"`,
