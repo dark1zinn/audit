@@ -9,7 +9,8 @@
 import { useLingui } from "@lingui/react/macro"
 import Graph from "graphology"
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react"
-import { Sigma } from "sigma"
+import type { Attributes } from "graphology-types"
+import { DEFAULT_STYLES, Sigma } from "sigma"
 import type { Graph as GraphData, GraphNode, GraphNodeType } from "@audit/domain/graph/schema"
 import { useTheme } from "@audit/ui/theme.tsx"
 import { directionOf, nextInDirection } from "./graph-nav.ts"
@@ -30,23 +31,22 @@ export interface GraphCanvasProps {
   readonly onOpen: (node: GraphNode) => void
 }
 
+type GraphRenderer = Sigma<NodeAttributes, Attributes, Attributes, NodeState>
+
 interface NodeAttributes {
-  readonly x: number
-  readonly y: number
+  x: number
+  y: number
   readonly size: number
   readonly color: string
   readonly label: string
   readonly index: number
 }
 
-/** What the reducers draw differently: the focused and hovered node and its neighbours. */
-interface ViewState {
-  focused: string | null
-  hovered: string | null
-  near: ReadonlySet<string>
+/** Neighbours of the hovered node: labelled and drawn on top. */
+interface NodeState {
+  isNear: boolean
 }
 
-const FADED = { light: "#d4d4d8", dark: "#3f3f46" }
 const EDGE = { light: "#c4c4cc", dark: "#52525b" }
 const LABEL = { light: "#18181b", dark: "#f4f4f5" }
 /** Nodes the no-WebGL list shows. */
@@ -57,8 +57,8 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
   const dark = useTheme().resolvedTheme === "dark"
   const container = useRef<HTMLDivElement>(null)
   const helpId = useId()
-  const sigma = useRef<Sigma<NodeAttributes> | null>(null)
-  const view = useRef<ViewState>({ focused: null, hovered: null, near: new Set() })
+  const sigma = useRef<GraphRenderer | null>(null)
+  const focusedRef = useRef<string | null>(null)
   const [focused, setFocused] = useState<string | null>(null)
   /** The graph whose layout finished. */
   const [settledFor, setSettledFor] = useState<GraphData | null>(null)
@@ -109,50 +109,63 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     }
 
     const large = data.nodes.length > 2000
-    const renderer = new Sigma<NodeAttributes>(graph, element, {
-      settings: {
-        // While the camera moves only nodes are drawn on large graphs; edges and labels return
-        // when it stops.
-        hideEdgesOnMove: large,
-        hideLabelsOnMove: large,
-        labelRenderedSizeThreshold: large ? 9 : 6,
-        labelDensity: large ? 0.5 : 1,
-        allowInvalidContainer: true,
+    // Hover and focus are item states read by styles, never reducers: Sigma re-runs reducers over
+    // every node and edge whenever its graph state changes (each zoom step starts and ends
+    // `isZooming`, each pan `isPanning`), while item-state styles refresh only the items whose
+    // state changed.
+    const renderer: GraphRenderer = new Sigma<NodeAttributes, Attributes, Attributes, NodeState>(
+      graph,
+      element,
+      {
+        customNodeState: { isNear: false },
+        // `then` below is Sigma's style-rule shape (`whenState` … `then`), not a thenable.
+        /* oxlint-disable unicorn/no-thenable */
+        styles: {
+          nodes: [
+            DEFAULT_STYLES.nodes,
+            { labelColor: LABEL[theme] },
+            { whenState: "isNear", then: { labelVisibility: "visible", depth: "topNodes" } },
+            {
+              whenState: "isHighlighted",
+              then: {
+                labelVisibility: "visible",
+                depth: "topNodes",
+                backdropVisibility: "visible",
+              },
+            },
+          ],
+          edges: [DEFAULT_STYLES.edges, { whenState: "isHighlighted", then: { size: 2 } }],
+        },
+        /* oxlint-enable unicorn/no-thenable */
+        settings: {
+          // While the camera moves only nodes are drawn on large graphs; edges and labels return
+          // when it stops.
+          hideEdgesOnMove: large,
+          hideLabelsOnMove: large,
+          labelRenderedSizeThreshold: large ? 9 : 6,
+          labelDensity: large ? 0.5 : 1,
+          allowInvalidContainer: true,
+        },
       },
-      nodeReducer: (key, display) => {
-        const state = view.current
-        const out: Partial<typeof display> = { labelColor: LABEL[theme] }
-        if (state.focused === key) {
-          return { ...out, highlighted: true, labelVisibility: "visible", zIndex: 2 }
-        }
-        if (state.hovered !== null && state.hovered !== key && !state.near.has(key)) {
-          return { ...out, color: FADED[theme], label: null }
-        }
-        if (state.hovered === key || state.near.has(key)) {
-          return { ...out, labelVisibility: "visible", zIndex: 1 }
-        }
-        return out
-      },
-      edgeReducer: (key, display) => {
-        const state = view.current
-        if (state.hovered === null) return {}
-        const [source, target] = graph.extremities(key)
-        return source === state.hovered || target === state.hovered
-          ? { color: display.color, size: 2, zIndex: 1 }
-          : { visibility: "hidden" }
-      },
-    })
+    )
     sigma.current = renderer
 
     const gate = new LayoutGate()
+    /** The hovered node whose neighbours and edges are marked, so only those are reset. */
+    let marked: string | null = null
     const hover = (node: string | null) => {
-      if (view.current.hovered === node) return
-      view.current.hovered = node
-      view.current.near = node === null ? new Set() : new Set(graph.neighbors(node))
-      renderer.refresh({ skipIndexation: true })
+      if (marked === node) return
+      if (marked !== null) {
+        renderer.setNodesState(graph.neighbors(marked), { isNear: false })
+        renderer.setEdgesState(graph.edges(marked), { isHighlighted: false })
+      }
+      marked = node
+      if (node !== null) {
+        renderer.setNodesState(graph.neighbors(node), { isNear: true })
+        renderer.setEdgesState(graph.edges(node), { isHighlighted: true })
+      }
     }
-    // Nodes sliding under a still cursor during a pan or zoom are not hovers: each one would
-    // re-run the reducers over the whole graph mid-gesture.
+    // Nodes sliding under a still cursor during a pan or zoom are not hovers.
     renderer.on("enterNode", ({ node }) => {
       if (!gate.moving) hover(node)
     })
@@ -170,19 +183,25 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
     let frame = 0
     const applyLayout = () => {
       frame = 0
-      const tick = gate.take()
-      if (tick === null) return
+      const tick = gate.take(performance.now())
+      if (tick === null) {
+        // Too soon after the last batch: try again next frame (nothing waits while moving).
+        if (gate.waiting && !gate.moving) scheduleLayout()
+        return
+      }
+      // Positions are written into the existing attribute objects: a new object per node per
+      // batch would be 5,000 allocations a batch for the collector to reclaim mid-interaction.
       graph.updateEachNodeAttributes(
-        (_node, attributes) => ({
-          ...attributes,
-          x: tick.positions[attributes.index * 2] ?? attributes.x,
-          y: tick.positions[attributes.index * 2 + 1] ?? attributes.y,
-        }),
+        (_node, attributes) => {
+          attributes.x = tick.positions[attributes.index * 2] ?? attributes.x
+          attributes.y = tick.positions[attributes.index * 2 + 1] ?? attributes.y
+          return attributes
+        },
         { attributes: ["x", "y"] },
       )
       if (tick.done) setSettledFor(data)
     }
-    const scheduleLayout = () => {
+    function scheduleLayout() {
       if (frame === 0) frame = requestAnimationFrame(applyLayout)
     }
     worker.onmessage = (event: MessageEvent<LayoutTick>) => {
@@ -225,18 +244,14 @@ export default function GraphCanvas({ data, rootId, label, onOpen }: GraphCanvas
   }, [data, rootId, dark, byId, degree, unsupported])
 
   const focus = (id: string | null) => {
-    const previous = view.current.focused
-    view.current.focused = id
+    const previous = focusedRef.current
+    focusedRef.current = id
     setFocused(id)
     const renderer = sigma.current
     if (renderer === null) return
-    // Only the old and new focused nodes look different, unless a hover fades the rest.
-    const changed = [previous, id].filter((node): node is string => node !== null)
-    renderer.refresh({
-      skipIndexation: true,
-      ...(view.current.hovered === null ? { partialGraph: { nodes: changed } } : {}),
-    })
+    if (previous !== null) renderer.setNodeState(previous, { isHighlighted: false })
     if (id === null) return
+    renderer.setNodeState(id, { isHighlighted: true })
     const display = renderer.getNodeDisplayData(id)
     const point = renderer.graphToViewport(
       renderer.getGraph().getNodeAttributes(id) as NodeAttributes,

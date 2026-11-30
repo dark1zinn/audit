@@ -4,13 +4,16 @@
  *
  * - while the camera moves (pan, zoom, inertia), nothing is applied and the worker is paused, so
  *   every frame of the gesture only redraws;
- * - otherwise at most one batch is applied per animation frame, the latest; older ones are
- *   dropped, as they are superseded anyway.
+ * - otherwise the latest batch is applied at most every `APPLY_EVERY_MS` (and the final one at
+ *   once); older batches are dropped, as they are superseded anyway. The worker still posts every
+ *   ~40 ms; applying all of them would make most frames of a settling graph re-index frames.
  */
 import type { LayoutTick } from "./layout-protocol.ts"
 
 /** How long after the camera's last change it counts as still. */
 export const STILL_AFTER_MS = 150
+/** Least time between two applied batches while the layout runs. */
+export const APPLY_EVERY_MS = 200
 
 /** What the worker should be told when the camera starts or stops moving. */
 export type WorkerControl = "pause" | "resume"
@@ -18,6 +21,7 @@ export type WorkerControl = "pause" | "resume"
 export class LayoutGate {
   private pending: LayoutTick | null = null
   private movingNow = false
+  private appliedAt = Number.NEGATIVE_INFINITY
 
   get moving() {
     return this.movingNow
@@ -35,11 +39,21 @@ export class LayoutGate {
     return moving ? "pause" : "resume"
   }
 
-  /** The batch to apply on this frame, or `null` while moving or when none is waiting. */
-  take(): LayoutTick | null {
+  /** Whether a batch is waiting to be applied. */
+  get waiting() {
+    return this.pending !== null
+  }
+
+  /**
+   * The batch to apply at `now` (ms), or `null` while moving, when none is waiting, or when the
+   * last one was applied under `APPLY_EVERY_MS` ago (unless this one finishes the layout).
+   */
+  take(now: number): LayoutTick | null {
     if (this.movingNow || this.pending === null) return null
+    if (!this.pending.done && now - this.appliedAt < APPLY_EVERY_MS) return null
     const tick = this.pending
     this.pending = null
+    this.appliedAt = now
     return tick
   }
 }
