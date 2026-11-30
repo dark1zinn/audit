@@ -1,6 +1,7 @@
 import "../../../test/dom.ts"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, waitFor } from "@testing-library/react"
+import { cleanup, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type { DocDetail } from "@audit/domain/docs/schema"
 import type { DocId, EntityId } from "@audit/domain/ids"
 import { apiRequests, serveApi } from "../../../test/api.ts"
@@ -48,8 +49,11 @@ describe("AliasesField", () => {
     const view = await renderWithProviders(<AliasesField doc={doc} canWrite />)
     const input = view.getByRole("textbox", { name: "Aliases" })
     expect((input as HTMLInputElement).value).toBe("Planning")
-    fireEvent.change(input, { target: { value: "Planning, Q3 plan ," } })
-    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    // userEvent types as a person does; a bare change/input event only reached React's onChange
+    // when an earlier test file had left the document in the right state.
+    await userEvent.clear(input)
+    await userEvent.type(input, "Planning, Q3 plan ,")
+    await userEvent.click(view.getByRole("button", { name: "Save" }))
     await waitFor(() =>
       expect(
         apiRequests.find((request) => request.url.pathname.endsWith("/aliases"))?.body,
