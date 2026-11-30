@@ -100,24 +100,37 @@
     font-size: 0.8em;
   }
 
-  /* Folding: a toggle at the start of headings and foldable callouts; hidden sections collapse. */
+  /*
+   * Folding: a toggle for headings and foldable callouts; hidden sections collapse. A heading's
+   * toggle is a sibling just before it (outside the heading, so the heading's name is its text),
+   * anchored in the gutter beside it; a callout's sits inside the callout.
+   */
   .rich-text .fold-hidden {
     display: none;
   }
-  .rich-text :is(h1, h2, h3, h4, h5, h6)[data-fold],
+  .rich-text:has(> .fold-gutter),
   .rich-text aside[data-callout][data-fold] {
     position: relative;
   }
   .rich-text .fold-toggle {
     position: absolute;
-    inset-inline-start: -1.4em;
-    top: 0;
     width: 1.2em;
     border-radius: 0.25em;
     color: var(--muted-foreground);
     font-size: 0.9rem;
-    line-height: inherit;
     opacity: 0;
+  }
+  .rich-text .fold-gutter {
+    /* Without anchor positioning: the gutter at the toggle's place in the flow. */
+    inset-inline-start: -1.4em;
+    inset-inline-start: calc(anchor(start) - 1.4em);
+    inset-block-start: anchor(start);
+    block-size: anchor-size(block);
+    max-block-size: 2.5rem;
+  }
+  /* The toggle takes no room: a first heading stays flush with the top. */
+  .rich-text > .fold-gutter:first-child + :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 0;
   }
   /* The glyph is drawn by CSS so it never joins the heading's text; the button's label names it. */
   .rich-text .fold-toggle::before {
@@ -127,14 +140,13 @@
     content: "▸" / "";
   }
   .rich-text aside[data-callout] > .fold-toggle {
-    inset-inline-start: auto;
     inset-inline-end: 0.5em;
     top: 0.6em;
+    line-height: inherit;
     opacity: 1;
   }
-  .rich-text
-    :is(h1, h2, h3, h4, h5, h6):is(:hover, :focus-within, [data-fold="closed"])
-    > .fold-toggle,
+  .rich-text .fold-gutter:is(:hover, :focus-visible, [aria-expanded="false"]),
+  .rich-text .fold-gutter:has(+ :is(h1, h2, h3, h4, h5, h6):is(:hover, :focus-within)),
   .rich-text .fold-toggle:focus-visible {
     opacity: 1;
   }

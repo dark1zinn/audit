@@ -91,27 +91,59 @@ const labelOf = (node: PmNode): string => {
   return node.textContent
 }
 
+/**
+ * A heading's toggle is a widget just before the heading, not inside it: a button in the heading
+ * would join its accessible name ("Fold Risks Risks"). CSS anchors it in the gutter beside its
+ * heading by a per-heading anchor name. A callout's toggle stays inside the callout (an `aside`
+ * takes no name from its content).
+ */
 const decorate = (state: EditorState, folds: Folds): DecorationSet => {
   const decorations: Decoration[] = []
   const blocks = foldables(state.doc)
+  // The end of the folded heading section being walked: headings inside it show no toggle.
+  let hiddenUntil = 0
+  let headings = 0
   for (const block of blocks) {
     const folded = isFolded(folds, block)
     const { pos, node } = block
     const label = labelOf(node)
+    const isHeading = node.type.name === "heading"
+    const anchor = `--fold-${String(headings)}`
+    if (isHeading) headings += 1
+    const toggleKey = `fold:${block.key}:${folded ? 1 : 0}:${label}`
+    if (!isHeading) {
+      decorations.push(
+        Decoration.widget(pos + 1, (view) => toggleButton(view, block.key, folded, label), {
+          side: -1,
+          key: toggleKey,
+          ignoreSelection: true,
+          stopEvent: () => true,
+        }),
+      )
+    } else if (pos >= hiddenUntil) {
+      decorations.push(
+        Decoration.widget(
+          pos,
+          (view) => {
+            const button = toggleButton(view, block.key, folded, label)
+            button.classList.add("fold-gutter")
+            button.style.setProperty("position-anchor", anchor)
+            return button
+          },
+          { side: 1, key: `${toggleKey}:${anchor}`, ignoreSelection: true, stopEvent: () => true },
+        ),
+      )
+    }
     decorations.push(
-      Decoration.widget(pos + 1, (view) => toggleButton(view, block.key, folded, label), {
-        side: -1,
-        key: `fold:${block.key}:${folded ? 1 : 0}:${label}`,
-        ignoreSelection: true,
-        stopEvent: () => true,
+      Decoration.node(pos, pos + node.nodeSize, {
+        "data-fold": folded ? "closed" : "open",
+        ...(isHeading ? { style: `anchor-name: ${anchor}` } : {}),
       }),
     )
-    decorations.push(
-      Decoration.node(pos, pos + node.nodeSize, { "data-fold": folded ? "closed" : "open" }),
-    )
-    if (!folded || node.type.name !== "heading") continue
+    if (!folded || !isHeading) continue
     // A folded heading hides every block after it up to the next heading of its level or higher.
     const end = sectionEnd(state.doc, block)
+    hiddenUntil = Math.max(hiddenUntil, end)
     for (let next = pos + node.nodeSize; next < end;) {
       const sibling = state.doc.nodeAt(next)
       if (sibling === null) break

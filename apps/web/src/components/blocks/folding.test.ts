@@ -1,7 +1,7 @@
 import "../../../test/dom.ts"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Editor, type JSONContent } from "@tiptap/core"
-import { act } from "@testing-library/react"
+import { act, within } from "@testing-library/react"
 
 // Dynamic: the Lingui macro mock in test/dom.ts must be installed before the import graph loads.
 const { baseExtensions } = await import("../docs/editor-extensions.ts")
@@ -56,10 +56,11 @@ const open = (storageKey: string | null = KEY, editable = true) => {
   return editor
 }
 
-/** The texts of the top-level blocks not hidden by a fold. */
+/** The texts of the top-level blocks not hidden by a fold (heading toggles are not blocks). */
 const visible = (editor: Editor) =>
   [...editor.view.dom.children]
     .filter((element) => !element.classList.contains("fold-hidden"))
+    .filter((element) => !element.classList.contains("fold-gutter"))
     .map((element) => element.textContent)
 
 const toggle = (editor: Editor, label: string) => {
@@ -107,6 +108,24 @@ describe("folding", () => {
     toggle(editor, "Details")
     expect(calloutFold(editor)).toBe("open")
     expect(editor.view.dom.querySelector(".fold-toggle[aria-expanded='true']")).not.toBeNull()
+  })
+
+  test("a heading's toggle sits outside it: the heading is named by its text alone", () => {
+    const editor = open()
+    const view = within(editor.view.dom)
+    const risks = view.getByRole("heading", { name: "Risks", level: 2 })
+    const button = view.getByRole("button", { name: "Fold Risks" })
+    expect(risks.contains(button)).toBe(false)
+    expect(button.nextElementSibling).toBe(risks)
+    // A real button in the tab order, its state announced.
+    expect(button.tabIndex).toBe(0)
+    expect(button.getAttribute("aria-expanded")).toBe("true")
+    // Inside a folded section, a heading's toggle goes with it.
+    toggle(editor, "Plan")
+    expect(view.queryByRole("button", { name: "Fold Risks" })).toBeNull()
+    expect(view.getByRole("button", { name: "Unfold Plan" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    )
   })
 
   test("fold state is the reader's own: saved per user and doc, never written to the document", () => {

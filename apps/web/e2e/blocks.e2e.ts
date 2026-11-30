@@ -102,3 +102,39 @@ test("typed $$ math and a mermaid block render, and a hostile diagram stays iner
   await expect(page.getByRole("button", { name: "Edit diagram source" })).toHaveCount(0)
   await inert()
 })
+
+test("a heading's fold toggle sits in the gutter, outside the heading's name, and works by keyboard", async ({
+  page,
+}) => {
+  const editor = await openNewDoc(page)
+  await page.keyboard.type("## Risks", { delay: 10 })
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("risk one", { delay: 10 })
+
+  const heading = editor.getByRole("heading", { name: "Risks", exact: true })
+  await expect(heading).toBeVisible()
+  const body = editor.getByText("risk one", { exact: true })
+  // The toggle is drawn beside the heading, in the gutter.
+  const toggle = editor.getByRole("button", { name: "Fold Risks", exact: true })
+  const [toggleBox, headingBox] = await Promise.all([toggle.boundingBox(), heading.boundingBox()])
+  if (toggleBox === null || headingBox === null) throw new Error("toggle or heading not laid out")
+  expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(headingBox.x)
+  expect(toggleBox.y).toBeGreaterThanOrEqual(headingBox.y - 1)
+  expect(toggleBox.y).toBeLessThan(headingBox.y + headingBox.height)
+
+  // Reading mode: Tab reaches the toggle, and Enter folds the section.
+  await page.getByRole("radio", { name: "Read" }).click()
+  await expect(editor).toHaveAttribute("contenteditable", "false")
+  await expect(heading).toBeVisible()
+  for (let step = 0; step < 20; step += 1) {
+    if (await toggle.evaluate((element) => element === document.activeElement)) break
+    await page.keyboard.press("Tab")
+  }
+  await expect(toggle).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(editor.getByRole("button", { name: "Unfold Risks", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await expect(body).toBeHidden()
+})
