@@ -2086,6 +2086,10 @@ msgstr "Duplica"
 msgid "Edit"
 msgstr "Editar"
 
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Edit a doc as Markdown text from its tab. Available when your workspace allows source mode."
+msgstr "Edite um documento como texto Markdown pela aba dele. Disponível quando seu espaço de trabalho permite o modo fonte."
+
 #: ../../apps/web/src/components/task-panel/comments.tsx
 msgid "Edit comment"
 msgstr "Editar comentário"
@@ -2122,6 +2126,10 @@ msgstr "Editar evento recorrente"
 msgid "Edited a comment"
 msgstr "Editou um comentário"
 
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+msgid "Editing features people in the workspace can turn on for themselves."
+msgstr "Recursos de edição que as pessoas do espaço de trabalho podem ativar para si."
+
 #: ../../apps/web/src/components/docs/doc-editor-pane.tsx
 msgid "Editing mode"
 msgstr "Modo de edição"
@@ -2129,8 +2137,15 @@ msgstr "Modo de edição"
 #: ../../apps/web/src/components/project-create-dialog.tsx
 #: ../../apps/web/src/components/project-settings/options.ts
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+#: ../../apps/web/src/routes/_app.settings.tsx
 msgid "Editor"
 msgstr "Editor"
+
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+msgid "Editor settings saved"
+msgstr "Configurações do editor salvas"
 
 #: ../../apps/web/src/routes/_app.admin.access.tsx
 msgid "Effective access"
@@ -2622,6 +2637,10 @@ msgstr "Por quanto tempo os registros de auditoria, os arquivos excluídos e as 
 msgid "How you appear in the workspace."
 msgstr "Como você aparece no espaço de trabalho."
 
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "How you edit docs."
+msgstr "Como você edita documentos."
+
 #: ../../apps/web/src/components/actions/doc-actions.ts
 msgid "HTML"
 msgstr "HTML"
@@ -2914,6 +2933,10 @@ msgstr "Você saiu do canal"
 msgid "Legend"
 msgstr "Legenda"
 
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+msgid "Lets people who opt in edit docs as Markdown."
+msgstr "Permite que quem ativar edite documentos como Markdown."
+
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.admin.branding.tsx
@@ -2928,6 +2951,7 @@ msgstr "Tema claro"
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/docs/typed-properties.tsx
+#: ../../apps/web/src/components/docs/unlinked-mentions.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Link"
 msgstr "Vincular"
@@ -2961,8 +2985,8 @@ msgstr "Vincular tarefa"
 
 #. placeholder {0}: mention.sourceTitle
 #: ../../apps/web/src/components/docs/unlinked-mentions.tsx
-#~ msgid "Link the mention in {0}"
-#~ msgstr "Vincular a menção em {0}"
+msgid "Link the mention in {0}"
+msgstr "Vincular a menção em {0}"
 
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 msgid "Link the new property to"
@@ -3698,8 +3722,8 @@ msgid "No other columns"
 msgstr "Nenhuma outra coluna"
 
 #: ../../apps/web/src/components/docs/unlinked-mentions.tsx
-#~ msgid "No other doc mentions this title without linking it."
-#~ msgstr "Nenhum outro documento menciona este título sem vinculá-lo."
+msgid "No other doc mentions this title without linking it."
+msgstr "Nenhum outro documento menciona este título sem vinculá-lo."
 
 #: ../../apps/web/src/components/docs/links-pane.tsx
 msgid "No outgoing links yet."
@@ -5242,6 +5266,15 @@ msgstr "Ordenar por"
 msgid "Sort descending"
 msgstr "Ordenar decrescente"
 
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Source mode"
+msgstr "Modo fonte"
+
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Source mode is off for this workspace. An admin must turn it on first."
+msgstr "O modo fonte está desativado neste espaço de trabalho. Um administrador precisa ativá-lo primeiro."
+
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Sources"
 msgstr "Fontes"
@@ -6027,8 +6060,8 @@ msgid "Unlink {title}"
 msgstr "Desvincular {title}"
 
 #: ../../apps/web/src/components/docs/unlinked-mentions.tsx
-#~ msgid "Unlinked mentions"
-#~ msgstr "Menções sem link"
+msgid "Unlinked mentions"
+msgstr "Menções sem link"
 
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Unnamed passkey"
@@ -6210,6 +6243,10 @@ msgstr "Leitor"
 #: ../../apps/web/src/routes/_app.admin.channels.$channelId.tsx
 #~ msgid "Viewing as an administrator. Read-only."
 #~ msgstr "Visualizando como administrador. Somente leitura."
+
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Vim keys in source mode"
+msgstr "Teclas do Vim no modo fonte"
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
 #: ../../apps/web/src/components/project-create-dialog.tsx

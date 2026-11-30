@@ -48,6 +48,7 @@ import { Route as AppDocsIndexRouteImport } from './routes/_app.docs.index'
 import { Route as AppDocsDocIdRouteImport } from './routes/_app.docs.$docId'
 import { Route as AppPKeyRouteImport } from './routes/_app.p.$key'
 import { Route as AppProjectsIndexRouteImport } from './routes/_app.projects.index'
+import { Route as AppSettingsEditorRouteImport } from './routes/_app.settings.editor'
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsPrivacyRouteImport } from './routes/_app.settings.privacy'
 import { Route as AppSettingsProfileRouteImport } from './routes/_app.settings.profile'
@@ -260,6 +261,11 @@ const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
   path: '/projects/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsEditorRoute = AppSettingsEditorRouteImport.update({
+  id: '/editor',
+  path: '/editor',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsNotificationsRoute =
   AppSettingsNotificationsRouteImport.update({
     id: '/notifications',
@@ -389,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/admin/workspace': typeof AppAdminWorkspaceRoute
   '/docs/$docId': typeof AppDocsDocIdRoute
   '/p/$key': typeof AppPKeyRouteWithChildren
+  '/settings/editor': typeof AppSettingsEditorRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/privacy': typeof AppSettingsPrivacyRoute
   '/settings/profile': typeof AppSettingsProfileRoute
@@ -445,6 +452,7 @@ export interface FileRoutesByTo {
   '/admin/workspace': typeof AppAdminWorkspaceRoute
   '/docs/$docId': typeof AppDocsDocIdRoute
   '/p/$key': typeof AppPKeyRouteWithChildren
+  '/settings/editor': typeof AppSettingsEditorRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/privacy': typeof AppSettingsPrivacyRoute
   '/settings/profile': typeof AppSettingsProfileRoute
@@ -505,6 +513,7 @@ export interface FileRoutesById {
   '/_app/admin/workspace': typeof AppAdminWorkspaceRoute
   '/_app/docs/$docId': typeof AppDocsDocIdRoute
   '/_app/p/$key': typeof AppPKeyRouteWithChildren
+  '/_app/settings/editor': typeof AppSettingsEditorRoute
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/privacy': typeof AppSettingsPrivacyRoute
   '/_app/settings/profile': typeof AppSettingsProfileRoute
@@ -564,6 +573,7 @@ export interface FileRouteTypes {
     | '/admin/workspace'
     | '/docs/$docId'
     | '/p/$key'
+    | '/settings/editor'
     | '/settings/notifications'
     | '/settings/privacy'
     | '/settings/profile'
@@ -620,6 +630,7 @@ export interface FileRouteTypes {
     | '/admin/workspace'
     | '/docs/$docId'
     | '/p/$key'
+    | '/settings/editor'
     | '/settings/notifications'
     | '/settings/privacy'
     | '/settings/profile'
@@ -679,6 +690,7 @@ export interface FileRouteTypes {
     | '/_app/admin/workspace'
     | '/_app/docs/$docId'
     | '/_app/p/$key'
+    | '/_app/settings/editor'
     | '/_app/settings/notifications'
     | '/_app/settings/privacy'
     | '/_app/settings/profile'
@@ -987,6 +999,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings/editor': {
+      id: '/_app/settings/editor'
+      path: '/editor'
+      fullPath: '/settings/editor'
+      preLoaderRoute: typeof AppSettingsEditorRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/notifications': {
       id: '/_app/settings/notifications'
       path: '/notifications'
@@ -1191,6 +1210,7 @@ const AppAdminRouteWithChildren = AppAdminRoute._addFileChildren(
 )
 
 interface AppSettingsRouteChildren {
+  AppSettingsEditorRoute: typeof AppSettingsEditorRoute
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsPrivacyRoute: typeof AppSettingsPrivacyRoute
   AppSettingsProfileRoute: typeof AppSettingsProfileRoute
@@ -1198,6 +1218,7 @@ interface AppSettingsRouteChildren {
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsEditorRoute: AppSettingsEditorRoute,
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsPrivacyRoute: AppSettingsPrivacyRoute,
   AppSettingsProfileRoute: AppSettingsProfileRoute,

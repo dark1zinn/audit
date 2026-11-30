@@ -2013,6 +2013,10 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Edit a doc as Markdown text from its tab. Available when your workspace allows source mode."
+msgstr ""
+
 #: ../../apps/web/src/components/task-panel/comments.tsx
 msgid "Edit comment"
 msgstr ""
@@ -2049,6 +2053,10 @@ msgstr ""
 msgid "Edited a comment"
 msgstr ""
 
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+msgid "Editing features people in the workspace can turn on for themselves."
+msgstr ""
+
 #: ../../apps/web/src/components/docs/doc-editor-pane.tsx
 msgid "Editing mode"
 msgstr ""
@@ -2056,7 +2064,14 @@ msgstr ""
 #: ../../apps/web/src/components/project-create-dialog.tsx
 #: ../../apps/web/src/components/project-settings/options.ts
 #: ../../apps/web/src/routes/_app.admin.ai.tsx
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+#: ../../apps/web/src/routes/_app.settings.tsx
 msgid "Editor"
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+msgid "Editor settings saved"
 msgstr ""
 
 #: ../../apps/web/src/routes/_app.admin.access.tsx
@@ -2355,6 +2370,10 @@ msgid "Find a document by title, alias or heading; tag:area/sub keeps tagged doc
 msgstr ""
 
 #: ../../apps/web/src/components/docs/quick-switcher.tsx
+#~ msgid "Find a document by title, alias or heading."
+#~ msgstr ""
+
+#: ../../apps/web/src/components/docs/quick-switcher.tsx
 msgid "Find a document…"
 msgstr ""
 
@@ -2539,6 +2558,10 @@ msgstr ""
 
 #: ../../apps/web/src/routes/_app.settings.profile.tsx
 msgid "How you appear in the workspace."
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "How you edit docs."
 msgstr ""
 
 #: ../../apps/web/src/components/actions/doc-actions.ts
@@ -2825,6 +2848,10 @@ msgstr ""
 msgid "Legend"
 msgstr ""
 
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+msgid "Lets people who opt in edit docs as Markdown."
+msgstr ""
+
 #: ../../apps/web/src/components/shell/app-sidebar.tsx
 #: ../../apps/web/src/components/shell/mobile-tab-bar.tsx
 #: ../../apps/web/src/routes/_app.admin.branding.tsx
@@ -2839,6 +2866,7 @@ msgstr ""
 
 #: ../../apps/web/src/components/calendar/linked-items.tsx
 #: ../../apps/web/src/components/docs/typed-properties.tsx
+#: ../../apps/web/src/components/docs/unlinked-mentions.tsx
 #: ../../apps/web/src/components/mentions/wikilink-picker-menu.tsx
 msgid "Link"
 msgstr ""
@@ -2872,8 +2900,8 @@ msgstr ""
 
 #. placeholder {0}: mention.sourceTitle
 #: ../../apps/web/src/components/docs/unlinked-mentions.tsx
-#~ msgid "Link the mention in {0}"
-#~ msgstr ""
+msgid "Link the mention in {0}"
+msgstr ""
 
 #: ../../apps/web/src/components/docs/typed-properties.tsx
 msgid "Link the new property to"
@@ -3593,8 +3621,8 @@ msgid "No other columns"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/unlinked-mentions.tsx
-#~ msgid "No other doc mentions this title without linking it."
-#~ msgstr ""
+msgid "No other doc mentions this title without linking it."
+msgstr ""
 
 #: ../../apps/web/src/components/docs/links-pane.tsx
 msgid "No outgoing links yet."
@@ -5071,6 +5099,15 @@ msgstr ""
 msgid "Sort descending"
 msgstr ""
 
+#: ../../apps/web/src/routes/_app.admin.workspace.tsx
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Source mode"
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Source mode is off for this workspace. An admin must turn it on first."
+msgstr ""
+
 #: ../../apps/web/src/components/ai/assistant-parts.tsx
 msgid "Sources"
 msgstr ""
@@ -5827,8 +5864,8 @@ msgid "Unlink {title}"
 msgstr ""
 
 #: ../../apps/web/src/components/docs/unlinked-mentions.tsx
-#~ msgid "Unlinked mentions"
-#~ msgstr ""
+msgid "Unlinked mentions"
+msgstr ""
 
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Unnamed passkey"
@@ -5996,6 +6033,10 @@ msgstr ""
 #: ../../apps/web/src/components/project-create-dialog.tsx
 #: ../../apps/web/src/components/project-settings/options.ts
 msgid "Viewer"
+msgstr ""
+
+#: ../../apps/web/src/routes/_app.settings.editor.tsx
+msgid "Vim keys in source mode"
 msgstr ""
 
 #: ../../apps/web/src/components/chat/dialogs.tsx
