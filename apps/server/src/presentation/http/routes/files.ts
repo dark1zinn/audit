@@ -32,7 +32,7 @@ import type { ServerServices } from "../services.ts"
 
 type RouteError = Conflict | Forbidden | NotFound | RateLimited | Unauthorized | ValidationError
 
-const json = (body: unknown, status: number): Response =>
+export const json = (body: unknown, status: number): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 
 const errorResponse = (error: RouteError): Response =>
@@ -42,7 +42,7 @@ const errorResponse = (error: RouteError): Response =>
  * Runs one route: resolves the session, provides the actor and client metadata, and answers domain
  * errors as JSON with their status.
  */
-const route = <E extends RouteError>(
+export const route = <E extends RouteError>(
   runtime: ManagedRuntime.ManagedRuntime<ServerServices, unknown>,
   c: Context<AppEnv>,
   span: string,
@@ -70,7 +70,7 @@ const route = <E extends RouteError>(
  * to disk as it streams in, and is removed when the scope closes. The limit counts the bytes
  * received, so a chunked upload, which carries no `Content-Length`, cannot slip past it.
  */
-const stageForm = (c: Context<AppEnv>, maxBytes: number, tooLarge: string) =>
+export const stageForm = (c: Context<AppEnv>, maxBytes: number, tooLarge: string) =>
   Effect.acquireRelease(
     Effect.gen(function* () {
       const config = yield* AppConfig
@@ -88,7 +88,7 @@ const stageForm = (c: Context<AppEnv>, maxBytes: number, tooLarge: string) =>
   )
 
 /** The staged `file` part, as the lazily read content the commands take. */
-const stagedFile = (form: StagedForm) =>
+export const stagedFile = (form: StagedForm) =>
   form.file === undefined
     ? Effect.fail(new ValidationError({ message: "Missing file", field: "file" }))
     : Effect.succeed({ name: form.file.name, content: Bun.file(form.file.path) })

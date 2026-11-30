@@ -39,7 +39,8 @@ const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
  * A link property: `[[Title]]` (any `#anchor` or `|alias` is ignored), optionally followed by the
  * lossless `<!--audit:link:<id>-->`, or the comment alone for a target the exporter could not see.
  */
-const LINK = /^(?:\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\])?(?:<!--audit:link:([0-9a-fA-F-]{36})-->)?$/
+const LINK =
+  /^(?:\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\])?(?:<!--audit:link:([0-9a-fA-F-]{36})-->)?$/
 
 const isLinkText = (value: string) => value.length > 0 && LINK.test(value)
 

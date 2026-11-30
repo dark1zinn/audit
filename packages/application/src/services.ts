@@ -39,6 +39,7 @@ import type { Transactions } from "./shared/transactions.ts"
 import type { TagStore } from "./tags/ports.ts"
 import type { TaskReads, TaskStore } from "./tasks/ports.ts"
 import type { TrailStore } from "./trail.ts"
+import type { VaultArchive, VaultImportStore } from "./vault/ports.ts"
 
 /** Every persistence port; the Postgres adapters' `PersistenceLive` provides them. */
 export type PersistencePorts =
@@ -81,6 +82,7 @@ export type PersistencePorts =
   | AiIndexStore
   | AiUpkeepStore
   | AiReads
+  | VaultImportStore
 
 /**
  * Every port the use cases may require. Entry points provide all of it from infrastructure
@@ -96,6 +98,7 @@ export type ApplicationServices =
   | Jobs
   | BlobStore
   | MediaProcessor
+  | VaultArchive
   | Mailer
   | PushTransport
   | AiModels

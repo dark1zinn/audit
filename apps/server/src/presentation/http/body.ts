@@ -1,6 +1,7 @@
 import { readdir, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { MAX_UPLOAD_LIMIT_MB } from "@audit/domain/identity/schema"
+import { VAULT_MAX_ZIP_BYTES } from "@audit/domain/docs/vault"
 import type { Context } from "hono"
 import type { AppEnv } from "./env.ts"
 
@@ -36,11 +37,13 @@ export const MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 
 /**
  * The server-wide request body cap (Bun's `maxRequestBodySize`): the largest upload any workspace
- * setting allows. Each route enforces its own, usually smaller, limit while it streams the body.
+ * setting allows, or a vault `.zip`. Each route enforces its own, usually smaller, limit while it
+ * streams the body.
  */
 export const MAX_REQUEST_BODY_BYTES = Math.max(
   JSON_BODY_LIMIT,
   MAX_UPLOAD_LIMIT_MB * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES,
+  VAULT_MAX_ZIP_BYTES + MULTIPART_OVERHEAD_BYTES,
 )
 
 /**

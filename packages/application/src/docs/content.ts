@@ -245,7 +245,7 @@ const slugOf = (title: string) => {
  * the exporter can see. A target they cannot see, or a deleted one, keeps the title stored in the
  * doc, which its readers already have, so nothing new is revealed.
  */
-const liveLinkText = (json: JsonNode) =>
+export const liveLinkText = (json: JsonNode) =>
   Effect.gen(function* () {
     const reads = yield* DocsReads
     const links = extractLinks(json)
@@ -346,8 +346,7 @@ const headingTitle = (json: JsonNode) => {
  * may read it, else the doc titled so (`visibleDocTitled`), else `null`.
  */
 export const visiblePropertyLink =
-  (placement: Placement) =>
-  (link: { readonly title: string; readonly id: string | null }) =>
+  (placement: Placement) => (link: { readonly title: string; readonly id: string | null }) =>
     Effect.gen(function* () {
       const authz = yield* Authz
       if (link.id !== null && (yield* authz.can("entity.read", link.id as EntityId))) {

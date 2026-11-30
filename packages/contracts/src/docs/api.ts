@@ -41,6 +41,7 @@ import {
   SetDocAliasesInput,
   UpdateDocCommentInput,
 } from "@audit/domain/docs/schema"
+import { VaultImport, VaultImportId } from "@audit/domain/docs/vault"
 
 const docParams = { params: { docId: DocId } }
 const projectParams = { params: { projectId: ProjectId } }
@@ -83,6 +84,17 @@ export const DocsApi = HttpApiGroup.make("docs")
     HttpApiEndpoint.post("import", "/api/docs/import", {
       payload: ImportMarkdownInput,
       success: ImportedDoc,
+      error: CommandErrors,
+    }),
+  )
+  .add(
+    /**
+     * A vault import the caller started (`POST /api/vault/import`): its progress and, once done,
+     * its report. Other people's imports are not found.
+     */
+    HttpApiEndpoint.get("vaultImport", "/api/vault/imports/:importId", {
+      params: { importId: VaultImportId },
+      success: VaultImport,
       error: CommandErrors,
     }),
   )

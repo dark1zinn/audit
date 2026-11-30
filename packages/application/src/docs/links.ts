@@ -162,7 +162,9 @@ export const visibleDocTitled = (title: string, placement: Placement) =>
   Effect.gen(function* () {
     if (title.length === 0) return undefined
     const reads = yield* DocsReads
-    const candidates = yield* reads.listVisibleDocsTitled(yield* CurrentActor, [title.toLowerCase()])
+    const candidates = yield* reads.listVisibleDocsTitled(yield* CurrentActor, [
+      title.toLowerCase(),
+    ])
     return closestTitled(candidates, title, placement)
   })
 

@@ -134,3 +134,47 @@ export const docAnchors = pgTable(
     check("doc_anchors_kind_check", sql`${t.kind} in ('heading', 'block')`),
   ],
 )
+
+export const vaultImportStatuses = ["queued", "running", "done", "failed"] as const
+export const vaultImportPhases = ["queued", "reading", "attachments", "notes", "done"] as const
+
+/**
+ * Obsidian vault imports: one row per uploaded `.zip`, read by the import job, which records its
+ * progress (`phase`, `done` of `total`) and, at the end, the report or the failure. Only the person
+ * who started an import reads it. `zip_key` names the uploaded zip in the blob store until the job
+ * has finished with it.
+ */
+export const vaultImports = pgTable(
+  "vault_imports",
+  {
+    id: id(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id")
+      .notNull()
+      .references(() => entities.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    zipKey: text("zip_key"),
+    status: text("status").notNull().$type<(typeof vaultImportStatuses)[number]>(),
+    phase: text("phase").notNull().$type<(typeof vaultImportPhases)[number]>(),
+    done: integer("done").notNull().default(0),
+    total: integer("total").notNull().default(0),
+    rootDocId: uuid("root_doc_id").references(() => docs.id, { onDelete: "set null" }),
+    report: jsonb("report").$type<Record<string, unknown>>(),
+    failure: text("failure"),
+    createdAt: createdAt(),
+    finishedAt: timestamptz("finished_at"),
+  },
+  (t) => [
+    index("vault_imports_created_by_idx").on(t.createdBy, t.createdAt),
+    check(
+      "vault_imports_status_check",
+      sql`${t.status} in ('queued', 'running', 'done', 'failed')`,
+    ),
+    check(
+      "vault_imports_phase_check",
+      sql`${t.phase} in ('queued', 'reading', 'attachments', 'notes', 'done')`,
+    ),
+  ],
+)

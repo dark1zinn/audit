@@ -8,6 +8,7 @@ import { AiConversationStoreLive } from "./ai/conversations.ts"
 import { AiIndexStoreLive } from "./ai/index-store.ts"
 import { AiProposalStoreLive } from "./ai/proposals.ts"
 import { AiReadsLive } from "./ai/reads.ts"
+import { VaultImportStoreLive } from "./vault.ts"
 import { AiUpkeepStoreLive } from "./ai/upkeep.ts"
 import { AiUsageStoreLive } from "./ai/usage.ts"
 import { AccessStoreLive } from "./authz.ts"
@@ -75,4 +76,5 @@ export const PersistenceLive = Layer.mergeAll(
   AiIndexStoreLive,
   AiUpkeepStoreLive,
   AiReadsLive,
+  VaultImportStoreLive,
 )

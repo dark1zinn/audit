@@ -4,6 +4,7 @@ import * as docComments from "@audit/application/docs/comments"
 import * as docDaily from "@audit/application/docs/daily"
 import { resolveDocLink } from "@audit/application/docs/link-resolve"
 import * as docQueries from "@audit/application/docs/queries"
+import { getVaultImport } from "@audit/application/vault/import"
 import { Effect } from "effect"
 import type { GroupHandlers } from "../contract/handlers.ts"
 import type { ServerServices } from "../services.ts"
@@ -14,6 +15,7 @@ export const docsHandlers: GroupHandlers<"docs", ServerServices> = {
   get: ({ params }) => docQueries.getDoc(params.docId),
   create: ({ payload }) => docCommands.createDoc.execute(payload),
   import: ({ payload }) => docCommands.importDoc.execute(payload),
+  vaultImport: ({ params }) => getVaultImport(params.importId),
   rename: ({ params, payload }) =>
     docCommands.renameDoc.execute({ docId: params.docId, ...payload }),
   setIcon: ({ params, payload }) =>

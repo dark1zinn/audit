@@ -54,8 +54,11 @@ interface Scope {
   readonly parentDocId: DocId | null
 }
 
-/** Resolves a doc's parent and checks the new placement is writable. */
-const scopeUnder = (parentId: EntityId) =>
+/**
+ * Resolves a doc's parent (a project, the space or a doc) and checks the new placement is
+ * writable: its project, and parent doc, of a doc placed under `parentId`.
+ */
+export const scopeUnder = (parentId: EntityId) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
     const entity = yield* store.findEntity(parentId)
