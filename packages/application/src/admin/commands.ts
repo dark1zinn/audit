@@ -7,6 +7,7 @@ import { ValidationError } from "@audit/domain/errors"
 import { defaultWorkspaceSettings, type WorkspaceSettings } from "@audit/domain/identity/schema"
 import {
   BrandingInput,
+  EditorSettingsInput,
   EmailTestInput,
   OrphanCleanupResult,
   RetentionInput,
@@ -138,6 +139,32 @@ export const updateRetention = Command.make("admin.updateRetention", {
           trailRetentionDays: input.trailRetentionDays,
           softDeleteRetentionDays: input.softDeleteRetentionDays,
         },
+      })
+      return input
+    }),
+})
+
+/**
+ * The workspace's editor switches. `WorkspaceUpdated` makes open clients refetch `Me`, so turning
+ * source mode off returns every open source-mode tab to live preview.
+ */
+export const updateEditor = Command.make("admin.updateEditor", {
+  input: EditorSettingsInput,
+  output: EditorSettingsInput,
+  authorize: () => requireSettings(),
+  run: (input) =>
+    Effect.gen(function* () {
+      yield* saveSettings({ editor: { sourceMode: input.sourceMode } }, {})
+      yield* record({
+        action: "workspace.editor_updated",
+        details: { sourceMode: input.sourceMode },
+      })
+      yield* emit({
+        _tag: "WorkspaceUpdated",
+        entityId: null,
+        projectId: null,
+        actorId: actorUserId(yield* CurrentActor),
+        version: null,
       })
       return input
     }),

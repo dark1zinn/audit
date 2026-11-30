@@ -1,0 +1,2 @@
+ALTER TABLE "user_profiles" ADD COLUMN "editor_source_mode" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "user_profiles" ADD COLUMN "editor_vim_keys" boolean DEFAULT false NOT NULL;

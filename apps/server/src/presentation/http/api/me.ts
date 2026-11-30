@@ -16,4 +16,13 @@ export const meHandlers: GroupHandlers<"me", ServerServices> = {
         Unauthorized: (e) => Effect.die(e),
       }),
     ),
+  updateEditor: ({ payload }) =>
+    identity.updateEditorPrefs.execute(payload).pipe(
+      Effect.andThen(identityQueries.getMe),
+      Effect.catchTags({
+        Forbidden: (e) => Effect.die(e),
+        NotFound: (e) => Effect.die(e),
+        Unauthorized: (e) => Effect.die(e),
+      }),
+    ),
 }

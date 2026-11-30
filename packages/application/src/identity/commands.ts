@@ -8,6 +8,7 @@ import {
   CreateInviteInput,
   CreateTeamInput,
   defaultWorkspaceSettings,
+  EditorPrefsInput,
   PasswordResetIssued,
   RemoveTeamMemberInput,
   SetTeamMemberInput,
@@ -480,6 +481,36 @@ export const updateProfile = Command.make("profile.updated", {
         projectId: null,
         actorId: userId,
         version: null,
+      })
+    }),
+})
+
+/**
+ * The signed-in person's own editor preferences. Stored even while the workspace has source mode
+ * off, so the opt-in holds once an admin turns it on; `vimKeys` only applies in source mode.
+ * No realtime event: nobody else sees these preferences.
+ */
+export const updateEditorPrefs = Command.make("profile.editor_updated", {
+  input: EditorPrefsInput,
+  output: Schema.Void,
+  authorize: () => Effect.void,
+  run: (input) =>
+    Effect.gen(function* () {
+      const store = yield* IdentityStore
+      const userId = yield* currentUserId
+      const before = yield* store.findProfile(userId)
+      if (before === undefined) return yield* new NotFound({ entity: "member", id: userId })
+      const changes = diff(
+        before,
+        { editorSourceMode: input.sourceMode, editorVimKeys: input.vimKeys },
+        ["editorSourceMode", "editorVimKeys"],
+      )
+      if (Object.keys(changes).length > 0) yield* store.updateEditorPrefs(userId, input)
+      yield* record({
+        action: "profile.editor_updated",
+        entityId: userId,
+        entityType: "user",
+        diff: changes,
       })
     }),
 })

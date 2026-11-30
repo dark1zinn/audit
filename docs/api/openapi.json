@@ -380,6 +380,9 @@
                         },
                         "membersCanInvite": {
                           "type": "boolean"
+                        },
+                        "editorSourceMode": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -387,8 +390,22 @@
                         "defaultLocale",
                         "defaultTheme",
                         "accentColor",
-                        "membersCanInvite"
+                        "membersCanInvite",
+                        "editorSourceMode"
                       ],
+                      "additionalProperties": false
+                    },
+                    "editor": {
+                      "type": "object",
+                      "properties": {
+                        "sourceMode": {
+                          "type": "boolean"
+                        },
+                        "vimKeys": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["sourceMode", "vimKeys"],
                       "additionalProperties": false
                     }
                   },
@@ -402,7 +419,8 @@
                     "locale",
                     "twoFactorEnabled",
                     "twoFactorRequired",
-                    "workspace"
+                    "workspace",
+                    "editor"
                   ],
                   "additionalProperties": false
                 }
@@ -513,6 +531,9 @@
                         },
                         "membersCanInvite": {
                           "type": "boolean"
+                        },
+                        "editorSourceMode": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -520,8 +541,22 @@
                         "defaultLocale",
                         "defaultTheme",
                         "accentColor",
-                        "membersCanInvite"
+                        "membersCanInvite",
+                        "editorSourceMode"
                       ],
+                      "additionalProperties": false
+                    },
+                    "editor": {
+                      "type": "object",
+                      "properties": {
+                        "sourceMode": {
+                          "type": "boolean"
+                        },
+                        "vimKeys": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["sourceMode", "vimKeys"],
                       "additionalProperties": false
                     }
                   },
@@ -535,7 +570,8 @@
                     "locale",
                     "twoFactorEnabled",
                     "twoFactorRequired",
-                    "workspace"
+                    "workspace",
+                    "editor"
                   ],
                   "additionalProperties": false
                 }
@@ -611,6 +647,197 @@
                     ]
                   }
                 },
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/me/editor": {
+      "patch": {
+        "tags": ["me"],
+        "operationId": "me.updateEditor",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Makes a signed-in retry safe: for 24 h the same key returns the first result instead of running again. Reusing it for a different request answers 422.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[\\x21-\\x7E]+$"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": ["owner", "admin", "member", "guest"]
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "locale": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["en", "pt-BR", "es"]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "twoFactorEnabled": {
+                      "type": "boolean"
+                    },
+                    "twoFactorRequired": {
+                      "type": "boolean"
+                    },
+                    "workspace": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "defaultLocale": {
+                          "type": "string",
+                          "enum": ["en", "pt-BR", "es"]
+                        },
+                        "defaultTheme": {
+                          "type": "string",
+                          "enum": ["light", "dark", "system"]
+                        },
+                        "accentColor": {
+                          "type": "string"
+                        },
+                        "membersCanInvite": {
+                          "type": "boolean"
+                        },
+                        "editorSourceMode": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "defaultLocale",
+                        "defaultTheme",
+                        "accentColor",
+                        "membersCanInvite",
+                        "editorSourceMode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "editor": {
+                      "type": "object",
+                      "properties": {
+                        "sourceMode": {
+                          "type": "boolean"
+                        },
+                        "vimKeys": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["sourceMode", "vimKeys"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "email",
+                    "displayName",
+                    "title",
+                    "role",
+                    "timezone",
+                    "locale",
+                    "twoFactorEnabled",
+                    "twoFactorRequired",
+                    "workspace",
+                    "editor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ValidationError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sourceMode": {
+                    "type": "boolean"
+                  },
+                  "vimKeys": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["sourceMode", "vimKeys"],
                 "additionalProperties": false
               }
             }
@@ -706,6 +933,16 @@
                         },
                         "breachedPasswordCheck": {
                           "type": "boolean"
+                        },
+                        "editor": {
+                          "type": "object",
+                          "properties": {
+                            "sourceMode": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": ["sourceMode"],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -872,6 +1109,16 @@
                         },
                         "breachedPasswordCheck": {
                           "type": "boolean"
+                        },
+                        "editor": {
+                          "type": "object",
+                          "properties": {
+                            "sourceMode": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": ["sourceMode"],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -1035,6 +1282,16 @@
                       },
                       "breachedPasswordCheck": {
                         "type": "boolean"
+                      },
+                      "editor": {
+                        "type": "object",
+                        "properties": {
+                          "sourceMode": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": ["sourceMode"],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -35894,6 +36151,89 @@
                   }
                 },
                 "required": ["trailRetentionDays", "softDeleteRetentionDays"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/admin/editor": {
+      "patch": {
+        "tags": ["admin"],
+        "operationId": "admin.updateEditor",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Makes a signed-in retry safe: for 24 h the same key returns the first result instead of running again. Reusing it for a different request answers 422.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[\\x21-\\x7E]+$"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ValidationError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sourceMode": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["sourceMode"],
                 "additionalProperties": false
               }
             }

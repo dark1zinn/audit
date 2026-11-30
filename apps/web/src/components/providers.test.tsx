@@ -27,7 +27,9 @@ const me = (locale: Me["locale"], defaultLocale: Me["workspace"]["defaultLocale"
     defaultTheme: "light",
     accentColor: "blue",
     membersCanInvite: true,
+    editorSourceMode: false,
   },
+  editor: { sourceMode: false, vimKeys: false },
 })
 
 /** Shows the locale the Lingui provider hands to the app. */

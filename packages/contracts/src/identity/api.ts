@@ -9,6 +9,7 @@ import {
   CreatedInvite,
   CreateInviteInput,
   CreateTeamInput,
+  EditorPrefsInput,
   Invite,
   InvitePreview,
   Me,
@@ -57,6 +58,13 @@ export const MeApi = HttpApiGroup.make("me")
   .add(
     HttpApiEndpoint.patch("updateProfile", "/api/me/profile", {
       payload: UpdateProfileInput,
+      success: Me,
+      error: [ValidationError, Conflict],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("updateEditor", "/api/me/editor", {
+      payload: EditorPrefsInput,
       success: Me,
       error: [ValidationError, Conflict],
     }),

@@ -118,6 +118,10 @@ export const userProfiles = pgTable(
     quietStart: text("quiet_start"),
     quietEnd: text("quiet_end"),
     locale: text("locale"),
+    /** Edit docs as Markdown when the workspace allows source mode; personal, never shown to others. */
+    editorSourceMode: boolean("editor_source_mode").notNull().default(false),
+    /** Vim keys in source mode. */
+    editorVimKeys: boolean("editor_vim_keys").notNull().default(false),
     avatarFileId: uuid("avatar_file_id"),
     icalTokenHash: text("ical_token_hash").unique(),
     lastSeenAt: timestamptz("last_seen_at"),

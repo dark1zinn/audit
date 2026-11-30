@@ -91,7 +91,9 @@ export const getMe = Effect.gen(function* () {
       defaultTheme: settings.defaultTheme,
       accentColor: settings.accentColor,
       membersCanInvite: settings.membersCanInvite,
+      editorSourceMode: settings.editor?.sourceMode === true,
     },
+    editor: { sourceMode: row.editorSourceMode, vimKeys: row.editorVimKeys },
   } satisfies Me
 })
 

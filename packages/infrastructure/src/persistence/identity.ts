@@ -243,6 +243,12 @@ export const IdentityStoreLive = Layer.effect(
           .set(changes)
           .where(eq(userProfiles.userId, userId))
           .pipe(Effect.asVoid, Effect.orDie),
+      updateEditorPrefs: (userId, prefs) =>
+        db
+          .update(userProfiles)
+          .set({ editorSourceMode: prefs.sourceMode, editorVimKeys: prefs.vimKeys })
+          .where(eq(userProfiles.userId, userId))
+          .pipe(Effect.asVoid, Effect.orDie),
       renameUser: (userId, name) =>
         Effect.gen(function* () {
           yield* db.update(user).set({ name }).where(eq(user.id, userId))
@@ -483,6 +489,8 @@ export const IdentityReadsLive = Layer.effect(
             timezone: userProfiles.timezone,
             locale: userProfiles.locale,
             role: workspaceMembers.role,
+            editorSourceMode: userProfiles.editorSourceMode,
+            editorVimKeys: userProfiles.editorVimKeys,
           })
           .from(user)
           .innerJoin(userProfiles, eq(userProfiles.userId, user.id))

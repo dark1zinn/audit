@@ -59,14 +59,15 @@ whether it is intact. Requires `trail.read`, which owners and admins have.
 
 Settings for the whole workspace:
 
-| Setting                                             | Values and limits                                |
-| --------------------------------------------------- | ------------------------------------------------ |
-| Name, accent color, default language, default theme | Default language `en`; theme `system` by default |
-| Two-factor policy                                   | `off`, `admins`, or `everyone`                   |
-| Members can invite                                  | Off by default                                   |
-| Session days                                        | 1–365 (default 30)                               |
-| Idle days                                           | 1–90 (default 7)                                 |
-| Trail retention days                                | 30–3650 (default 365)                            |
+| Setting                                             | Values and limits                                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Name, accent color, default language, default theme | Default language `en`; theme `system` by default                                                                   |
+| Two-factor policy                                   | `off`, `admins`, or `everyone`                                                                                     |
+| Members can invite                                  | Off by default                                                                                                     |
+| Session days                                        | 1–365 (default 30)                                                                                                 |
+| Idle days                                           | 1–90 (default 7)                                                                                                   |
+| Trail retention days                                | 30–3650 (default 365)                                                                                              |
+| Editor: source mode                                 | Off by default; when on, each person can opt in to Markdown source mode (and Vim keys) under **Settings → Editor** |
 
 ## Access
 

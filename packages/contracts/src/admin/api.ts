@@ -8,6 +8,7 @@ import {
   AccessPersonReview,
   AdminOverview,
   BrandingInput,
+  EditorSettingsInput,
   EmailStatus,
   EmailTestInput,
   MaintenanceQueued,
@@ -63,6 +64,12 @@ export const AdminApi = HttpApiGroup.make("admin")
   .add(
     HttpApiEndpoint.patch("updateRetention", "/api/admin/retention", {
       payload: RetentionInput,
+      error: [Forbidden, ValidationError, Conflict],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("updateEditor", "/api/admin/editor", {
+      payload: EditorSettingsInput,
       error: [Forbidden, ValidationError, Conflict],
     }),
   )

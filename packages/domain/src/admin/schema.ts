@@ -27,6 +27,10 @@ export const RetentionInput = Schema.Struct({
 })
 export type RetentionInput = typeof RetentionInput.Type
 
+/** The workspace's editor switches: `sourceMode` lets people who opt in edit docs as Markdown. */
+export const EditorSettingsInput = Schema.Struct({ sourceMode: Schema.Boolean })
+export type EditorSettingsInput = typeof EditorSettingsInput.Type
+
 /** Self sign-up, allowed by the workspace's sign-up policy. */
 export const SignupInput = Schema.Struct({
   name: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120))),

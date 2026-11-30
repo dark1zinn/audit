@@ -55,7 +55,9 @@ const makeMe = (): Me => ({
     defaultTheme: "system",
     accentColor: "#000000",
     membersCanInvite: false,
+    editorSourceMode: false,
   },
+  editor: { sourceMode: false, vimKeys: false },
 })
 
 const Probe = ({ target }: { readonly target: DocTarget }) => {
