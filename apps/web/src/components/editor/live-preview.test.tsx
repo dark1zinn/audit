@@ -432,23 +432,16 @@ const collabEditor = (ydoc: Y.Doc) => {
   return editor
 }
 
-const withId = (node: JsonNode, id: string): JsonNode => ({ ...node, attrs: { ...node.attrs, id } })
-
 describe("live preview with a second client", () => {
   test("revealing writes nothing; editing syntax syncs to the other client and undoes", async () => {
-    // Blocks already carry ids, as in a doc that has been edited before (a block getting its id
-    // goes into the same Yjs transaction, which is then left out of the undo history).
+    // Blocks without ids yet: the first edit also gives them ids, outside the undo history.
     const initial = doc(
-      withId(heading(2, "Plan"), "b1"),
-      withId(
-        paragraph(
-          text("bold", [{ type: "bold" }]),
-          text(" and "),
-          text("site", link("https://example.com")),
-        ),
-        "b2",
+      heading(2, "Plan"),
+      paragraph(
+        text("bold", [{ type: "bold" }]),
+        text(" and "),
+        text("site", link("https://example.com")),
       ),
-      withId({ type: "paragraph" }, "b3"),
     )
     const mine = jsonToYdoc(initial)
     const theirs = new Y.Doc()
@@ -494,10 +487,14 @@ describe("live preview with a second client", () => {
     expect(sent).toBeGreaterThan(0)
     expect(other.getJSON().content?.[1]?.content?.[0]?.marks).toBeUndefined()
     expect(other.state.selection.head).toBe(3)
+    // The ids follow the edit in a change of their own.
+    await act(() => Promise.resolve())
+    expect(other.getJSON().content?.[1]?.attrs?.["id"]).toMatch(/^[a-z0-9]{6}$/)
 
     act(() => {
       editor.commands.undo()
     })
     expect(other.getJSON().content?.[1]?.content?.[0]?.marks).toEqual([{ type: "bold" }])
+    expect(other.getJSON().content?.[1]?.attrs?.["id"]).toMatch(/^[a-z0-9]{6}$/)
   })
 })

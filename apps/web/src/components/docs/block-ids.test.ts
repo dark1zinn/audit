@@ -4,7 +4,7 @@ import { Editor, type JSONContent } from "@tiptap/core"
 import { Collaboration } from "@tiptap/extension-collaboration"
 import * as Y from "yjs"
 import type { JsonNode } from "@audit/editor/json"
-import { jsonToYdoc } from "@audit/editor/ydoc"
+import { jsonToYdoc, ydocToJson } from "@audit/editor/ydoc"
 
 // Dynamic: the Lingui macro mock in test/dom.ts must be installed before the import graph loads.
 const { baseExtensions } = await import("./editor-extensions.ts")
@@ -55,13 +55,15 @@ describe("block ids", () => {
     editor.destroy()
   })
 
-  test("an existing doc is not rewritten on load; the first local edit gives every block an id", () => {
+  test("an existing doc is not rewritten on load; the first local edit gives every block an id", async () => {
     const ydoc = jsonToYdoc(paragraphs("one", "two", "three"))
     const editor = docEditor(ydoc)
     expect(idsOf(editor.getJSON())).toEqual([null, null, null])
 
     editor.commands.setTextSelection(2)
     editor.commands.insertContent("x")
+    // Right after the edit, in a transaction of its own.
+    await Promise.resolve()
     const ids = idsOf(editor.getJSON())
     expect(ids).toHaveLength(3)
     expect(ids.every((id) => typeof id === "string")).toBe(true)
@@ -69,7 +71,29 @@ describe("block ids", () => {
     editor.destroy()
   })
 
-  test("ids stay as assigned when a remote edit arrives, and remote blocks are not given ids", () => {
+  test("the first local edit stays undoable, and undoing it keeps the ids it caused", async () => {
+    const ydoc = jsonToYdoc(paragraphs("one", "two"))
+    const other = new Y.Doc()
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(ydoc))
+    ydoc.on("update", (update: Uint8Array) => Y.applyUpdate(other, update))
+    const editor = docEditor(ydoc)
+    expect(idsOf(editor.getJSON())).toEqual([null, null])
+
+    editor.commands.setTextSelection(2)
+    editor.commands.insertContent("x")
+    await Promise.resolve()
+    const ids = idsOf(editor.getJSON())
+    expect(ids.every((id) => typeof id === "string")).toBe(true)
+    expect(ydocToJson(other).content?.[0]?.content?.[0]?.text).toBe("oxne")
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.getText()).toBe("one\n\ntwo")
+    expect(ydocToJson(other).content?.[0]?.content?.[0]?.text).toBe("one")
+    expect(idsOf(editor.getJSON())).toEqual(ids)
+    editor.destroy()
+  })
+
+  test("ids stay as assigned when a remote edit arrives, and remote blocks are not given ids", async () => {
     const local = new Y.Doc()
     const remote = new Y.Doc()
     local.on("update", (update: Uint8Array, origin: unknown) => {
@@ -80,6 +104,7 @@ describe("block ids", () => {
     })
     const editor = docEditor(local)
     editor.commands.insertContent("mine")
+    await Promise.resolve()
     const [mine] = idsOf(editor.getJSON())
     expect(mine).toMatch(/^[a-z0-9]{6}$/)
 
@@ -96,9 +121,11 @@ describe("block ids", () => {
     editor.destroy()
   })
 
-  test("a block pasted with an id the doc already has gets a new one", () => {
+  test("a block pasted with an id the doc already has gets a new one", async () => {
     const editor = docEditor(new Y.Doc())
     editor.commands.insertContent("original")
+    await Promise.resolve()
+    expect(idsOf(editor.getJSON())[0]).toMatch(/^[a-z0-9]{6}$/)
     const [original] = idsOf(editor.getJSON())
     editor.commands.insertContentAt(editor.state.doc.content.size, {
       type: "paragraph",

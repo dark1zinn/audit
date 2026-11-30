@@ -22,6 +22,7 @@ import { TaskList } from "@tiptap/extension-task-list"
 import { UniqueID } from "@tiptap/extension-unique-id"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state"
+import type { EditorView } from "@tiptap/pm/view"
 import StarterKit from "@tiptap/starter-kit"
 
 /** A user, team, task, doc, message, event or project, referenced inline by id. */
@@ -404,8 +405,10 @@ export const newBlockId = (): string => {
  * extension: a new block gets an id as it is created, and a split, pasted or duplicated block whose
  * id is already taken gets a new one. Ids are never generated for remote (Yjs) changes, so each id
  * is written once, by the client that made the block. Existing docs are not rewritten on load: the
- * first local edit gives every block without an id (and every duplicate) a fresh one. Editors that
- * must not write ids (task descriptions, chat) set `updateDocument: false`.
+ * first local edit gives every block without an id (and every duplicate) a fresh one, in a
+ * transaction of its own right after that edit and outside the undo history, so undoing the edit
+ * undoes only the edit and the ids stay. Editors that must not write ids (task descriptions, chat)
+ * set `updateDocument: false`.
  */
 export const BlockId = UniqueID.extend({
   name: "blockId",
@@ -462,19 +465,51 @@ export const BlockId = UniqueID.extend({
       return [...inserted.values()].filter(({ node }) => (counts.get(idOf(node)) ?? 0) > 1)
     }
 
+    /** Gives every block without an id (and every repeat) one, as its own non-history change. */
+    const sweepAll = (view: EditorView) => {
+      const blocks = unassigned(view.state.doc)
+      if (blocks.length === 0) return
+      const { tr } = view.state
+      for (const { node, pos } of blocks) {
+        tr.setNodeMarkup(pos, undefined, {
+          ...node.attrs,
+          [attributeName]: generateID({ node, pos }),
+        })
+      }
+      tr.setStoredMarks(view.state.storedMarks)
+      tr.setMeta("addToHistory", false)
+      view.dispatch(tr)
+    }
+
+    let current: EditorView | null = null
     const sweep = new Plugin({
       key: new PluginKey("blockIdSweep"),
+      view: (view) => {
+        current = view
+        return {
+          destroy: () => {
+            current = null
+          },
+        }
+      },
       appendTransaction: (transactions, oldState, newState) => {
         if (!transactions.some((transaction) => transaction.docChanged)) return null
         // Remote edits and the initial sync carry the ids their authors assigned.
         if (transactions.some((transaction) => transaction.getMeta("y-sync$") !== undefined)) {
           return null
         }
-        const first = storage.swept !== true
-        storage.swept = true
-        const blocks = first
-          ? unassigned(newState.doc)
-          : repeated(transactions, oldState.doc, newState.doc)
+        if (storage.swept !== true) {
+          storage.swept = true
+          // After the edit has been applied and recorded (Yjs reads the doc once the view has
+          // updated): appended here, the ids would share the edit's history entry, and marking
+          // them non-history would drop the edit from it too.
+          queueMicrotask(() => {
+            if (current !== null && !current.isDestroyed) sweepAll(current)
+          })
+          return null
+        }
+        // Pasted or inserted blocks repeating an id: part of the same change, undone with it.
+        const blocks = repeated(transactions, oldState.doc, newState.doc)
         if (blocks.length === 0) return null
         const { tr } = newState
         for (const { node, pos } of blocks) {
@@ -484,11 +519,21 @@ export const BlockId = UniqueID.extend({
           })
         }
         tr.setStoredMarks(newState.tr.storedMarks)
-        tr.setMeta("addToHistory", false)
         return tr
       },
     })
-    return [...plugins, sweep]
+    // Upstream gives the blocks an edit touches an id in the edit itself; before the first sweep
+    // those are old blocks, whose ids must not be undone with the edit, so the sweep gives them.
+    const held = plugins.map((plugin) => {
+      const append = plugin.spec.appendTransaction
+      if (append === undefined) return plugin
+      return new Plugin({
+        ...plugin.spec,
+        appendTransaction: (transactions, oldState, newState) =>
+          storage.swept === true ? append(transactions, oldState, newState) : null,
+      })
+    })
+    return [...held, sweep]
   },
 }).configure({ types: [...BLOCK_ID_TYPES], attributeName: "id", generateID: newBlockId })
 
