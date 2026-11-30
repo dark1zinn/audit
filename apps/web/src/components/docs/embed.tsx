@@ -1,12 +1,12 @@
 import { useLingui } from "@lingui/react/macro"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
+import { useRouter } from "@tanstack/react-router"
 import { Lock } from "lucide-react"
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 import type { EmbedContent } from "@audit/domain/docs/schema"
 import { EntityId, type TaskId } from "@audit/domain/ids"
 import { Schema } from "effect"
-import { docHref } from "../../lib/entity-links.ts"
+import { docAnchorHref, docHref } from "../../lib/entity-links.ts"
 import { useRealtimeScopes } from "../../lib/realtime.ts"
 import { EntityChip } from "../mentions/entity-chip.tsx"
 import { FileAttachmentCard, TaskEmbedCard } from "./nodes.tsx"
@@ -60,6 +60,7 @@ const Notice = ({ children }: { children: ReactNode }) => (
  */
 export function EmbedBlock({ targetType, targetId, anchor, title, renderDoc }: EmbedProps) {
   const { t } = useLingui()
+  const router = useRouter()
   const trail = useContext(EmbedTrailContext)
   const depth = trail.depth + 1
   const id = targetId !== null && isEntityId(targetId) ? targetId : null
@@ -104,12 +105,26 @@ export function EmbedBlock({ targetType, targetId, anchor, title, renderDoc }: E
       )
     case "DocEmbed": {
       const label = data.heading === null ? data.title : `${data.title} › ${data.heading}`
+      // The doc page scrolls to the anchor once it loads, as for wikilinks.
+      const href =
+        data.anchor === null
+          ? docHref(data.targetId, data.projectKey)
+          : docAnchorHref(data.targetId, data.projectKey, data.anchor)
       return (
         <div data-embed="" data-target-id={data.targetId}>
           <div data-embed-header="">
-            <Link to={docHref(data.targetId, data.projectKey)} className="rich-link">
+            <a
+              href={href}
+              className="rich-link"
+              onClick={(event) => {
+                // Modified clicks keep the browser's behaviour (new tab, new window).
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return
+                event.preventDefault()
+                void router.navigate({ href })
+              }}
+            >
               {label}
-            </Link>
+            </a>
           </div>
           {data.content === null ? (
             <p data-embed-notice="">{t`This section is no longer in the doc.`}</p>

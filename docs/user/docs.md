@@ -162,11 +162,11 @@ follows it up to the next heading of the same level) or one block. Tasks, events
 channels embed as cards, and an uploaded image (`![[photo.png]]` from an import) shows as the image.
 
 An embed shows the target as it is now: when someone edits the target, every open embed of it
-updates. The header links to the target. Each reader sees only what they may open: a document they
-cannot see, and one that does not exist or was deleted, both read **Restricted item**. Embeds inside
-embeds render three levels deep, then show a link instead; a document that embeds itself, directly
-or through another document, shows a notice rather than repeating. Embeds and their targets appear
-in the backlinks panel. Chat shows an embed as a link.
+updates. The header opens the target at the embedded heading or block. Each reader sees only what
+they may open: a document they cannot see, and one that does not exist or was deleted, both read
+**Restricted item**. Embeds inside embeds render three levels deep, then show a link instead; a
+document that embeds itself, directly or through another document, shows a notice rather than
+repeating. Embeds and their targets appear in the backlinks panel. Chat shows an embed as a link.
 
 ## Organizing
 

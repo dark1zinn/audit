@@ -1,6 +1,6 @@
 import "../../../test/dom.ts"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { cleanup, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, waitFor } from "@testing-library/react"
 import type { EmbedContent, EmbedTarget } from "@audit/domain/docs/schema"
 import type { DocId, EntityId } from "@audit/domain/ids"
 import type { JsonNode } from "@audit/editor/json"
@@ -178,5 +178,17 @@ describe("embeds", () => {
     expect(img.getAttribute("src")).toBe(`/files/${image}`)
     const link = await view.findByRole("link", { name: "report.pdf" })
     expect(link.getAttribute("href")).toBe(`/files/${pdf}`)
+  })
+
+  test("the header of a section or block embed opens the target at that anchor", async () => {
+    docs[B] = { title: "Runbook", content: doc(paragraph("Restart the queue")) }
+    const view = await renderWithProviders(
+      <RichText doc={doc(embed(B, "Runbook", "^b-restart"))} />,
+    )
+    const link = await view.findByRole("link", { name: "Runbook" })
+    expect(link.getAttribute("href")).toBe(`/docs/${B}?anchor=b-restart`)
+    fireEvent.click(link)
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/docs/${B}`))
+    expect(view.router.state.location.search).toEqual({ anchor: "b-restart" })
   })
 })

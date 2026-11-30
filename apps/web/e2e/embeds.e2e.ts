@@ -67,9 +67,10 @@ test("a heading section embedded in another doc shows edits made in the target",
     const embed = sourceEditor.locator("[data-embed]").first()
     await expect(embed).toContainText("First draft")
     await expect(embed).not.toContainText("Not embedded")
+    // The header opens the target at the embedded heading.
     await expect(embed.getByRole("link", { name: `${target.title} › Plan` })).toHaveAttribute(
       "href",
-      `/p/${key}/docs/${target.id}`,
+      new RegExp(`^/p/${key}/docs/${target.id}\\?anchor=[\\w-]+$`),
     )
 
     // An edit in the target shows up in the open embed, without reloading.
