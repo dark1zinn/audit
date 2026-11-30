@@ -1,5 +1,23 @@
 # @audit/server
 
+## 2.0.1
+
+### Patch Changes
+
+- 062331b: Deleting a project, calendar or event, turning off the calendar feed, and bulk-deleting tasks now always finish what follows: leaving the deleted project, closing the dialog, hiding the feed link and clearing the task selection. Before, these were sometimes skipped when the list refreshed first.
+- 24b3716: The calendar no longer draws an empty board and then rebuilds it when your calendars arrive; it appears once, with its calendars and events.
+- 80ccff5: Deleting the document you have open now always takes you back to its parent, instead of sometimes leaving you on the deleted document's error page.
+- aaae8ec: Responses now carry `Strict-Transport-Security: max-age=31536000; includeSubDomains` when `AUDIT_URL` starts with `https://` (never on plain HTTP). Set `HSTS=false` when your reverse proxy already sets it, or when a subdomain must stay reachable over plain HTTP.
+- 135615f: The Coolify template (`deploy/coolify.yml`) now pulls the signed release image `ghcr.io/dark1zinn/audit:2` instead of building on the server; set `AUDIT_IMAGE_TAG` to pin a release. `deploy/coolify.build.yml` keeps the build-from-source setup.
+- 77c623c: Owners and admins can open a member's private channels from **Members → Open private channel** (read-only, recorded in the audit log); the list never includes direct messages, which stay private to their participants. The notification settings notice now says so.
+- 40e98a8: A comment's highlight in a document now stays on its text while you type or delete before it, instead of lagging one keystroke behind.
+- a07d902: The `/` menu in documents keeps the highlighted command while you keep typing, as long as it still matches, and no longer flashes "No matches" while the list updates.
+- @audit/application@2.0.1
+  - @audit/contracts@2.0.1
+  - @audit/db@2.0.1
+  - @audit/domain@2.0.1
+  - @audit/infrastructure@2.0.1
+
 ## 2.0.0
 
 ### Major Changes
