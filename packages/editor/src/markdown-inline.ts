@@ -265,13 +265,11 @@ export const parseTarget = (
   if (type === "user" || (type === undefined && target.startsWith("@"))) {
     targetType = "user"
     title = unescapeRaw(target.startsWith("@") ? target.slice(1) : target)
-  } else if (
-    type === "channel" ||
-    (type === undefined && target.startsWith("#") && !target.startsWith("#^"))
-  ) {
+  } else if (type === "channel" || (type === undefined && target.startsWith("~"))) {
     targetType = "channel"
-    title = unescapeRaw(target.startsWith("#") ? target.slice(1) : target)
+    title = unescapeRaw(target.startsWith("~") ? target.slice(1) : target)
   } else {
+    // `[[#Heading]]` and `[[#^id]]` (no title) link to a heading or block of the same doc.
     title = ""
     visibleAnchor(target)
     targetType = type ?? (TASK_KEY.test(title) ? "task" : FILE_NAME.test(title) ? "file" : "doc")
@@ -745,6 +743,8 @@ export interface InlineWriter {
   readonly singleLine: boolean
   readonly resolveTitle: (targetType: string, targetId: string | null, title: string) => string
   readonly resolveAnchor: (targetType: string, targetId: string | null, anchor: string) => string
+  /** The exported doc's id; portable links to it are same-note links, `[[#anchor]]`. */
+  readonly selfId: string | null
 }
 
 type Piece =
@@ -798,12 +798,20 @@ export const writeTarget = (node: JsonNode, writer: InlineWriter, withAlias: boo
   const anchor = typeof attrs.anchor === "string" ? attrs.anchor : null
   const stored = typeof attrs.title === "string" ? attrs.title : ""
   // Lossless import reads the title back from the visible text, so it stays the stored one.
-  const title = writer.lossless ? stored : writer.resolveTitle(targetType, targetId, stored)
+  // Portable output writes a link into the exported doc itself as a same-note `[[#anchor]]`.
+  const self =
+    !writer.lossless && targetId !== null && targetId === writer.selfId && anchor !== null
+  const title = writer.lossless
+    ? stored
+    : self
+      ? ""
+      : writer.resolveTitle(targetType, targetId, stored)
   let visible: string
   if (targetType === "user") visible = `@${escapeRaw(title)}`
-  else if (targetType === "channel") visible = `#${escapeRaw(title)}`
+  else if (targetType === "channel") visible = `~${escapeRaw(title)}`
   else {
-    visible = `${title.startsWith("@") ? "\\" : ""}${escapeRaw(title)}`
+    // A leading `@` or `~` would read as a person or a channel.
+    visible = `${/^[@~]/.test(title) ? "\\" : ""}${escapeRaw(title)}`
     if (anchor !== null) {
       const shown = anchor.startsWith("^")
         ? anchor

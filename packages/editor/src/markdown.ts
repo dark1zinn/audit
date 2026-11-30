@@ -50,6 +50,8 @@ export interface MarkdownExportOptions {
   ) => string | null | undefined
   /** Block ids portable export writes as `^id` (the ones something links to). Lossless writes all. */
   readonly blockIds?: ReadonlySet<string>
+  /** The exported doc's id: portable links into it are written as same-note links, `[[#…]]`. */
+  readonly docId?: string
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -905,6 +907,7 @@ export const jsonToMarkdown = (json: JsonNode, options: MarkdownExportOptions = 
       targetId === null ? title : (options.resolveTitle?.({ targetType, targetId }) ?? title),
     resolveAnchor: (targetType, targetId, anchor) =>
       options.resolveAnchor?.({ targetType, targetId, anchor }) ?? anchor,
+    selfId: options.docId ?? null,
     idOf: (node) => {
       const id = attr(node, "id")
       return typeof id === "string" && id.length > 0 && (lossless || blockIds.has(id)) ? id : null

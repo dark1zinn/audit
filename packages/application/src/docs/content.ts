@@ -25,7 +25,7 @@ import { cleanRichDoc, droppedContent } from "../rich-text.ts"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, touchEntity } from "../entities.ts"
-import { resolveLinkTitles, syncDocLinks, vetLinkTargets } from "./links.ts"
+import { resolveLinkTitles, resolveSameNoteLinks, syncDocLinks, vetLinkTargets } from "./links.ts"
 import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
@@ -83,11 +83,14 @@ const readClientState = (state: Uint8Array) =>
     return decoded.json
   })
 
-/** Content as stored: sanitized, with every target id the actor may not see treated as missing. */
-const storedContent = (docId: DocId | null, raw: unknown) =>
+/**
+ * Content as stored: sanitized, with every target id the actor may not see treated as missing and
+ * same-note links (`[[#Heading]]`, from pasted or AI-written Markdown) pointing at the doc itself.
+ */
+const storedContent = (docId: DocId, raw: unknown) =>
   Effect.gen(function* () {
     const cleaned = yield* cleanRichDoc(raw, "content", "doc")
-    return { cleaned, json: yield* vetLinkTargets(docId, cleaned) }
+    return { cleaned, json: resolveSameNoteLinks(docId, yield* vetLinkTargets(docId, cleaned)) }
   })
 
 /**
@@ -284,7 +287,8 @@ const headingTitle = (json: JsonNode) => {
  * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
  * the transaction), owned by its importer like a created doc. Target ids carried by the Markdown
  * are kept only when the importer may see them; unresolved doc links resolve by title among the
- * docs the importer may see. Returns the new doc id.
+ * docs the importer may see, and same-note links (`[[#Heading]]`) to the new doc. Returns the new
+ * doc id.
  */
 export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, createdBy: UserId) =>
   Effect.gen(function* () {
@@ -303,18 +307,20 @@ export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, cre
       parentId: input.parentId as EntityId,
       projectId: placement.projectId,
     })
+    // Same-note links need the new doc's id; they leave the text unchanged.
+    const stored = resolveSameNoteLinks(id, json)
     yield* store.insertDoc({
       id,
       parentDocId: placement.parentDocId,
       projectId: placement.projectId,
       position: yield* positionAmong(input.parentId as EntityId, undefined),
-      ydoc: jsonToState(json),
-      content: json as Record<string, unknown>,
+      ydoc: jsonToState(stored),
+      content: stored as Record<string, unknown>,
       contentText: text,
       lastEditedBy: createdBy,
       lastEditedAt: new Date(),
       ownerUserId: createdBy,
     })
-    yield* syncDocLinks(id, json)
+    yield* syncDocLinks(id, stored)
     return id
   })

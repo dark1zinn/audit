@@ -296,6 +296,37 @@ describe("doc links and anchors", () => {
     ])
   })
 
+  test("same-note links import and save as links to the doc itself, with no reference row", async () => {
+    const imported = await runAs(
+      database,
+      owner.actor,
+    )(
+      importDoc.execute({
+        parentId: spaceId,
+        title: "Same note",
+        markdown: "## Goals ^g1\n\nSee [[#Goals]] and [[#^p1|that]].\n\nThis. ^p1\n",
+      }),
+    )
+    const id = imported.id as DocId
+    expect(
+      (await storedLinks(id)).map((node) => [node["targetId"], node["title"], node["anchor"]]),
+    ).toEqual([
+      [id, "", "g1"],
+      [id, "", "^p1"],
+    ])
+    expect(await referencesFrom(id)).toEqual([])
+
+    const pasted = await newDoc(owner, "Pasted")
+    await save(owner, pasted, [
+      heading("h1", "Intro"),
+      paragraph(text("Back to "), wikilink({ targetId: null, title: "", anchor: "Intro" })),
+    ])
+    expect((await storedLinks(pasted)).map((node) => [node["targetId"], node["anchor"]])).toEqual([
+      [pasted, "h1"],
+    ])
+    expect(await referencesFrom(pasted)).toEqual([])
+  })
+
   test("anchor autocomplete answers a doc the caller cannot read exactly like a missing doc", async () => {
     const secretDoc = await newDoc(owner, "Reorg")
     await save(owner, secretDoc, [heading("who1", "Who leaves")])

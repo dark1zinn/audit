@@ -51,7 +51,8 @@ export const syncDocLinks = (docId: DocId, json: JsonNode) =>
         snippet: mention.snippet,
       })),
     )
-    const links = extractLinks(json)
+    // Links into the doc itself (same-note `[[#…]]`) name no other entity: no reference row.
+    const links = extractLinks(json).filter((link) => link.targetId !== docId)
     for (const kind of ["wikilink", "embed"] as const) {
       yield* syncReferences(
         docId,
@@ -68,6 +69,23 @@ export const syncDocLinks = (docId: DocId, json: JsonNode) =>
     }
     yield* syncAnchors(docId, extractAnchors(json))
   })
+
+/**
+ * Same-note links (`[[#Heading]]`, `[[#^id]]`: no target and no title) become links to `docId`,
+ * the doc they sit in; an anchor naming one of its headings by text becomes that heading's id.
+ * Returns `json` itself when there are none.
+ */
+export const resolveSameNoteLinks = (docId: DocId, json: JsonNode): JsonNode => {
+  const anchors = extractAnchors(json)
+  return mapLinks(json, (target) =>
+    target.targetType === "doc" &&
+    target.targetId === null &&
+    target.title.length === 0 &&
+    target.anchor !== null
+      ? { ...target, targetId: docId, anchor: headingAnchor(target.anchor, anchors) }
+      : target,
+  )
+}
 
 /**
  * Content with every target id the actor may not see treated as missing: a wikilink or embed to

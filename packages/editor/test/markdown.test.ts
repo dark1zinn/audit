@@ -243,7 +243,9 @@ describe("math", () => {
 
 describe("wikilinks and embeds", () => {
   test("portable forms read as unresolved links of the implied type", () => {
-    expect(inline("[[Plan#Goals|the plan]] [[ENG-142]] [[@ada]] [[#general]] [[#^abc]]")).toEqual([
+    expect(
+      inline("[[Plan#Goals|the plan]] [[ENG-142]] [[@ada]] [[~general]] [[#Intro]] [[#^abc]]"),
+    ).toEqual([
       wikilink({ title: "Plan", anchor: "Goals", alias: "the plan" }),
       text(" "),
       wikilink({ targetType: "task", title: "ENG-142" }),
@@ -252,8 +254,39 @@ describe("wikilinks and embeds", () => {
       text(" "),
       wikilink({ targetType: "channel", title: "general" }),
       text(" "),
+      wikilink({ title: "", anchor: "Intro" }),
+      text(" "),
       wikilink({ title: "", anchor: "^abc" }),
     ])
+  })
+
+  test("channels are written [[~name]]; titles starting with @ or ~ are escaped", () => {
+    const json = doc(
+      para(
+        wikilink({ targetType: "channel", title: "general" }),
+        text(" "),
+        wikilink({ title: "~home" }),
+        text(" "),
+        wikilink({ title: "@me" }),
+      ),
+    )
+    expect(roundTrips(json, "portable")).toBe("[[~general]] [[\\~home]] [[\\@me]]\n")
+  })
+
+  test("portable export writes links into the exported doc as same-note links", () => {
+    const json = doc(
+      para(
+        wikilink({ targetId: ID, title: "This doc", anchor: "h-1" }),
+        text(" "),
+        wikilink({ targetId: ID, title: "This doc", anchor: "^b1" }),
+      ),
+    )
+    expect(
+      jsonToMarkdown(json, { docId: ID, resolveAnchor: ({ anchor }) => `Heading ${anchor}` }),
+    ).toBe("[[#Heading h-1]] [[#^b1]]\n")
+    expect(jsonToMarkdown(json, { docId: ID, mode: "lossless" })).toBe(
+      `[[This doc#h-1]]<!--audit:doc:${ID}#h-1--> [[This doc#^b1]]<!--audit:doc:${ID}#%5Eb1-->\n`,
+    )
   })
 
   test("lossless export adds the id and anchor in a comment", () => {
