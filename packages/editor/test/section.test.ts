@@ -37,7 +37,7 @@ const doc: JsonNode = {
 }
 
 test("no anchor is the whole doc", () => {
-  expect(sliceSection(doc, null)).toEqual({ type: "doc", content: doc.content })
+  expect(sliceSection(doc, null)).toEqual({ type: "doc", content: doc.content ?? [] })
 })
 
 test("a heading takes the blocks up to the next heading of the same or a higher level", () => {
