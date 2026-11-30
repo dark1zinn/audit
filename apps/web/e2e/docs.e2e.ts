@@ -149,7 +149,7 @@ test("an owner deletes a doc a member created inside a project", async ({ page, 
   await expect(page).not.toHaveURL(new RegExp(memberDocId))
 })
 
-test("typing [[ links another doc, and the chip navigates and offers Open", async ({ page }) => {
+test("typing [[ links another doc, and the chip opens it", async ({ page }) => {
   const project = await createProject(page)
   const target = await createDoc(page, project.id, unique("Linked target"))
   const source = await createDoc(page, project.id, unique("Linking source"))
@@ -160,20 +160,15 @@ test("typing [[ links another doc, and the chip navigates and offers Open", asyn
   await editor.click()
   await page.keyboard.type("See [[Linked target")
   await page
-    .locator('[aria-label="Mention"]')
-    .getByText(target.title, { exact: false })
+    .getByRole("list", { name: "Link", exact: true })
+    .getByRole("button", { name: target.title })
     .first()
     .click()
 
-  const chip = editor.locator("a", { hasText: target.title }).first()
+  const chip = editor.locator("a[data-link-chip]", { hasText: target.title }).first()
   await expect(chip).toBeVisible()
-
-  await chip.click({ button: "right" })
-  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible()
-  await page.keyboard.press("Escape")
-
   await chip.click()
-  await expect(page).toHaveURL(new RegExp(target.id))
+  await expect(page).toHaveURL(new RegExp(`/p/${project.key}/docs/${target.id}$`))
 })
 
 test("a heading shows in the outline and clicking it scrolls to it", async ({ page }) => {
