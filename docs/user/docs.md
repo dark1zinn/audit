@@ -59,6 +59,29 @@ cursor is in. A folded heading hides everything up to the next heading of the sa
 level. Folds are yours alone: they are remembered on this device for each document, reading mode
 keeps them, and nobody else's view changes.
 
+### Live preview
+
+In a document, the line holding the cursor shows its Markdown around the formatting, as in
+Obsidian: `**` around bold, `*` italic, `~~` strike, `==` highlight, `<u>` underline, backticks
+around code, `[text](url)` around links, `#`s before a heading, `>` before a quote, `[[Title|alias]]`
+around wikilinks and `$` around formulas. The syntax hides again when the cursor leaves the line or
+the editor loses focus. It is only drawn for you: nothing is saved and other people editing the
+document do not see it.
+
+Edit the syntax as text with the keyboard:
+
+- **← / →** step over a marker, so the cursor can sit just inside or just outside the formatting
+  (`**bold|**` or `**bold**|`) and typing continues on that side.
+- **Backspace** just after a marker, or **Delete** just before one, removes the formatting (both
+  of its markers). At the start of a heading, Backspace removes one `#` (the last one turns the
+  heading into a paragraph); at the start of a quoted line, it takes the line out of the quote.
+- Stepping into a link's `(url)`, or into a wikilink, opens its source in a small field (clicking
+  the address or the `[[ ]]` does the same). Arrowing past either end or Enter saves it, Escape
+  cancels. An empty address removes the link, an unsafe one is refused. In a wikilink, changing
+  only the alias or heading keeps the linked item; a different title becomes an unresolved link to
+  that title, and an empty source removes the link.
+- A formula is edited as above: → selects it, then Enter opens its TeX.
+
 ### Source mode
 
 Source mode edits a document as plain Markdown in a code editor, with syntax highlighting, `[[`
