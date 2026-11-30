@@ -6,6 +6,7 @@ import {
   setDocRestricted,
 } from "@audit/application/docs/commands"
 import { exportDoc, saveDocContent } from "@audit/application/docs/content"
+import { openDailyNote } from "@audit/application/docs/daily"
 import { EventBus } from "@audit/application/shared/event-bus"
 import { CurrentActor } from "@audit/domain/actor"
 import type { DomainEvent } from "@audit/domain/events"
@@ -272,6 +273,18 @@ describe("tag changes and other content writers", () => {
     )
     expect(published.filter((event) => event._tag === "TagsChanged")).toEqual([
       { _tag: "TagsChanged", entityId: task.id, projectId, actorId: null, version: null },
+    ])
+  })
+
+  test("a daily note made from the template stores its anchors like any saved content", async () => {
+    const note = await runAs(database, member.actor)(openDailyNote({ date: "2026-03-04" }))
+    const anchors = await database.superuser<Array<{ kind: string; text: string }>>`
+      select kind, text from doc_anchors where doc_id = ${note.id} order by position`
+    expect(anchors.map((row) => [row.kind, row.text])).toEqual([
+      ["heading", "2026-03-04"],
+      ["heading", "Focus"],
+      ["heading", "Notes"],
+      ["heading", "Log"],
     ])
   })
 })

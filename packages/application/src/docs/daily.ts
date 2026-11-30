@@ -13,6 +13,8 @@ import {
 import type { DocChanged } from "@audit/domain/events"
 import { Forbidden } from "@audit/domain/errors"
 import { DocId, type EntityId, ProjectId, type UserId } from "@audit/domain/ids"
+import { newBlockId } from "@audit/editor/extensions"
+import type { JsonNode } from "@audit/editor/json"
 import { jsonToText } from "@audit/editor/text"
 import { applyTemplateVars, clockVars } from "@audit/editor/template-vars"
 import { DAILY_NOTE } from "@audit/editor/templates"
@@ -25,6 +27,7 @@ import { createEntity, lockEntity } from "../entities.ts"
 import { assertWritable } from "../projects/read.ts"
 import { diff, emit, record } from "../trail.ts"
 import { type DailyScope, type DocRow, DocsReads, DocsStore } from "./ports.ts"
+import { syncDocLinks } from "./links.ts"
 import { loadDoc, positionAmong, toNode } from "./read.ts"
 
 const FOLDER_TITLE = "Daily notes"
@@ -95,8 +98,19 @@ const createDailyDoc = (args: {
         grantedBy: args.userId,
       })
     }
+    // Content stored here bypasses the editor save, so its links, anchors and tags sync here.
+    if (args.content !== null) yield* syncDocLinks(id, args.content as JsonNode)
     return yield* loadDoc(id)
   })
+
+/** The template with an id on every heading, so a new note's sections are link targets at once. */
+const withHeadingIds = (node: JsonNode): JsonNode => ({
+  ...node,
+  ...(node.type === "heading" && typeof node.attrs?.id !== "string"
+    ? { attrs: { ...node.attrs, id: newBlockId() } }
+    : {}),
+  ...(node.content === undefined ? {} : { content: node.content.map(withHeadingIds) }),
+})
 
 /** Creates the daily note of `date` (see `openDailyNote`, which callers use). */
 export const createDailyNote = Command.make("doc.daily.create", {
@@ -161,11 +175,13 @@ export const createDailyNote = Command.make("doc.daily.create", {
       }
 
       const timezone = yield* reads.findTimezone(userId)
-      const content = applyTemplateVars(DAILY_NOTE, {
-        title: input.date,
-        date: input.date,
-        time: clockVars(new Date(), timezone).time,
-      }) as Record<string, unknown>
+      const content = withHeadingIds(
+        applyTemplateVars(DAILY_NOTE, {
+          title: input.date,
+          date: input.date,
+          time: clockVars(new Date(), timezone).time,
+        }),
+      ) as Record<string, unknown>
       const note = yield* createDailyDoc({
         scope,
         parentId: folder.id,
