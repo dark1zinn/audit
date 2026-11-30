@@ -3,9 +3,10 @@ import { createDoc, setDocRestricted } from "@audit/application/docs/commands"
 import { saveDocContent } from "@audit/application/docs/content"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
+import { search, switchDocs } from "@audit/application/search/queries"
 import { suggestTags, taggedItems, tagTree } from "@audit/application/tags/tags"
 import { createTask, deleteTask, updateTask } from "@audit/application/tasks/commands"
-import { taskDetail } from "@audit/application/tasks/queries"
+import { boardView, listTasks, taskDetail } from "@audit/application/tasks/queries"
 import { WORKSPACE_SPACE_ID } from "@audit/domain/docs/schema"
 import type { BoardId, DocId, EntityId, ProjectId, TaskId } from "@audit/domain/ids"
 import type { JsonNode } from "@audit/editor/json"
@@ -16,6 +17,7 @@ import { addPerson, type Person, runAs, setupWorkspace } from "@audit/testkit/fi
 let database: TestDatabase
 let owner: Person
 let member: Person
+let projectId: ProjectId
 let boardId: BoardId
 let hiddenBoardId: BoardId
 
@@ -69,7 +71,8 @@ beforeAll(async () => {
   member = await addPerson(database, owner, "Mia", "member")
   const as = runAs(database, owner.actor)
   const project = await as(createProject.execute({ key: "TAG", name: "Tagged" }))
-  boardId = (await as(defaultBoardId(project.id as ProjectId))) as BoardId
+  projectId = project.id as ProjectId
+  boardId = (await as(defaultBoardId(projectId))) as BoardId
   const hidden = await as(
     createProject.execute({ key: "HID", name: "Hidden", visibility: "restricted" }),
   )
@@ -149,6 +152,26 @@ describe("task tags: the description's #tags and the tag field are one set", () 
     expect(await tagsOf(task.id)).toEqual([])
   })
 
+  test("list and board filters keep tasks carrying a tag or a tag nested under it", async () => {
+    const as = runAs(database, owner.actor)
+    const a = await as(createTask.execute({ boardId, title: "Filter A", tags: ["area/sub"] }))
+    const b = await as(createTask.execute({ boardId, title: "Filter B", tags: ["area"] }))
+    await as(createTask.execute({ boardId, title: "Filter C", tags: ["areas"] }))
+    const titles = (groups: ReadonlyArray<{ tasks: ReadonlyArray<{ title: string }> }>) =>
+      groups.flatMap((group) => group.tasks.map((card) => card.title)).toSorted()
+
+    const byField = await as(listTasks(projectId, { tag: "area" }))
+    expect(titles(byField.groups)).toEqual(["Filter A", "Filter B"])
+    const byText = await as(listTasks(projectId, { text: "tag:area/sub" }))
+    expect(titles(byText.groups)).toEqual(["Filter A"])
+    const both = await as(listTasks(projectId, { text: "Filter tag:area" }))
+    expect(titles(both.groups)).toEqual(["Filter A", "Filter B"])
+
+    const board = await as(boardView(boardId, { tag: "area/sub" }))
+    expect(board.columns.flatMap((column) => column.tasks.map((card) => card.id))).toEqual([a.id])
+    expect(board.columns.reduce((sum, column) => sum + column.taskCount, 0)).toBe(1)
+    expect(b.tags).toEqual(["area"])
+  })
 })
 
 describe("tag reads only count and list what the viewer can see", () => {
@@ -218,5 +241,19 @@ describe("tag reads only count and list what the viewer can see", () => {
     ])
   })
 
-})
+  test("tag: in search and the quick switcher finds only visible tagged items", async () => {
+    const hits = await runAs(database, member.actor)(search({ q: "tag:plan" }))
+    expect(hits.hits.map((hit) => hit.entityId).toSorted()).toEqual([openDoc, openTask].toSorted())
+    const ownerHits = await runAs(database, owner.actor)(search({ q: "Acquisition tag:merger" }))
+    expect(ownerHits.hits.map((hit) => hit.title)).toEqual(["Acquisition"])
+    expect((await runAs(database, member.actor)(search({ q: "tag:merger" }))).hits).toEqual([])
+
+    const switched = await runAs(database, member.actor)(switchDocs({ q: "tag:plan" }))
+    expect(switched.map((hit) => hit.docId)).toEqual([openDoc])
+    const narrowed = await runAs(database, owner.actor)(switchDocs({ q: "visible tag:plan/open" }))
+    expect(narrowed.map((hit) => hit.docId)).toEqual([openDoc])
+    expect(await runAs(database, owner.actor)(switchDocs({ q: "acquisition tag:plan/open" }))).toEqual(
+      [],
+    )
+  })
 })

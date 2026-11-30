@@ -4,6 +4,7 @@
  */
 import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import { ValidationError } from "@audit/domain/errors"
+import { parseTagQuery } from "@audit/domain/tags/schema"
 import type { TaskCard, TaskFilter } from "@audit/domain/tasks/schema"
 import { Effect } from "effect"
 import { type TaskRow, type TaskRowFilter, TaskReads } from "./ports.ts"
@@ -22,10 +23,12 @@ export const filterConditions = (filter: TaskFilter) =>
   Effect.gen(function* () {
     const actor = yield* CurrentActor
     const me = actorUserId(actor)
-    const text = filter.text?.trim()
+    const { text, tags: named } = parseTagQuery(filter.text ?? "")
+    const tags = [...new Set([...(filter.tag === undefined ? [] : [filter.tag]), ...named])]
     const conditions: TaskRowFilter = {
       ...(filter.assigneeId === undefined ? {} : { assigneeId: filter.assigneeId }),
       ...(filter.labelId === undefined ? {} : { labelId: filter.labelId }),
+      ...(tags.length === 0 ? {} : { tags }),
       ...(filter.priority === undefined ? {} : { priority: filter.priority }),
       ...(filter.category === undefined ? {} : { category: filter.category }),
       ...(filter.dueAfter === undefined
@@ -34,7 +37,7 @@ export const filterConditions = (filter: TaskFilter) =>
       ...(filter.dueBefore === undefined
         ? {}
         : { dueBefore: yield* parseDate("dueBefore", filter.dueBefore) }),
-      ...(text === undefined || text === "" ? {} : { titleContains: text }),
+      ...(text === "" ? {} : { titleContains: text }),
       ...(filter.mentionsMe === true && me !== null ? { mentioning: me } : {}),
       ...(filter.completed === undefined ? {} : { completed: filter.completed }),
     }

@@ -33,6 +33,7 @@ import type { PgColumn } from "drizzle-orm/pg-core"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
+import { carriesTags } from "./tags.ts"
 
 const HEADLINE = `StartSel=${SNIPPET_MARK_START}, StopSel=${SNIPPET_MARK_END}, MaxFragments=1, MaxWords=24, MinWords=5`
 
@@ -146,6 +147,9 @@ const filterConditions = (filter: SearchFilter): SQL[] => {
     conditions.push(sql`exists (
         select 1 from "references" r
         where r.source_id = e.id and r.target_id = ${filter.mentionsUserId} and r.kind = 'mention')`)
+  }
+  if (filter.tags !== undefined && filter.tags.length > 0) {
+    conditions.push(carriesTags(sql`e.id`, filter.tags))
   }
   return conditions
 }
@@ -367,22 +371,26 @@ export const SearchReadsLive = Layer.effect(
         order by (m.title ilike ${prefix}) desc, similarity(m.title, ${q}) desc, m.title
         limit ${limit}`)
       },
-      listDocSwitchHits: (viewer, q, limit) => {
+      listDocSwitchHits: (viewer, q, limit, tags) => {
         const prefix = `${likeEscape(q)}%`
         const contains = `%${likeEscape(q)}%`
         // The letters of the query in order, anything between them: "dlnt" finds "Daily notes".
         const fuzzy = `%${[...q.replace(/\s+/g, "")].map(likeEscape).join("%")}%`
+        const tagged = tags.length === 0 ? sql`true` : carriesTags(sql`d.id`, tags)
+        // Without a query (a `tag:` search alone) every tagged doc matches by its title.
+        const searching = q === "" ? sql`false` : sql`true`
         return db
           .execute<SwitchRow>(sql`
           with candidates as (
             select d.id, 'title' as match, e.title as text
             from docs d join entities e on e.id = d.id
-            where e.deleted_at is null and (e.title ilike ${fuzzy} or e.title % ${q})
+            where e.deleted_at is null and (e.title ilike ${fuzzy} or e.title % ${q}) and ${tagged}
             union all
             select d.id, 'alias', a.alias
             from docs d join entities e on e.id = d.id
             cross join lateral unnest(d.aliases) as a(alias)
-            where e.deleted_at is null and (a.alias ilike ${fuzzy} or a.alias % ${q})
+            where e.deleted_at is null and ${searching} and ${tagged}
+              and (a.alias ilike ${fuzzy} or a.alias % ${q})
             union all
             select d.id, 'heading', h.text
             from docs d join entities e on e.id = d.id
@@ -393,8 +401,8 @@ export const SearchReadsLive = Layer.effect(
               ), 300) as text
               from jsonb_path_query(d.content, 'strict $.** ? (@.type == "heading")') as node
             ) h
-            where e.deleted_at is null and d.content_text ilike ${contains}
-              and h.text ilike ${contains}
+            where e.deleted_at is null and ${searching} and ${tagged}
+              and d.content_text ilike ${contains} and h.text ilike ${contains}
           )
           select c.id as doc_id, e.title, d.icon, d.project_id, p.key as project_key,
             c.match, c.text, e.updated_at

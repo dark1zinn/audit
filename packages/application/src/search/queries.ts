@@ -8,6 +8,7 @@ import { actorUserId, CurrentActor } from "@audit/domain/actor"
 import type { DocId, EntityId, ProjectId } from "@audit/domain/ids"
 import type { DocSwitchHit, DocSwitchQuery } from "@audit/domain/docs/schema"
 import type { QuickQuery, SearchHit, SearchQuery, SearchResults } from "@audit/domain/search/schema"
+import { parseTagQuery } from "@audit/domain/tags/schema"
 import { Effect } from "effect"
 import { rrf } from "../ai/chunk.ts"
 import { semanticEntityIds } from "../ai/retrieval.ts"
@@ -100,7 +101,8 @@ export const search = (query: SearchQuery) =>
   Effect.gen(function* () {
     const reads = yield* SearchReads
     const actor = yield* CurrentActor
-    const q = (query.q ?? "").trim()
+    // `tag:area/sub` terms filter by tag; the rest is the text searched.
+    const { text: q, tags } = parseTagQuery(query.q ?? "")
     const limit = query.limit ?? 20
     const cursor = decodeCursor(query.cursor)
 
@@ -120,6 +122,7 @@ export const search = (query: SearchQuery) =>
       ...(query.updatedFrom === undefined ? {} : { updatedFrom: query.updatedFrom }),
       ...(query.updatedTo === undefined ? {} : { updatedTo: query.updatedTo }),
       ...(query.mentionsMe === "true" && userId !== null ? { mentionsUserId: userId } : {}),
+      ...(tags.length === 0 ? {} : { tags }),
     }
 
     /**
@@ -247,15 +250,16 @@ const SWITCH_LIMIT = 30
 
 /**
  * Quick switcher: docs whose title, an alias or a heading matches the query, best first. Only docs
- * the caller may read are considered, so a hidden doc never shapes the list. An empty query
- * answers nothing; the client shows its open tabs instead.
+ * the caller may read are considered, so a hidden doc never shapes the list. `tag:area/sub` terms
+ * keep docs carrying the tag (or one nested under it); a query of only tags lists those docs. An
+ * empty query answers nothing; the client shows its open tabs instead.
  */
 export const switchDocs = (query: DocSwitchQuery) =>
   Effect.gen(function* () {
-    const q = query.q.trim()
-    if (q === "") return [] as ReadonlyArray<DocSwitchHit>
+    const { text: q, tags } = parseTagQuery(query.q)
+    if (q === "" && tags.length === 0) return [] as ReadonlyArray<DocSwitchHit>
     const reads = yield* SearchReads
-    const rows = yield* reads.listDocSwitchHits(yield* CurrentActor, q, SWITCH_LIMIT)
+    const rows = yield* reads.listDocSwitchHits(yield* CurrentActor, q, SWITCH_LIMIT, tags)
     return rows.map((row): DocSwitchHit => ({
       docId: row.docId as DocId,
       title: row.title,
