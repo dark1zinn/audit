@@ -37,5 +37,8 @@ export const ReferenceKind = Schema.Literals([
   "relates",
   "duplicates",
   "scheduled_for",
+  /** `[[Title]]`, `[[Title#Heading]]` or `[[Title#^id]]` in a doc; unresolved ones name a title. */
+  "wikilink",
+  "tag",
 ])
 export type ReferenceKind = typeof ReferenceKind.Type

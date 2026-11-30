@@ -6,6 +6,7 @@ import { TiptapTransformer } from "@hocuspocus/transformer"
 import * as Y from "yjs"
 import { extensions } from "./extensions.ts"
 import { type JsonNode, isJsonNode } from "./json.ts"
+import type { LinkNodeType, LinkTarget } from "./links.ts"
 
 export const FIELD = "default"
 
@@ -69,4 +70,53 @@ export const replaceContent = (current: Uint8Array | null, json: JsonNode): Uint
     target.insert(0, nodes)
   })
   return ydocToState(ydoc)
+}
+
+/** A change to the target of each `wikilink` and `embed` node, as `mapLinks` takes it. */
+export type LinkChange = (target: LinkTarget, kind: LinkNodeType) => LinkTarget
+
+const attributeOf = (element: Y.XmlElement, name: string): string | null => {
+  const value: unknown = element.getAttribute(name)
+  return typeof value === "string" && value.length > 0 ? value : null
+}
+
+/**
+ * Applies `change` to every wikilink and embed in the Y.Doc, as attribute updates on the link
+ * nodes only, so concurrent edits elsewhere in the doc merge. Returns whether anything changed.
+ */
+export const updateLinks = (ydoc: Y.Doc, change: LinkChange): boolean => {
+  let changed = false
+  const visit = (node: Y.XmlElement | Y.XmlFragment) => {
+    for (const child of node.toArray()) {
+      if (!(child instanceof Y.XmlElement)) continue
+      const kind = child.nodeName
+      if (kind !== "wikilink" && kind !== "embed") {
+        visit(child)
+        continue
+      }
+      const before: LinkTarget = {
+        targetType: attributeOf(child, "targetType") ?? "doc",
+        targetId: attributeOf(child, "targetId"),
+        anchor: attributeOf(child, "anchor"),
+        title: attributeOf(child, "title") ?? "",
+      }
+      const after = change(before, kind)
+      for (const name of ["targetType", "targetId", "anchor", "title"] as const) {
+        if (after[name] === before[name]) continue
+        changed = true
+        const value = after[name]
+        if (value === null) child.removeAttribute(name)
+        else child.setAttribute(name, value)
+      }
+    }
+  }
+  ydoc.transact(() => visit(ydoc.getXmlFragment(FIELD)))
+  return changed
+}
+
+/** `updateLinks` on stored state: the new state, or `null` when no link changed. */
+export const updateLinksInState = (state: Uint8Array, change: LinkChange): Uint8Array | null => {
+  const ydoc = new Y.Doc()
+  Y.applyUpdate(ydoc, state)
+  return updateLinks(ydoc, change) ? ydocToState(ydoc) : null
 }

@@ -487,7 +487,15 @@ export const CalendarReadsLive = Layer.effect(
                   eq(references.kind, "scheduled_for"),
                 ),
               )
-              .pipe(Effect.orDie),
+              .pipe(
+                // Scheduled links always name their target; only unresolved wikilinks have none.
+                Effect.map((rows) =>
+                  rows.flatMap(({ sourceId, targetId }) =>
+                    targetId === null ? [] : [{ sourceId, targetId }],
+                  ),
+                ),
+                Effect.orDie,
+              ),
 
       listLinkTargets: (ids) =>
         ids.length === 0

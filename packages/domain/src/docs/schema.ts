@@ -289,6 +289,21 @@ export type DocSwitchHit = typeof DocSwitchHit.Type
 export const MarkdownMode = Schema.Literals(["portable", "lossless"])
 export type MarkdownMode = typeof MarkdownMode.Type
 
+export const DocAnchorKind = Schema.Literals(["heading", "block"])
+export type DocAnchorKind = typeof DocAnchorKind.Type
+
+/** A heading or block of a doc that `[[Doc#Heading]]` and `[[Doc#^id]]` links point at. */
+export const DocAnchor = Schema.Struct({
+  /** The block's stable id: a heading link's anchor, or a block link's anchor after `^`. */
+  anchorId: Schema.String,
+  kind: DocAnchorKind,
+  /** The heading text, or the start of the block's text. */
+  text: Schema.String,
+  /** Order in the doc, from 0. */
+  position: Schema.Int,
+})
+export type DocAnchor = typeof DocAnchor.Type
+
 /**
  * Entity lookup for mention and link chips. Invisible and missing entities both come back
  * `restricted`, untitled, so the two cannot be told apart.

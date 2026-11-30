@@ -16,7 +16,6 @@ import { NotFound, ValidationError } from "@audit/domain/errors"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { jsonToMarkdown } from "@audit/editor/markdown"
-import { extractMentions } from "@audit/editor/mentions"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, readState, replaceContent } from "@audit/editor/ydoc"
 import { createHash } from "node:crypto"
@@ -26,7 +25,7 @@ import { cleanRichDoc, droppedContent } from "../rich-text.ts"
 import * as Command from "../command.ts"
 import { currentUser } from "../current-user.ts"
 import { createEntity, touchEntity } from "../entities.ts"
-import { syncReferences } from "../references.ts"
+import { resolveLinkTitles, syncDocLinks, vetLinkTargets } from "./links.ts"
 import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
@@ -84,21 +83,18 @@ const readClientState = (state: Uint8Array) =>
     return decoded.json
   })
 
-/** Makes the doc's mention references exactly the mentions in `json`. */
-const syncMentions = (docId: DocId, json: JsonNode) =>
-  syncReferences(
-    docId,
-    "mention",
-    extractMentions(json).map((mention) => ({
-      targetId: mention.id as EntityId,
-      snippet: mention.snippet,
-    })),
-  )
+/** Content as stored: sanitized, with every target id the actor may not see treated as missing. */
+const storedContent = (docId: DocId | null, raw: unknown) =>
+  Effect.gen(function* () {
+    const cleaned = yield* cleanRichDoc(raw, "content", "doc")
+    return { cleaned, json: yield* vetLinkTargets(docId, cleaned) }
+  })
 
 /**
- * Persists the Yjs state after an edit, with its derived JSON and text, and the mention references.
- * Runs as a command: the actor is the editing user. Every save records `doc.edited` on the doc with
- * the text length and a SHA-256 of the stored content, so the trail shows each version saved.
+ * Persists the Yjs state after an edit, with its derived JSON and text, its references (mentions,
+ * wikilinks, embeds) and anchors. Runs as a command: the actor is the editing user. Every save
+ * records `doc.edited` on the doc with the text length and a SHA-256 of the stored content, so the
+ * trail shows each version saved.
  */
 export const saveDocContent = Command.make("doc.content.save", {
   input: SaveDocContentInput,
@@ -116,10 +112,11 @@ export const saveDocContent = Command.make("doc.content.save", {
       const store = yield* DocsStore
       const doc = yield* loadDoc(docId)
       if (doc.projectId !== null) yield* assertWritable(doc.projectId)
-      const json = yield* cleanRichDoc(raw, "content", "doc")
-      // Dropped content (an external image, an unsafe link) must not survive in the stored state;
-      // the "repaired" event then pushes the clean state into live sessions.
-      const repaired = droppedContent(raw, json)
+      const { cleaned, json } = yield* storedContent(docId, raw)
+      // Dropped content (an external image, an unsafe link, a link to an id the editor may not
+      // see) must not survive in the stored state; the "repaired" event then pushes the clean
+      // state into live sessions.
+      const repaired = droppedContent(raw, cleaned) || json !== cleaned
       const text = jsonToText(json)
       const now = new Date()
       yield* store.updateDoc(docId, {
@@ -130,7 +127,7 @@ export const saveDocContent = Command.make("doc.content.save", {
         lastEditedAt: now,
       })
       yield* store.updateSearchText(docId, text, now)
-      yield* syncMentions(docId, json)
+      yield* syncDocLinks(docId, json)
       yield* record({
         action: "doc.edited",
         entityId: docId,
@@ -190,7 +187,7 @@ export const replaceDocState = (
     const store = yield* DocsStore
     const reads = yield* DocsReads
     const doc = yield* loadDoc(docId)
-    const json = isJsonNode(content) ? yield* cleanRichDoc(content, "content", "doc") : EMPTY_DOC
+    const json = isJsonNode(content) ? (yield* storedContent(docId, content)).json : EMPTY_DOC
     const text = jsonToText(json)
     const current = yield* reads.findDocState(docId)
     yield* store.updateDoc(docId, {
@@ -201,7 +198,7 @@ export const replaceDocState = (
       lastEditedAt: new Date(),
     })
     const version = yield* touchEntity(docId, { searchText: text })
-    yield* syncMentions(docId, json)
+    yield* syncDocLinks(docId, json)
     yield* snapshotDoc(docId, change.versionKind, null, editedBy)
     yield* record({
       action: change.action,
@@ -285,14 +282,20 @@ const headingTitle = (json: JsonNode) => {
 
 /**
  * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
- * the transaction), owned by its importer like a created doc. Returns the new doc id.
+ * the transaction), owned by its importer like a created doc. Target ids carried by the Markdown
+ * are kept only when the importer may see them; unresolved doc links resolve by title among the
+ * docs the importer may see. Returns the new doc id.
  */
-export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, createdBy: UserId) =>
+export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, createdBy: UserId) =>
   Effect.gen(function* () {
     const store = yield* DocsStore
-    const title = input.title ?? headingTitle(json)
-    const text = jsonToText(json)
+    const title = input.title ?? headingTitle(parsed)
     const placement = yield* placementUnder(input.parentId as EntityId)
+    const json = yield* resolveLinkTitles(yield* vetLinkTargets(null, parsed), {
+      parentId: input.parentId as EntityId,
+      projectId: placement.projectId,
+    })
+    const text = jsonToText(json)
     const id = yield* createEntity<DocId>({
       type: "doc",
       title,
@@ -312,6 +315,6 @@ export const importMarkdown = (input: ImportMarkdownInput, json: JsonNode, creat
       lastEditedAt: new Date(),
       ownerUserId: createdBy,
     })
-    yield* syncMentions(id, json)
+    yield* syncDocLinks(id, json)
     return id
   })

@@ -318,8 +318,14 @@ export const referenceKinds = [
   "relates",
   "duplicates",
   "scheduled_for",
+  "wikilink",
+  "tag",
 ] as const
 
+/**
+ * A link from one entity to another. `target_id` is null while a `[[Title]]` link is unresolved;
+ * `target_title` is then the title it names. `target_anchor` is a heading id or `^` and a block id.
+ */
 export const references = pgTable(
   "references",
   {
@@ -327,9 +333,9 @@ export const references = pgTable(
     sourceId: uuid("source_id")
       .notNull()
       .references(() => entities.id, { onDelete: "cascade" }),
-    targetId: uuid("target_id")
-      .notNull()
-      .references(() => entities.id, { onDelete: "cascade" }),
+    targetId: uuid("target_id").references(() => entities.id, { onDelete: "cascade" }),
+    targetAnchor: text("target_anchor"),
+    targetTitle: text("target_title"),
     kind: text("kind").notNull().$type<(typeof referenceKinds)[number]>(),
     snippet: text("snippet"),
     createdBy: uuid("created_by").references(() => user.id),
@@ -337,8 +343,21 @@ export const references = pgTable(
   },
   (t) => [
     check("references_kind_check", inList(t.kind, referenceKinds)),
-    uniqueIndex("references_source_target_kind_uq").on(t.sourceId, t.targetId, t.kind),
+    check(
+      "references_target_check",
+      sql`${t.targetId} is not null or ${t.targetTitle} is not null`,
+    ),
+    uniqueIndex("references_source_target_kind_uq").on(
+      t.sourceId,
+      sql`coalesce(${t.targetId}::text, ${t.targetTitle})`,
+      t.kind,
+      sql`coalesce(${t.targetAnchor}, '')`,
+    ),
     index("references_target_kind_idx").on(t.targetId, t.kind),
+    /** Unresolved links by the title they name, to resolve them when that doc is created. */
+    index("references_unresolved_title_idx")
+      .on(sql`lower(${t.targetTitle})`)
+      .where(sql`${t.targetId} is null`),
   ],
 )
 

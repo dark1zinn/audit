@@ -3645,6 +3645,10 @@ msgstr "Nenhum"
 msgid "Not configured"
 msgstr "Não configurado"
 
+#: ../../apps/web/src/components/docs/links-pane.tsx
+msgid "not created yet"
+msgstr "ainda não criado"
+
 #: ../../apps/web/src/routes/_app.settings.security.tsx
 msgid "Not enabled"
 msgstr "Não ativada"

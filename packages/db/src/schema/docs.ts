@@ -9,6 +9,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
   uuid,
@@ -107,5 +108,29 @@ export const docVersions = pgTable(
   (t) => [
     uniqueIndex("doc_versions_doc_version_uq").on(t.docId, t.version),
     check("doc_versions_kind_check", sql`${t.kind} in ('auto', 'named', 'restore')`),
+  ],
+)
+
+export const docAnchorKinds = ["heading", "block"] as const
+
+/**
+ * The headings and blocks of a doc that a link can point at (`[[Doc#Heading]]`, `[[Doc#^id]]`),
+ * kept equal to the doc's content whenever it is stored. `anchor_id` is the block's `id`; `text`
+ * is the heading text or a snippet of the block; `position` is its order in the doc.
+ */
+export const docAnchors = pgTable(
+  "doc_anchors",
+  {
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    anchorId: text("anchor_id").notNull(),
+    kind: text("kind").notNull().$type<(typeof docAnchorKinds)[number]>(),
+    text: text("text").notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.docId, t.anchorId] }),
+    check("doc_anchors_kind_check", sql`${t.kind} in ('heading', 'block')`),
   ],
 )

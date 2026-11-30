@@ -203,7 +203,8 @@ describe("doc content", () => {
   })
 
   test("lossless export round-trips ids that portable export leaves out", async () => {
-    const target = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+    // A target the importer can see: carried ids of hidden or missing docs are not kept.
+    const target = await createOwnedDoc("Roadmap")
     const markdown = [
       "# Plan ^h1",
       "",

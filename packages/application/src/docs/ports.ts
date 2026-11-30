@@ -3,7 +3,7 @@
  * (the doc, version and comment read models used by commands, queries and the collab server).
  */
 import type { Actor } from "@audit/domain/actor"
-import type { DocComment, DocProperties, VersionKind } from "@audit/domain/docs/schema"
+import type { DocAnchor, DocComment, DocProperties, VersionKind } from "@audit/domain/docs/schema"
 import type { EntityType } from "@audit/domain/entity"
 import type { CommentId, DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import type { ProjectStatus } from "@audit/domain/projects/schema"
@@ -205,6 +205,9 @@ export interface DocsStoreShape {
   readonly insertComment: (comment: NewDocComment) => Effect.Effect<void>
   readonly updateComment: (commentId: CommentId, patch: DocCommentPatch) => Effect.Effect<void>
   readonly setProjectDailyNotes: (projectId: ProjectId, enabled: boolean) => Effect.Effect<void>
+  readonly deleteAnchors: (docId: DocId, anchorIds: ReadonlyArray<string>) => Effect.Effect<void>
+  /** Inserts the anchors, or updates the kind, text and position of those the doc already has. */
+  readonly upsertAnchors: (docId: DocId, anchors: ReadonlyArray<DocAnchor>) => Effect.Effect<void>
 }
 
 export class DocsStore extends Context.Service<DocsStore, DocsStoreShape>()(
@@ -256,6 +259,13 @@ export interface DocsReadsShape {
   readonly projectDailyNotes: (projectId: ProjectId) => Effect.Effect<boolean>
   /** The person's time zone (`UTC` when unknown). */
   readonly findTimezone: (userId: UserId) => Effect.Effect<string>
+  /** The doc's headings and blocks a link can point at, in doc order. */
+  readonly listAnchors: (docId: DocId) => Effect.Effect<ReadonlyArray<DocAnchor>>
+  /** Live docs `viewer` may see whose title is one of `titles`, ignoring case. */
+  readonly listVisibleDocsTitled: (
+    viewer: Actor,
+    titles: ReadonlyArray<string>,
+  ) => Effect.Effect<ReadonlyArray<DocRow>>
 }
 
 export class DocsReads extends Context.Service<DocsReads, DocsReadsShape>()(

@@ -36,3 +36,27 @@ export const extractMentions = (json: unknown): Mention[] => {
   walk(json, json, found)
   return [...found.values()]
 }
+
+/**
+ * The document with every mention `keep` refuses replaced by its text (`@label`). Returns the same
+ * object when nothing changed.
+ */
+export const unlinkMentions = (
+  json: JsonNode,
+  keep: (mention: { readonly id: string; readonly type: string }) => boolean,
+): JsonNode => {
+  const map = (node: JsonNode): JsonNode => {
+    if (node.type === "mention") {
+      if (keep({ id: stringAttr(node, "id"), type: stringAttr(node, "type", "user") })) return node
+      const label = stringAttr(node, "label")
+      return { type: "text", text: `@${label}`, ...(node.marks ? { marks: node.marks } : {}) }
+    }
+    const children = childrenOf(node)
+    if (children.length === 0) return node
+    const mapped = children.map(map)
+    return mapped.every((child, index) => child === children[index])
+      ? node
+      : { ...node, content: mapped }
+  }
+  return map(json)
+}

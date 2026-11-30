@@ -11,6 +11,7 @@ import {
 import {
   accessEntries,
   comments,
+  docAnchors,
   docs,
   docVersions,
   entities,
@@ -19,7 +20,7 @@ import {
 } from "@audit/db/schema"
 import type { DocComment, DocProperties } from "@audit/domain/docs/schema"
 import type { CommentId, DocId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
-import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { Db } from "../database.ts"
 import { visibilityCondition } from "./authz.ts"
@@ -262,6 +263,29 @@ export const DocsStoreLive = Layer.effect(
           .set({ dailyNotes: enabled })
           .where(eq(projects.id, projectId))
           .pipe(Effect.asVoid, Effect.orDie),
+      deleteAnchors: (docId, anchorIds) =>
+        anchorIds.length === 0
+          ? Effect.void
+          : db
+              .delete(docAnchors)
+              .where(and(eq(docAnchors.docId, docId), inArray(docAnchors.anchorId, [...anchorIds])))
+              .pipe(Effect.asVoid, Effect.orDie),
+
+      upsertAnchors: (docId, anchors) =>
+        anchors.length === 0
+          ? Effect.void
+          : db
+              .insert(docAnchors)
+              .values(anchors.map((anchor) => ({ docId, ...anchor })))
+              .onConflictDoUpdate({
+                target: [docAnchors.docId, docAnchors.anchorId],
+                set: {
+                  kind: sql`excluded.kind`,
+                  text: sql`excluded.text`,
+                  position: sql`excluded.position`,
+                },
+              })
+              .pipe(Effect.asVoid, Effect.orDie),
     })
   }),
 )
@@ -523,6 +547,31 @@ export const DocsReadsLive = Layer.effect(
             Effect.map(([row]) => row?.timezone ?? "UTC"),
             Effect.orDie,
           ),
+      listAnchors: (docId) =>
+        db
+          .select({
+            anchorId: docAnchors.anchorId,
+            kind: docAnchors.kind,
+            text: docAnchors.text,
+            position: docAnchors.position,
+          })
+          .from(docAnchors)
+          .where(eq(docAnchors.docId, docId))
+          .orderBy(asc(docAnchors.position))
+          .pipe(Effect.orDie),
+
+      listVisibleDocsTitled: (viewer, titles) =>
+        titles.length === 0
+          ? Effect.succeed([])
+          : selectDocs(
+              and(
+                inArray(
+                  sql`lower(${entities.title})`,
+                  titles.map((title) => title.toLowerCase()),
+                ),
+                visibilityCondition(viewer, sql`${entities.id}`),
+              ),
+            ),
     })
   }),
 )
