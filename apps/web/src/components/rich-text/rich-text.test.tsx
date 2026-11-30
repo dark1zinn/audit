@@ -231,13 +231,21 @@ describe("RichText links", () => {
 })
 
 describe("MarkdownText", () => {
-  test("Markdown from the assistant renders as compact rich text", async () => {
+  test("Markdown from the assistant renders as rich text with working links", async () => {
     const view = await renderWithProviders(
-      <MarkdownText markdown={"## Summary\n\n- **Ship** the fix\n- `audit` 2.1\n"} />,
+      <MarkdownText
+        markdown={
+          "## Summary\n\n- **Ship** the fix\n- `audit` 2.1\n- See [the guide](https://example.com/g) and [the board](/p/ENG/board)\n"
+        }
+      />,
     )
     const root = view.container.querySelector(".rich-text-compact")
     expect(root?.querySelector("h2")?.textContent).toBe("Summary")
     expect(root?.querySelector("li strong")?.textContent).toBe("Ship")
     expect(root?.querySelector("li code")?.textContent).toBe("audit")
+    const external = view.getByRole("link", { name: "the guide" })
+    expect(external.getAttribute("href")).toBe("https://example.com/g")
+    expect(external.getAttribute("target")).toBe("_blank")
+    expect(view.getByRole("link", { name: "the board" }).getAttribute("href")).toBe("/p/ENG/board")
   })
 })
