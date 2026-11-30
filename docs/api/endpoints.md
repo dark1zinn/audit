@@ -118,6 +118,8 @@
 | `POST`   | `/api/docs/{docId}/rename`                           | docs          |         |
 | `POST`   | `/api/docs/{docId}/restricted`                       | docs          |         |
 | `POST`   | `/api/docs/{docId}/review`                           | docs          |         |
+| `GET`    | `/api/docs/{docId}/unlinked-mentions`                | graph         |         |
+| `POST`   | `/api/docs/{docId}/unlinked-mentions/link`           | graph         |         |
 | `POST`   | `/api/docs/{docId}/verify`                           | docs          |         |
 | `GET`    | `/api/docs/{docId}/versions`                         | docs          |         |
 | `POST`   | `/api/docs/{docId}/versions`                         | docs          |         |
@@ -135,6 +137,7 @@
 | `POST`   | `/api/events/{eventId}/links`                        | calendar      |         |
 | `POST`   | `/api/events/{eventId}/links/unlink`                 | calendar      |         |
 | `POST`   | `/api/events/{eventId}/rsvp`                         | calendar      |         |
+| `GET`    | `/api/graph`                                         | graph         |         |
 | `GET`    | `/api/invites`                                       | invites       |         |
 | `POST`   | `/api/invites`                                       | invites       |         |
 | `POST`   | `/api/invites/{inviteId}/revoke`                     | invites       |         |

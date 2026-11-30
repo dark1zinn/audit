@@ -13,6 +13,7 @@ import { AiUsageStoreLive } from "./ai/usage.ts"
 import { AccessStoreLive } from "./authz.ts"
 import { DocsReadsLive, DocsStoreLive } from "./docs.ts"
 import { EntityStoreLive } from "./entities.ts"
+import { GraphReadsLive } from "./graph.ts"
 import { FileReadsLive, FileStoreLive } from "./files.ts"
 import { IdempotencyStoreLive } from "./idempotency.ts"
 import { NotificationReadsLive, NotificationStoreLive } from "./notifications.ts"
@@ -39,6 +40,7 @@ export const PersistenceLive = Layer.mergeAll(
   EntityStoreLive,
   IdempotencyStoreLive,
   ReferenceStoreLive,
+  GraphReadsLive,
   TrailStoreLive,
   NotificationStoreLive,
   NotificationReadsLive,

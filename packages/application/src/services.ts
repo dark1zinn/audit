@@ -22,6 +22,7 @@ import type { FileReads, FileStore, MediaProcessor } from "./files/ports.ts"
 import type { AuthCipher, IdentityReads, IdentityStore, PasswordHasher } from "./identity/ports.ts"
 import type { Mailer } from "./notifications/mail.ts"
 import type { NotificationReads, NotificationStore } from "./notifications/ports.ts"
+import type { GraphReads } from "./graph/ports.ts"
 import type { PushTransport } from "./notifications/push.ts"
 import type { PeopleReads, PeopleStore } from "./people/ports.ts"
 import type { ProjectReads, ProjectStore } from "./projects/ports.ts"
@@ -46,6 +47,7 @@ export type PersistencePorts =
   | TrailStore
   | EntityStore
   | ReferenceStore
+  | GraphReads
   | NotificationStore
   | NotificationReads
   | FileStore
