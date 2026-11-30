@@ -208,6 +208,29 @@ matter, and a Markdown import reads them back; anything the import cannot carry 
 value, a link to something you cannot see) is listed after the import. See
 [Markdown dialect](./markdown.md#front-matter) for the syntax.
 
+## Obsidian vaults
+
+**Import vault** (in the docs tree, or a folder's menu) takes an Obsidian vault `.zip` and imports
+it in the background under that folder as one doc named after the vault: folders become docs,
+notes become docs (a note named like its folder, `Folder/Folder.md` or `Folder.md` beside it, is
+that folder's text), front matter becomes aliases, tags and typed properties, `#tags` tag the
+docs, and attachments become files (each under the workspace upload limit, all under its storage
+quota). Links (`[[Note]]`, `[[Note#Heading]]`, `[[Note#^block]]`, `![[embeds]]`, images and
+relative Markdown links) resolve inside the vault first, as Obsidian does (a path, then a note's
+name or title, then an alias; in a tie the note in the same folder, then the shortest path), then
+against the docs you can see. A dialog shows progress and, at the end, a report: the counts, and
+every link left unresolved or ambiguous and everything skipped (hidden `.obsidian/` files,
+invalid front matter values). Limits: 5,000 notes, 20,000 entries, 1 GiB zipped and 2 GiB
+unzipped, 32 folder levels. A zip with a path leaving the vault, or an entry that inflates past
+its declared size, is refused whole and nothing is imported. The trail records the import as one
+entry on the new doc with the counts.
+
+**Export as vault** (a doc's menu, a project's docs, or the whole workspace) downloads a `.zip`
+holding only the docs and files you can read: each doc a note, a doc with children a folder with
+its own note inside, attachments under `attachments/`, front matter with its aliases and
+properties, and links rewritten to the vault's notes. _Portable_ is for Obsidian; _lossless_ adds
+`audit.id` (and `audit.title` when the file name differs) so importing it back gives the same docs.
+
 ## AI
 
 With AI enabled for the workspace and the editor feature on, the document menu offers rewrite,
