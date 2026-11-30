@@ -4,13 +4,14 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowUpRight, Link2 } from "lucide-react"
 import { Schema } from "effect"
 import type { Editor } from "@tiptap/react"
-import { EntityId } from "@audit/domain/ids"
+import { type DocId, EntityId } from "@audit/domain/ids"
 import { type DocLink, extractLinks } from "@audit/editor/links"
 import { type Mention, extractMentions } from "@audit/editor/mentions"
 import { EntityChip } from "../mentions/entity-chip.tsx"
 import { EmptyState, ErrorMessage, LoadingRows } from "../feedback.tsx"
 import { backlinksQuery } from "./queries.ts"
 import { useEditorDoc } from "./outline-pane.tsx"
+import { UnlinkedMentions } from "./unlinked-mentions.tsx"
 
 const SectionTitle = ({ children }: { readonly children: ReactNode }) => (
   <h3 className="text-xs font-medium uppercase text-muted-foreground">{children}</h3>
@@ -102,6 +103,8 @@ export const LinksPane = ({
           </ul>
         )}
       </section>
+
+      <UnlinkedMentions docId={docId as DocId} />
 
       <section className="space-y-2" aria-label={t`Outgoing links`}>
         <SectionTitle>
