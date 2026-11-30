@@ -83,7 +83,8 @@ test("an owner opens a member's personal note read-only from the members page", 
       exact: true,
     }),
   ).toBeVisible()
-  const body = page.getByRole("textbox", { name: "2026-02-03" })
-  await expect(body).toContainText("Focus")
-  await expect(body).toHaveAttribute("contenteditable", "false")
+  // The note is shown by the read-only renderer: its content, and nothing editable.
+  const main = page.getByRole("main")
+  await expect(main.locator(".rich-text").getByRole("heading", { name: "Focus" })).toBeVisible()
+  await expect(main.locator("[contenteditable='true']")).toHaveCount(0)
 })
