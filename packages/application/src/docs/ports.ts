@@ -83,6 +83,7 @@ export interface NewDoc {
   readonly personalOwnerId?: UserId | null
   readonly dailyDate?: string | null
   readonly dailyFolder?: boolean
+  readonly properties?: DocProperties
 }
 
 /** Where daily notes live: a person's private folder, or a project's shared one. */
@@ -228,10 +229,15 @@ export interface DocsReadsShape {
   /** The doc and every doc below it (soft-deleted included). */
   readonly listSubtreeIds: (docId: DocId) => Effect.Effect<ReadonlyArray<DocId>>
   readonly findDocState: (docId: DocId) => Effect.Effect<DocState>
-  /** The doc's title and JSON content, live or soft-deleted. */
-  readonly findDocContent: (
-    docId: DocId,
-  ) => Effect.Effect<{ readonly title: string; readonly content: unknown } | undefined>
+  /** The doc's title, JSON content and properties, live or soft-deleted. */
+  readonly findDocContent: (docId: DocId) => Effect.Effect<
+    | {
+        readonly title: string
+        readonly content: unknown
+        readonly properties: DocProperties
+      }
+    | undefined
+  >
   /** The status of the doc's project; null for a space doc, a missing project or doc. */
   readonly findDocProjectStatus: (docId: DocId) => Effect.Effect<ProjectStatus | null>
   /** Versions of a doc, newest first. */

@@ -24,6 +24,10 @@ import { Conflict, Forbidden, NotFound, ValidationError } from "@audit/domain/er
 import { DocId, DocVersionId, EntityId, ProjectId, type UserId } from "@audit/domain/ids"
 import type { ResourceAction } from "@audit/domain/permissions"
 import { Effect, Schema } from "effect"
+import { normalizeTag } from "@audit/domain/tags/schema"
+import { isJsonNode } from "@audit/editor/json"
+import { EMPTY_DOC } from "@audit/editor/ydoc"
+import { syncDocTags, TAGS_PROPERTY } from "../tags/tags.ts"
 import * as Command from "../command.ts"
 import { Authz } from "../authz.ts"
 import { currentUser } from "../current-user.ts"
@@ -459,13 +463,32 @@ export const setDocProperties = Command.make("doc.properties", {
           })
         }
       }
-      return yield* changeDoc({
+      // The `tags` property is the doc's tag field: a list of tag paths, stored as typed tags.
+      const tagsProperty = input.properties[TAGS_PROPERTY]
+      let properties = input.properties
+      if (tagsProperty !== undefined) {
+        const paths = tagsProperty.type === "list" ? tagsProperty.value.map(normalizeTag) : [null]
+        if (paths.some((path) => path === null)) {
+          return yield* new ValidationError({
+            message: "Tags must be a list of tag paths like area/sub-tag",
+            field: `properties.${TAGS_PROPERTY}`,
+          })
+        }
+        properties = {
+          ...properties,
+          [TAGS_PROPERTY]: { type: "list", value: [...new Set(paths as string[])] },
+        }
+      }
+      const node = yield* changeDoc({
         docId: input.docId,
         version: input.version,
         action: "doc.properties",
         kind: "properties_changed",
-        patch: { properties: input.properties },
+        patch: { properties },
       })
+      const stored = yield* (yield* DocsReads).findDocContent(input.docId)
+      yield* syncDocTags(input.docId, isJsonNode(stored?.content) ? stored.content : EMPTY_DOC)
+      return node
     }),
 })
 

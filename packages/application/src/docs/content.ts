@@ -13,10 +13,12 @@ import {
 } from "@audit/domain/docs/schema"
 import type { DocId, DocVersionId, EntityId, ProjectId, UserId } from "@audit/domain/ids"
 import { NotFound, ValidationError } from "@audit/domain/errors"
+import { writeFrontMatter } from "@audit/editor/frontmatter"
 import { jsonToHtml } from "@audit/editor/html"
 import { isJsonNode, type JsonNode } from "@audit/editor/json"
 import { extractLinks } from "@audit/editor/links"
 import { jsonToMarkdown, type LinkTarget } from "@audit/editor/markdown"
+import { frontMatterTags } from "@audit/editor/tags"
 import { jsonToText } from "@audit/editor/text"
 import { EMPTY_DOC, jsonToState, readState, replaceContent } from "@audit/editor/ydoc"
 import { createHash } from "node:crypto"
@@ -31,6 +33,7 @@ import { resolveLinkTitles, resolveSameNoteLinks, syncDocLinks, vetLinkTargets }
 import { emit, record } from "../trail.ts"
 import { assertWritable } from "../projects/read.ts"
 import { loadDoc, positionAmong } from "./read.ts"
+import { propertyTags, TAGS_PROPERTY } from "../tags/tags.ts"
 import { DocsReads, DocsStore } from "./ports.ts"
 import { snapshotDoc } from "./versions.ts"
 
@@ -274,7 +277,8 @@ const liveLinkText = (json: JsonNode) =>
 
 /**
  * Renders the doc as Markdown (`portable` by default, or `lossless` with every id) or HTML.
- * Portable links show their targets' current titles where the exporter may see them.
+ * Portable links show their targets' current titles where the exporter may see them. Markdown writes
+ * the doc's `tags` property as front matter `tags`, as Obsidian reads them.
  */
 export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode = "portable") =>
   Effect.gen(function* () {
@@ -285,10 +289,14 @@ export const exportDoc = (docId: DocId, format: ExportFormat, mode: MarkdownMode
     const slug = slugOf(row.title)
     if (format === "md") {
       const live = mode === "portable" ? yield* liveLinkText(json) : {}
+      const tags = propertyTags(row.properties)
       return {
         filename: `${slug}.md`,
         contentType: "text/markdown; charset=utf-8",
-        body: jsonToMarkdown(json, { mode, docId, ...live }),
+        body: writeFrontMatter(
+          tags.length === 0 ? {} : { tags },
+          jsonToMarkdown(json, { mode, docId, ...live }),
+        ),
       } satisfies ExportedDoc
     }
     const title = row.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
@@ -331,8 +339,9 @@ const headingTitle = (json: JsonNode) => {
  * Creates a doc under `parentId` from Markdown already parsed into `json` (`markdownDoc`, before
  * the transaction), owned by its importer like a created doc. Target ids carried by the Markdown
  * are kept only when the importer may see them; unresolved doc links resolve by title among the
- * docs the importer may see, and same-note links (`[[#Heading]]`) to the new doc. Returns the new
- * doc id.
+ * docs the importer may see, and same-note links (`[[#Heading]]`) to the new doc. Front matter
+ * `tags` become the doc's `tags` property, so the doc carries them besides its body's `#tags`.
+ * Returns the new doc id.
  */
 export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, createdBy: UserId) =>
   Effect.gen(function* () {
@@ -343,6 +352,7 @@ export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, cre
       parentId: input.parentId as EntityId,
       projectId: placement.projectId,
     })
+    const tags = frontMatterTags(input.markdown)
     const text = jsonToText(json)
     const id = yield* createEntity<DocId>({
       type: "doc",
@@ -364,6 +374,10 @@ export const importMarkdown = (input: ImportMarkdownInput, parsed: JsonNode, cre
       lastEditedBy: createdBy,
       lastEditedAt: new Date(),
       ownerUserId: createdBy,
+      ...(tags.length === 0
+        ? {}
+        : // A list property holds at most 50 values.
+          { properties: { [TAGS_PROPERTY]: { type: "list" as const, value: tags.slice(0, 50) } } }),
     })
     yield* syncDocLinks(id, stored)
     return id

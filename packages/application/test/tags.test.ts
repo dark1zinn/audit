@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createDoc, setDocRestricted } from "@audit/application/docs/commands"
-import { saveDocContent } from "@audit/application/docs/content"
+import {
+  createDoc,
+  importDoc,
+  setDocProperties,
+  setDocRestricted,
+} from "@audit/application/docs/commands"
+import { exportDoc, saveDocContent } from "@audit/application/docs/content"
 import { createProject } from "@audit/application/projects/commands"
 import { defaultBoardId } from "@audit/application/projects/read"
 import { search, switchDocs } from "@audit/application/search/queries"
@@ -31,9 +36,10 @@ const doc = (...inline: ReadonlyArray<JsonNode>): JsonNode => ({
 })
 
 const newDoc = (person: Person, title: string) =>
-  runAs(database, person.actor)(createDoc.execute({ parentId: space, title })).then(
-    (created) => created.id as DocId,
-  )
+  runAs(
+    database,
+    person.actor,
+  )(createDoc.execute({ parentId: space, title })).then((created) => created.id as DocId)
 
 const save = (person: Person, docId: DocId, json: JsonNode) =>
   runAs(database, person.actor)(saveDocContent.execute({ docId, ydocState: jsonToState(json) }))
@@ -45,8 +51,7 @@ const tagsOf = async (entityId: string): Promise<string[]> =>
       where et.entity_id = ${entityId} order by t.path`
   ).map((row) => row.path)
 
-const detail = (taskId: string) =>
-  runAs(database, owner.actor)(taskDetail(taskId as TaskId))
+const detail = (taskId: string) => runAs(database, owner.actor)(taskDetail(taskId as TaskId))
 
 const update = async (
   taskId: string,
@@ -92,6 +97,70 @@ describe("doc tags", () => {
 
     await save(owner, docId, doc(text("No tags left")))
     expect(await tagsOf(docId)).toEqual([])
+  })
+
+  test("front matter tags become the doc's tags property on import and front matter on export", async () => {
+    const markdown = "---\ntags:\n  - vault/notes\n  - inline\n---\nBody with #inline and #body.\n"
+    const imported = await runAs(
+      database,
+      owner.actor,
+    )(
+      importDoc.execute({
+        parentId: space,
+        title: "From a vault",
+        markdown:
+          '---\ntags: [Vault/Notes, "#inline", not valid!]\n---\nBody with #inline and #body.\n',
+      }),
+    )
+    const docId = imported.id as DocId
+    expect(imported.properties).toEqual({
+      tags: { type: "list", value: ["vault/notes", "inline"] },
+    })
+    expect(await tagsOf(docId)).toEqual(["body", "inline", "vault/notes"])
+
+    const exported = await runAs(database, owner.actor)(exportDoc(docId, "md"))
+    expect(exported.body).toBe(markdown)
+
+    // The export imports back to the same doc, byte for byte.
+    const again = await runAs(
+      database,
+      owner.actor,
+    )(importDoc.execute({ parentId: space, title: "Again", markdown: exported.body }))
+    expect(await tagsOf(again.id)).toEqual(["body", "inline", "vault/notes"])
+    expect((await runAs(database, owner.actor)(exportDoc(again.id as DocId, "md"))).body).toBe(
+      markdown,
+    )
+  })
+
+  test("the tags property is the doc's tag field: set, normalised and removed there", async () => {
+    const docId = await newDoc(owner, "Field")
+    await save(owner, docId, doc(text("Body "), tag("body")))
+    const as = runAs(database, owner.actor)
+    const node = await as(
+      setDocProperties.execute({
+        docId,
+        properties: { tags: { type: "list", value: ["#Field/One", "body"] } },
+      }),
+    )
+    expect(node.properties).toEqual({ tags: { type: "list", value: ["field/one", "body"] } })
+    expect(await tagsOf(docId)).toEqual(["body", "field/one"])
+
+    // A body tag stays while the body writes it; a property-only tag goes with the property.
+    await as(setDocProperties.execute({ docId, properties: {} }))
+    expect(await tagsOf(docId)).toEqual(["body"])
+
+    await expect(
+      as(
+        setDocProperties.execute({
+          docId,
+          properties: { tags: { type: "list", value: ["not a tag"] } },
+        }),
+      ),
+    ).rejects.toThrow()
+    await expect(
+      as(setDocProperties.execute({ docId, properties: { tags: { type: "text", value: "x" } } })),
+    ).rejects.toThrow()
+    expect(await tagsOf(docId)).toEqual(["body"])
   })
 })
 
@@ -147,7 +216,10 @@ describe("task tags: the description's #tags and the tag field are one set", () 
   test("the tag field refuses invalid paths", async () => {
     const task = await runAs(database, owner.actor)(createTask.execute({ boardId, title: "Bad" }))
     await expect(
-      runAs(database, owner.actor)(updateTask.execute({ taskId: task.id as TaskId, tags: ["Not Valid"] })),
+      runAs(
+        database,
+        owner.actor,
+      )(updateTask.execute({ taskId: task.id as TaskId, tags: ["Not Valid"] })),
     ).rejects.toThrow()
     expect(await tagsOf(task.id)).toEqual([])
   })
@@ -201,7 +273,9 @@ describe("tag reads only count and list what the viewer can see", () => {
   const counts = async (person: Person) =>
     Object.fromEntries(
       (await runAs(database, person.actor)(tagTree))
-        .filter((row) => row.path === "plan" || row.path.startsWith("plan/") || row.path === "merger")
+        .filter(
+          (row) => row.path === "plan" || row.path.startsWith("plan/") || row.path === "merger",
+        )
         .map((row) => [row.path, [row.docs, row.tasks]]),
     )
 
@@ -252,8 +326,8 @@ describe("tag reads only count and list what the viewer can see", () => {
     expect(switched.map((hit) => hit.docId)).toEqual([openDoc])
     const narrowed = await runAs(database, owner.actor)(switchDocs({ q: "visible tag:plan/open" }))
     expect(narrowed.map((hit) => hit.docId)).toEqual([openDoc])
-    expect(await runAs(database, owner.actor)(switchDocs({ q: "acquisition tag:plan/open" }))).toEqual(
-      [],
-    )
+    expect(
+      await runAs(database, owner.actor)(switchDocs({ q: "acquisition tag:plan/open" })),
+    ).toEqual([])
   })
 })
