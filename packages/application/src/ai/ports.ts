@@ -336,6 +336,9 @@ export interface IndexedChunk {
   readonly chunk: number
   readonly text: string
   readonly hash: string
+  /** The doc heading the chunk's section starts at; kept current even when the text is unchanged. */
+  readonly anchor: string | null
+  readonly heading: string | null
 }
 
 export interface ChunkVector {
@@ -362,6 +365,9 @@ export interface ChunkCandidate {
   readonly project_key: string | null
   readonly task_number: number | null
   readonly channel_id: string | null
+  /** The doc heading the chunk's section starts at: its block id and text (see `Chunk`). */
+  readonly anchor: string | null
+  readonly heading: string | null
 }
 
 export interface AiIndexStoreShape {

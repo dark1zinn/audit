@@ -241,6 +241,9 @@ export const embeddings = pgTable(
       .references(() => entities.id, { onDelete: "cascade" }),
     chunk: integer("chunk").notNull().default(0),
     text: text("text").notNull().default(""),
+    /** Doc chunks: the block id and text of the heading their section starts at. */
+    anchor: text("anchor"),
+    heading: text("heading"),
     model: text("model"),
     contentHash: text("content_hash").notNull(),
     vector: halfvec("vector", { dimensions: 1536 }),

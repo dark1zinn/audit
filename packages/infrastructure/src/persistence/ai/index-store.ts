@@ -127,10 +127,13 @@ export const AiIndexStoreLive = Layer.effect(
       upsertChunk: (entityId, item) =>
         db
           .execute(sql`
-            insert into embeddings (entity_id, chunk, text, content_hash)
-            values (${entityId}, ${item.chunk}, ${item.text}, ${item.hash})
+            insert into embeddings (entity_id, chunk, text, anchor, heading, content_hash)
+            values (${entityId}, ${item.chunk}, ${item.text}, ${item.anchor}, ${item.heading},
+              ${item.hash})
             on conflict (entity_id, chunk) do update set
               text = excluded.text,
+              anchor = excluded.anchor,
+              heading = excluded.heading,
               vector = case when embeddings.content_hash = excluded.content_hash
                 then embeddings.vector else null end,
               model = case when embeddings.content_hash = excluded.content_hash

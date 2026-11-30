@@ -12,7 +12,8 @@ When AI is enabled, text needed for each request is sent to the provider the adm
 The panel holds conversations (50 per page). The assistant answers in your language and can look up
 information through read tools:
 
-- search the workspace
+- search the workspace (documents are searched section by section, cut at headings; answers cite
+  the section they used as a `[[Doc#Heading]]` link that opens at that heading)
 - list your tasks, get a task, get a document
 - list calendar events
 - say who you are

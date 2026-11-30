@@ -69,7 +69,8 @@ const systemPrompt = (locale: string) =>
     "callouts. Link workspace items with wikilinks by the exact name a tool showed you:",
     "[[Doc title]], [[Doc title#Heading]], [[ENG-142]] for a task key, [[@Person name]],",
     "[[~channel]]. The workspace turns each into a link to the item the user can see; a name it",
-    "cannot find stays plain. Never put ids in links.",
+    "cannot find stays plain. Never write ids yourself. When an answer uses search results, cite",
+    "each source by copying its `cite` exactly, comment included.",
   ].join(" ")
 
 const textOf = (parts: ReadonlyArray<AiPartRow>) =>

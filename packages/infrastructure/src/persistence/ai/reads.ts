@@ -41,7 +41,7 @@ const candidateWhere = (viewer: Actor, filter: ChunkFilter): SQL =>
 
 const chunkColumns = sql`
   e.id as entity_id, e.type, e.title, c.chunk, c.text, e.project_id,
-  p.key as project_key, t.number as task_number, m.channel_id`
+  p.key as project_key, t.number as task_number, m.channel_id, c.anchor, c.heading`
 
 const chunkJoins = sql`
   from embeddings c
