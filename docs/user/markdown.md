@@ -71,7 +71,11 @@ breaks a link.
 
 ### Block ids
 
-Block ids are letters, digits and `-` (as in Obsidian), at most 64 characters.
+Block ids are letters, digits and `-` (as in Obsidian), at most 64 characters. The doc editor gives
+every heading and block a six-character id (`a1b2c3`) when it is created; a doc written before ids
+existed gets them on its next edit. A split, pasted or duplicated block whose id is already taken
+gets a new one, and ids never change after that, so heading and block links keep working when the
+text changes.
 
 - Headings and paragraphs end with ` ^id`. A list or task item's id ends its first line.
 - In lossless mode, the id of an item's first paragraph (rare; the item's own id is the usual

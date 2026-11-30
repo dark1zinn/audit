@@ -31,12 +31,18 @@ const linkOptions = {
   isAllowedUri: (url: string) => isSafeHref(url),
 }
 
+/**
+ * Task descriptions and chat keep the ids they are given but do not generate block ids: only doc
+ * blocks are link targets (`collabExtensions` turns generation on).
+ */
 export const baseExtensions = [
   ...sharedExtensions
     .filter((extension) => !OVERRIDDEN.has(extension.name))
-    .map((extension): AnyExtension =>
-      extension.name === "starterKit" ? extension.configure({ link: linkOptions }) : extension,
-    ),
+    .map((extension): AnyExtension => {
+      if (extension.name === "starterKit") return extension.configure({ link: linkOptions })
+      if (extension.name === "blockId") return extension.configure({ updateDocument: false })
+      return extension
+    }),
   mentionNode,
   taskEmbedNode,
   fileAttachmentNode,
@@ -79,9 +85,14 @@ export interface CollabUser {
   readonly color: string
 }
 
-/** Extensions for a live document bound to `ydoc`, with caret presence over `provider`. */
+/**
+ * Extensions for a live document bound to `ydoc`, with caret presence over `provider`. Doc blocks
+ * get stable ids (`BlockId`), the targets of heading and block links.
+ */
 export const collabExtensions = (ydoc: Y.Doc, provider: HocuspocusProvider, user: CollabUser) => [
-  ...baseExtensions,
+  ...baseExtensions.map((extension) =>
+    extension.name === "blockId" ? extension.configure({ updateDocument: true }) : extension,
+  ),
   Collaboration.configure({ document: ydoc, field: "default" }),
   CollaborationCaret.configure({ provider, user }),
 ]
