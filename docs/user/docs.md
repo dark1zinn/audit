@@ -153,6 +153,21 @@ digits, `_` and `-`, with `/` between levels; a tag cannot be only digits. Click
 - `tag:area/sub` filters search, the quick switcher (`Ctrl/⌘ O`) and the task list and board
   search boxes; the list and board also have a tag filter, kept in saved filters.
 
+### Embeds
+
+Type `![[` (or choose **Embed doc or section** in the slash menu) to embed a document in another,
+read-only. The picker lists documents, tasks, people, channels and events; `![[Doc#` lists that
+document's headings and `![[Doc#^` its blocks, so you can embed one section (a heading and what
+follows it up to the next heading of the same level) or one block. Tasks, events, people and
+channels embed as cards, and an uploaded image (`![[photo.png]]` from an import) shows as the image.
+
+An embed shows the target as it is now: when someone edits the target, every open embed of it
+updates. The header links to the target. Each reader sees only what they may open: a document they
+cannot see, and one that does not exist or was deleted, both read **Restricted item**. Embeds inside
+embeds render three levels deep, then show a link instead; a document that embeds itself, directly
+or through another document, shows a notice rather than repeating. Embeds and their targets appear
+in the backlinks panel. Chat shows an embed as a link.
+
 ## Organizing
 
 The document tree shows nested documents. Reorder with move up and move down, nest or un-nest, or
