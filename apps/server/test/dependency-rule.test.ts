@@ -185,7 +185,8 @@ const scopes: ReadonlyArray<Scope> = [
     dir: "packages/i18n/src",
     packageDir: "packages/i18n",
     forbidBun: true,
-    excludes: isTestFile,
+    // Compiled catalogs are generated data: their strings ("re-import (.zip)") are not imports.
+    excludes: (file) => isTestFile(file) || /\/locales\/[^/]+\/messages\.ts$/.test(file),
     violates: sharedLibrary,
   },
 ]
